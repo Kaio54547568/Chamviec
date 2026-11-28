@@ -60,6 +60,9 @@ export const SemiconductorSimulation3D: React.FC<SemiconductorSimulation3DProps>
   const probeRightRef = useRef<THREE.Group | null>(null);
   const pin1MarkerRef = useRef<THREE.Mesh | null>(null);
   const glowLightRef = useRef<THREE.PointLight | null>(null);
+  const targetChipYRef = useRef<number>(2.6);
+  const targetChipRotRef = useRef<number>(Math.PI);
+  const targetProbeOffsetRef = useRef<number>(0);
 
   // Orbit rotation interaction
   const isDraggingRef = useRef(false);
@@ -223,25 +226,128 @@ export const SemiconductorSimulation3D: React.FC<SemiconductorSimulation3DProps>
     const substrateMesh = new THREE.Mesh(substrateGeo, substrateMat);
     chipGroup.add(substrateMesh);
 
-    // 2. Silicon Bare Die in center (Glossy Iridescent / Mirror Silver-Blue)
-    const dieGeo = beveledBox(1.8, 0.12, 1.8);
-    const dieMat = new THREE.MeshStandardMaterial({
-      color: 0x334155,
-      roughness: 0.05,
-      metalness: 0.95
+    // 2. Silicon Bare Die in center (Glossy Iridescent Lithographic Die)
+    const dieCanvas = document.createElement('canvas');
+    dieCanvas.width = 256;
+    dieCanvas.height = 256;
+    const dctx = dieCanvas.getContext('2d');
+    if (dctx) {
+      const grad = dctx.createLinearGradient(0, 0, 256, 256);
+      grad.addColorStop(0, '#0f172a');
+      grad.addColorStop(0.5, '#1e3a5f');
+      grad.addColorStop(1, '#115e59');
+      dctx.fillStyle = grad;
+      dctx.fillRect(0, 0, 256, 256);
+      // Core macro blocks (CPU/NPU/SRAM arrays)
+      const blocks = [
+        [18, 18, 96, 96, '#0284c7'],
+        [130, 18, 108, 60, '#14b8a6'],
+        [130, 92, 108, 72, '#38bdf8'],
+        [18, 130, 96, 108, '#0d9488'],
+        [130, 178, 108, 60, '#6366f1'],
+      ] as const;
+      blocks.forEach(([bx, by, bw, bh, col]) => {
+        dctx.fillStyle = col + '55';
+        dctx.fillRect(bx, by, bw, bh);
+        dctx.strokeStyle = col;
+        dctx.lineWidth = 2;
+        dctx.strokeRect(bx, by, bw, bh);
+        dctx.strokeStyle = 'rgba(224,242,254,0.32)';
+        dctx.lineWidth = 1;
+        for (let gx = bx + 8; gx < bx + bw; gx += 8) {
+          dctx.beginPath(); dctx.moveTo(gx, by); dctx.lineTo(gx, by + bh); dctx.stroke();
+        }
+        for (let gy = by + 8; gy < by + bh; gy += 8) {
+          dctx.beginPath(); dctx.moveTo(bx, gy); dctx.lineTo(bx + bw, gy); dctx.stroke();
+        }
+      });
+      // Perimeter gold bond pads
+      dctx.fillStyle = '#facc15';
+      for (let i = 16; i <= 240; i += 14) {
+        dctx.fillRect(i, 4, 6, 6);
+        dctx.fillRect(i, 246, 6, 6);
+        dctx.fillRect(4, i, 6, 6);
+        dctx.fillRect(246, i, 6, 6);
+      }
+    }
+    const dieTexture = new THREE.CanvasTexture(dieCanvas);
+    dieTexture.colorSpace = THREE.SRGBColorSpace;
+    const dieGeo = beveledBox(1.85, 0.14, 1.85);
+    const dieMat = new THREE.MeshPhysicalMaterial({
+      map: dieTexture,
+      emissiveMap: dieTexture,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.42,
+      iridescence: 0.9,
+      iridescenceIOR: 1.45,
+      clearcoat: 1,
+      clearcoatRoughness: 0.08,
+      roughness: 0.12,
+      metalness: 0.85,
     });
     const dieMesh = new THREE.Mesh(dieGeo, dieMat);
-    dieMesh.position.set(0, 0.14, 0);
+    dieMesh.position.set(0, 0.15, 0);
     chipGroup.add(dieMesh);
 
-    // Microscopic circuits etching pattern on die
-    const dieCircuitMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
-    for (let c = -0.6; c <= 0.6; c += 0.3) {
-      const lineGeo = beveledBox(0.04, 0.01, 1.4);
-      const lineMesh = new THREE.Mesh(lineGeo, dieCircuitMat);
-      lineMesh.position.set(c, 0.21, 0);
-      chipGroup.add(lineMesh);
+    // Gold wire-bonding micro-arcs connecting die perimeter to BGA substrate
+    const wireMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.96, roughness: 0.15 });
+    for (let i = -0.68; i <= 0.68; i += 0.34) {
+      for (const side of [-1, 1]) {
+        const arcX = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(side * 0.88, 0.21, i),
+          new THREE.Vector3(side * 1.05, 0.32, i),
+          new THREE.Vector3(side * 1.24, 0.11, i),
+        ]);
+        chipGroup.add(new THREE.Mesh(new THREE.TubeGeometry(arcX, 8, 0.011, 5, false), wireMat));
+        const arcZ = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(i, 0.21, side * 0.88),
+          new THREE.Vector3(i, 0.32, side * 1.05),
+          new THREE.Vector3(i, 0.11, side * 1.24),
+        ]);
+        chipGroup.add(new THREE.Mesh(new THREE.TubeGeometry(arcZ, 8, 0.011, 5, false), wireMat));
+      }
     }
+
+    // SMD decoupling capacitors around the ATE test socket
+    const smdBodyMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.45, metalness: 0.2 });
+    const smdCapMat = new THREE.MeshStandardMaterial({ color: 0xd4d4d8, roughness: 0.2, metalness: 0.92 });
+    for (let s = -2.4; s <= 2.4; s += 0.6) {
+      for (const zSide of [-2.7, 2.7]) {
+        const smd = new THREE.Mesh(beveledBox(0.22, 0.1, 0.12), smdBodyMat);
+        smd.position.set(s, 0.25, zSide);
+        testbedGroup.add(smd);
+        const cap = new THREE.Mesh(beveledBox(0.05, 0.105, 0.125), smdCapMat);
+        cap.position.set(s + 0.09, 0.25, zSide);
+        testbedGroup.add(cap);
+      }
+    }
+
+    // Animated Data Pulse Beads along PCB copper traces + Laser Scan Bar
+    const pulseMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x22d3ee,
+      emissiveIntensity: 2.6,
+      roughness: 0.1,
+    });
+    const dataPulses: { mesh: THREE.Mesh; x: number; speed: number; phase: number }[] = [];
+    for (let i = -3; i <= 3; i += 0.8) {
+      const bead = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 10), pulseMat);
+      bead.position.set(i, 0.26, 0);
+      testbedGroup.add(bead);
+      dataPulses.push({ mesh: bead, x: i, speed: 1.6 + (Math.abs(i) % 1.1), phase: i * 1.7 });
+    }
+
+    const scanBarMat = new THREE.MeshBasicMaterial({
+      color: 0x22d3ee,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const scanBar = new THREE.Mesh(new THREE.PlaneGeometry(3.3, 0.12), scanBarMat);
+    scanBar.rotation.x = -Math.PI / 2;
+    scanBar.position.set(0, 1.06, 0);
+    testbedGroup.add(scanBar);
 
     // 3. CHIP PIN 1 INDEX NOTCH (Golden dot on Top-Left corner of substrate: x=-1.2, z=-1.2)
     const pin1DotGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.05, 12);
@@ -301,23 +407,58 @@ export const SemiconductorSimulation3D: React.FC<SemiconductorSimulation3DProps>
     waferGroup.visible = false;
     scene.add(waferGroup);
 
-    const waferDiscGeo = new THREE.CylinderGeometry(3.5, 3.5, 0.08, 64);
+    const waferCanvas = document.createElement('canvas');
+    waferCanvas.width = 512;
+    waferCanvas.height = 512;
+    const wctx = waferCanvas.getContext('2d');
+    if (wctx) {
+      const wg = wctx.createRadialGradient(256, 256, 12, 256, 256, 256);
+      wg.addColorStop(0, '#38bdf8');
+      wg.addColorStop(0.45, '#1e293b');
+      wg.addColorStop(0.8, '#0f766e');
+      wg.addColorStop(1, '#312e81');
+      wctx.fillStyle = wg;
+      wctx.fillRect(0, 0, 512, 512);
+      wctx.strokeStyle = 'rgba(186,230,253,0.42)';
+      wctx.lineWidth = 1.5;
+      for (let step = 0; step <= 512; step += 28) {
+        wctx.beginPath(); wctx.moveTo(step, 0); wctx.lineTo(step, 512); wctx.stroke();
+        wctx.beginPath(); wctx.moveTo(0, step); wctx.lineTo(512, step); wctx.stroke();
+      }
+      for (let x = 14; x < 500; x += 28) {
+        for (let y = 14; y < 500; y += 28) {
+          wctx.fillStyle = (x + y) % 56 === 0 ? 'rgba(56,189,248,0.28)' : 'rgba(250,204,21,0.16)';
+          wctx.fillRect(x - 10, y - 10, 20, 20);
+        }
+      }
+    }
+    const waferTex = new THREE.CanvasTexture(waferCanvas);
+    waferTex.colorSpace = THREE.SRGBColorSpace;
+    const waferDiscGeo = new THREE.CylinderGeometry(3.6, 3.6, 0.09, 64);
     const waferMat = new THREE.MeshPhysicalMaterial({
-      iridescence: 1, iridescenceIOR: 1.4, clearcoat: 1, clearcoatRoughness: 0.12,
-      color: 0x475569,
-      roughness: 0.1,
-      metalness: 0.9
+      map: waferTex,
+      emissiveMap: waferTex,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.22,
+      iridescence: 1,
+      iridescenceIOR: 1.5,
+      clearcoat: 1,
+      clearcoatRoughness: 0.06,
+      color: 0x94a3b8,
+      roughness: 0.08,
+      metalness: 0.92,
     });
     const waferDisc = new THREE.Mesh(waferDiscGeo, waferMat);
     waferGroup.add(waferDisc);
 
-    // Grid of dies on wafer
-    const gridDieMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true });
-    const dieGridGeo = new THREE.PlaneGeometry(6, 6, 16, 16);
-    const dieGrid = new THREE.Mesh(dieGridGeo, gridDieMat);
-    dieGrid.rotation.x = -Math.PI / 2;
-    dieGrid.position.y = 0.05;
-    waferGroup.add(dieGrid);
+    // Metallic wafer vacuum chuck ring beneath wafer
+    const chuckRing = new THREE.Mesh(
+      new THREE.TorusGeometry(3.68, 0.08, 14, 72),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 1.3, metalness: 0.85, roughness: 0.2 })
+    );
+    chuckRing.rotation.x = Math.PI / 2;
+    chuckRing.position.y = -0.04;
+    waferGroup.add(chuckRing);
 
     // Mouse drag handlers for 3D rotation
     const onMouseDown = (e: MouseEvent) => {
@@ -365,14 +506,45 @@ export const SemiconductorSimulation3D: React.FC<SemiconductorSimulation3DProps>
       animFrameIdRef.current = requestAnimationFrame(animate);
       const elapsedTime = (performance.now() - startTime) / 1000;
 
+      // Smoothly interpolate chip placement, rotation, and robotic probes
+      if (chipMeshRef.current) {
+        chipMeshRef.current.position.y += (targetChipYRef.current - chipMeshRef.current.position.y) * 0.14;
+        chipMeshRef.current.rotation.y += (targetChipRotRef.current - chipMeshRef.current.rotation.y) * 0.16;
+      }
+      if (probeLeftRef.current && probeRightRef.current) {
+        const tOff = targetProbeOffsetRef.current;
+        probeLeftRef.current.position.x += (tOff * 0.6 - probeLeftRef.current.position.x) * 0.14;
+        probeLeftRef.current.position.y += (-tOff * 0.4 - probeLeftRef.current.position.y) * 0.14;
+        probeRightRef.current.position.x += (-tOff * 0.6 - probeRightRef.current.position.x) * 0.14;
+        probeRightRef.current.position.y += (-tOff * 0.4 - probeRightRef.current.position.y) * 0.14;
+      }
+
+      // Data pulses racing along gold PCB traces & holographic laser scanner
+      const isRunning = diagnosticRef.current === 'running';
+      const isSuccess = diagnosticRef.current === 'success';
+      dataPulses.forEach((p) => {
+        const speedMult = isRunning ? 3.2 : isSuccess ? 1.8 : 0.6;
+        p.mesh.position.z = ((elapsedTime * p.speed * speedMult + p.phase) % 5.6) - 2.8;
+        p.mesh.visible = !studio.reducedMotion;
+      });
+      if (isRunning || isSuccess) {
+        scanBarMat.opacity = isRunning ? 0.8 : 0.28 + Math.sin(elapsedTime * 3) * 0.12;
+        scanBarMat.color.setHex(isSuccess ? 0x10b981 : 0x22d3ee);
+        scanBar.position.z = Math.sin(elapsedTime * (isRunning ? 4.5 : 1.5)) * 1.45;
+      } else {
+        scanBarMat.opacity = 0;
+      }
+
       // Subtle breathing glow when diagnostic running or successful
       if (glowLightRef.current) {
-        if (diagnosticRef.current === 'running') {
-          glowLightRef.current.intensity = 1.5 + Math.sin(elapsedTime * 8) * 1.0;
-        } else if (diagnosticRef.current === 'success') {
-          glowLightRef.current.intensity = 2.0;
+        if (isRunning) {
+          glowLightRef.current.color.setHex(0x22d3ee);
+          glowLightRef.current.intensity = 2.2 + Math.sin(elapsedTime * 8) * 1.2;
+        } else if (isSuccess) {
+          glowLightRef.current.color.setHex(0x10b981);
+          glowLightRef.current.intensity = 2.6;
         } else {
-          glowLightRef.current.intensity = 0;
+          glowLightRef.current.intensity = 0.35;
         }
       }
 
@@ -404,31 +576,19 @@ export const SemiconductorSimulation3D: React.FC<SemiconductorSimulation3DProps>
     };
   }, []);
 
-  // Sync Chip Rotation in 3D
+  // Sync Chip Rotation in 3D (smoothly interpolated in animate loop)
   useEffect(() => {
-    if (chipMeshRef.current) {
-      chipMeshRef.current.rotation.y = (chipRotationDeg * Math.PI) / 180;
-    }
+    targetChipRotRef.current = (chipRotationDeg * Math.PI) / 180;
   }, [chipRotationDeg]);
 
   // Sync Chip Placed height in 3D
   useEffect(() => {
-    if (chipMeshRef.current) {
-      chipMeshRef.current.position.y = isChipPlaced ? 0.82 : 2.6;
-    }
+    targetChipYRef.current = isChipPlaced ? 0.82 : 2.6;
   }, [isChipPlaced]);
 
   // Sync Probe connection positions
   useEffect(() => {
-    if (probeLeftRef.current && probeRightRef.current) {
-      if (probesConnected) {
-        probeLeftRef.current.position.set(0.6, -0.4, 0);
-        probeRightRef.current.position.set(-0.6, -0.4, 0);
-      } else {
-        probeLeftRef.current.position.set(0, 0, 0);
-        probeRightRef.current.position.set(0, 0, 0);
-      }
-    }
+    targetProbeOffsetRef.current = probesConnected ? 1 : 0;
   }, [probesConnected]);
 
   // Sync View Mode

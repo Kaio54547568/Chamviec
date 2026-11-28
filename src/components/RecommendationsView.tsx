@@ -29,6 +29,7 @@ import { StudentProfile, Career } from '../types';
 import { generateRecommendations } from '../utils/recommendation';
 import { saveStudentProfile } from '../utils/storage';
 import { CAREERS_DATA } from '../data/careers';
+import { useCatalogVersion } from '../utils/catalog';
 import { useLanguage } from '../i18n/LanguageContext';
 import { localizeCareer } from '../utils/i18nData';
 
@@ -94,14 +95,15 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
   const [selectedCareerDetail, setSelectedCareerDetail] = useState<Career | null>(null);
 
   const { t, language } = useLanguage();
+  const catalogVersion = useCatalogVersion();
   const snapshot = useMemo(
     () => generateRecommendations(profile, language),
-    [profile, language]
+    [profile, language, catalogVersion]
   );
 
   const localizedCareersData = useMemo(() => {
     return CAREERS_DATA.map(c => localizeCareer(c, language));
-  }, [language]);
+  }, [language, catalogVersion]);
 
   const localizedComparisonList = useMemo(() => {
     return comparisonList.map(c => {

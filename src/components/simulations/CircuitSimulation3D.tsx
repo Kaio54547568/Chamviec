@@ -1,5 +1,5 @@
 import { beveledBox } from './labGeometry';
-import { createLabStudio } from './labStudio';
+import { createLabStudio, createGlowSpriteTexture } from './labStudio';
 import { LabToolbar } from './LabToolbar';
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
@@ -40,6 +40,11 @@ export const CircuitSimulation3D: React.FC<CircuitSimulation3DProps> = ({ onClos
   const bulbLightRef = useRef<THREE.PointLight | null>(null);
   const bulbMeshRef = useRef<THREE.Mesh | null>(null);
   const switchLeverRef = useRef<THREE.Mesh | null>(null);
+  const filamentMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
+  const bulbHaloRef = useRef<THREE.Sprite | null>(null);
+  const meterNeedleRef = useRef<THREE.Group | null>(null);
+  const liveCircuitRef = useRef({ closed: false, voltage: 12 });
+  liveCircuitRef.current = { closed: isSwitchClosed && wireConnected, voltage };
 
   // Orbit controls state
   const isDraggingRef = useRef(false);
@@ -169,13 +174,72 @@ export const CircuitSimulation3D: React.FC<CircuitSimulation3DProps> = ({ onClos
     scene.add(bulbMesh);
     bulbMeshRef.current = bulbMesh;
 
-    const filamentMaterial = new THREE.MeshStandardMaterial({ color: 0x9c6034, metalness: 0.75, roughness: 0.4 });
+    const filamentMaterial = new THREE.MeshStandardMaterial({
+      color: 0xb45309,
+      emissive: 0xffb347,
+      emissiveIntensity: 0,
+      metalness: 0.75,
+      roughness: 0.35,
+    });
+    filamentMatRef.current = filamentMaterial;
     for (const x of [3.85, 4.15]) {
       const support = new THREE.LineCurve3(new THREE.Vector3(x, 0.55, 0), new THREE.Vector3(x, 1.35, 0));
       detail(new THREE.TubeGeometry(support, 1, 0.012, 6), steel, 0, 0, 0);
     }
     const filamentPoints = Array.from({ length: 81 }, (_, i) => new THREE.Vector3(3.85 + i / 80 * 0.3, 1.35 + Math.sin(i / 80 * Math.PI * 16) * 0.04, Math.cos(i / 80 * Math.PI * 16) * 0.04));
-    detail(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(filamentPoints), 100, 0.012, 6), filamentMaterial, 0, 0, 0);
+    detail(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(filamentPoints), 100, 0.014, 6), filamentMaterial, 0, 0, 0);
+
+    // Volumetric warm bulb halo sprite
+    const haloTex = createGlowSpriteTexture('#fde047');
+    const bulbHalo = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: haloTex,
+        color: 0xffedd5,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    bulbHalo.position.set(4, 1.32, 0);
+    bulbHalo.scale.set(3.2, 3.2, 1);
+    scene.add(bulbHalo);
+    bulbHaloRef.current = bulbHalo;
+
+    // 3D Analog Voltmeter mounted at center-front of workbench
+    const meterGroup = new THREE.Group();
+    meterGroup.position.set(0, -0.05, 1.85);
+    meterGroup.rotation.x = -0.35;
+    scene.add(meterGroup);
+    const meterBody = new THREE.Mesh(beveledBox(1.5, 1.05, 0.55), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.5 }));
+    meterGroup.add(meterBody);
+    const dialCanvas = document.createElement('canvas');
+    dialCanvas.width = 256; dialCanvas.height = 160;
+    const mctx = dialCanvas.getContext('2d');
+    if (mctx) {
+      mctx.fillStyle = '#f8fafc'; mctx.fillRect(0, 0, 256, 160);
+      mctx.strokeStyle = '#0f172a'; mctx.lineWidth = 3;
+      mctx.beginPath(); mctx.arc(128, 138, 92, Math.PI * 1.15, Math.PI * 1.85); mctx.stroke();
+      mctx.fillStyle = '#0f172a'; mctx.font = 'bold 16px monospace';
+      ['0V', '6V', '12V', '18V', '24V'].forEach((lbl, idx) => {
+        const a = Math.PI * (1.15 + idx * 0.175);
+        mctx.fillText(lbl, 114 + Math.cos(a) * 108, 142 + Math.sin(a) * 108);
+      });
+      mctx.fillStyle = '#b45309'; mctx.font = 'bold 20px sans-serif'; mctx.fillText('VOLTMETER DC', 56, 128);
+    }
+    const dialTex = new THREE.CanvasTexture(dialCanvas);
+    dialTex.colorSpace = THREE.SRGBColorSpace;
+    const dialFace = new THREE.Mesh(new THREE.PlaneGeometry(1.26, 0.78), new THREE.MeshStandardMaterial({ map: dialTex, roughness: 0.35 }));
+    dialFace.position.set(0, 0.04, 0.285);
+    meterGroup.add(dialFace);
+    const needlePivot = new THREE.Group();
+    needlePivot.position.set(0, -0.22, 0.3);
+    const needleMesh = new THREE.Mesh(beveledBox(0.025, 0.54, 0.02), new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0xef4444, emissiveIntensity: 0.4 }));
+    needleMesh.position.y = 0.24;
+    needlePivot.add(needleMesh);
+    needlePivot.rotation.z = 0.85;
+    meterGroup.add(needlePivot);
+    meterNeedleRef.current = needlePivot;
 
     // Glowing PointLight inside Bulb
     const bulbLight = new THREE.PointLight(0xfef08a, 0, 10, 1.5);
@@ -204,11 +268,13 @@ export const CircuitSimulation3D: React.FC<CircuitSimulation3DProps> = ({ onClos
     scene.add(lever);
     switchLeverRef.current = lever;
 
-    // 4. Electrical Wires (Tubes)
+    // 4. Electrical Wires (Tubes) + Animated Electron Flow Beads
+    const wireCurves: THREE.CatmullRomCurve3[] = [];
     const createWire = (points: THREE.Vector3[], color: number) => {
       const curve = new THREE.CatmullRomCurve3(points);
-      const wireGeo = new THREE.TubeGeometry(curve, 32, 0.08, 8, false);
-      const wireMat = new THREE.MeshStandardMaterial({ color, roughness: 0.4 });
+      wireCurves.push(curve);
+      const wireGeo = new THREE.TubeGeometry(curve, 36, 0.08, 10, false);
+      const wireMat = new THREE.MeshStandardMaterial({ color, roughness: 0.38, metalness: 0.15 });
       const mesh = new THREE.Mesh(wireGeo, wireMat);
       scene.add(mesh);
       return mesh;
@@ -235,6 +301,25 @@ export const CircuitSimulation3D: React.FC<CircuitSimulation3DProps> = ({ onClos
       new THREE.Vector3(-1.5, -0.2, 2.5),
       new THREE.Vector3(-3.5, 1.4, 0.4),
     ], 0x1e293b);
+
+    // Glowing current-flow beads gliding along wires when circuit is closed
+    const electronMat = new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xfbbf24,
+      emissiveIntensity: 3.0,
+      roughness: 0.1,
+    });
+    const electronGeo = new THREE.SphereGeometry(0.11, 10, 10);
+    const electrons: { mesh: THREE.Mesh; curveIdx: number; offset: number }[] = [];
+    wireCurves.forEach((_, curveIdx) => {
+      const count = curveIdx === 2 ? 7 : 5;
+      for (let i = 0; i < count; i++) {
+        const mesh = new THREE.Mesh(electronGeo, electronMat);
+        mesh.visible = false;
+        scene.add(mesh);
+        electrons.push({ mesh, curveIdx, offset: i / count });
+      }
+    });
 
     // Mouse & Touch Orbit Controls
     const handleMouseDown = (e: MouseEvent) => {
@@ -304,9 +389,54 @@ export const CircuitSimulation3D: React.FC<CircuitSimulation3DProps> = ({ onClos
 
     // Animation Loop
     let animId: number;
+    let flowPhase = 0;
     const studio = createLabStudio(scene, renderer, camera, mountRef.current!, 'circuit');
     const animate = () => {
       animId = requestAnimationFrame(animate);
+      const { closed, voltage: liveV } = liveCircuitRef.current;
+
+      // Smooth knife switch lever animation
+      if (switchLeverRef.current) {
+        const targetRot = closed ? 0 : Math.PI / 4;
+        const targetY = closed ? -0.18 : 0.2;
+        switchLeverRef.current.rotation.z += (targetRot - switchLeverRef.current.rotation.z) * 0.18;
+        switchLeverRef.current.position.y += (targetY - switchLeverRef.current.position.y) * 0.18;
+      }
+
+      // Smooth voltmeter needle deflection (0.85 rad at 0V -> -0.85 rad at 24V)
+      if (meterNeedleRef.current) {
+        const targetNeedle = closed ? 0.85 - (liveV / 24) * 1.7 : 0.85;
+        meterNeedleRef.current.rotation.z += (targetNeedle - meterNeedleRef.current.rotation.z) * 0.12;
+      }
+
+      // Animate luminous electrons flowing through wires
+      if (closed && !studio.reducedMotion) {
+        flowPhase += 0.0055 * (liveV / 12);
+        electrons.forEach((e) => {
+          const t = (flowPhase + e.offset) % 1;
+          const pt = wireCurves[e.curveIdx].getPointAt(t);
+          e.mesh.position.copy(pt);
+          e.mesh.visible = true;
+        });
+      } else {
+        electrons.forEach((e) => { e.mesh.visible = false; });
+      }
+
+      // Subtle filament & halo flicker when lit
+      if (bulbHaloRef.current && filamentMatRef.current) {
+        if (closed) {
+          const power = liveV / 12;
+          const shimmer = 1 + Math.sin(performance.now() * 0.012) * 0.04;
+          filamentMatRef.current.emissiveIntensity = Math.min(4.2, power * 2.4 * shimmer);
+          (bulbHaloRef.current.material as THREE.SpriteMaterial).opacity = Math.min(0.85, power * 0.42 * shimmer);
+          const s = 2.4 + power * 1.1;
+          bulbHaloRef.current.scale.set(s, s, 1);
+        } else {
+          filamentMatRef.current.emissiveIntensity = 0;
+          (bulbHaloRef.current.material as THREE.SpriteMaterial).opacity = 0;
+        }
+      }
+
       studio.render();
     };
     animate();

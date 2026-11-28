@@ -1,4 +1,4 @@
-import { enterpriseCatalog } from '../utils/catalog';
+import { enterpriseCatalog, useCatalogVersion } from '../utils/catalog';
 import React, { useState } from 'react';
 import {
   Compass,
@@ -48,6 +48,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onSelectCategory,
 }) => {
   const { language, t } = useLanguage();
+  useCatalogVersion();
   const isEn = language === 'en';
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
 

@@ -43,6 +43,10 @@ export const AgricultureSimulation3D: React.FC<AgricultureSimulation3DProps> = (
   const leavesRef = useRef<THREE.Mesh[]>([]);
   const fruitsRef = useRef<THREE.Mesh[]>([]);
   const growLightRef = useRef<THREE.PointLight | null>(null);
+  const ledStripMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
+  const lightConeMatRef = useRef<THREE.MeshBasicMaterial | null>(null);
+  const liveAgriRef = useRef({ lightLux: 28000, moisture: 65, nutrientEC: 2.2 });
+  liveAgriRef.current = { lightLux, moisture, nutrientEC };
 
   // Orbit rotation
   const isDraggingRef = useRef(false);
@@ -145,12 +149,78 @@ export const AgricultureSimulation3D: React.FC<AgricultureSimulation3DProps> = (
     scene.add(growLight);
     growLightRef.current = growLight;
 
-    // Hanging Lamp Fixture
-    const lampGeo = new THREE.CylinderGeometry(0.8, 1.0, 0.3, 16);
-    const lampMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.8 });
+    // Hanging Full-Spectrum LED Grow Lamp Fixture + Volumetric Light Cone
+    const lampGeo = beveledBox(2.8, 0.16, 0.55);
+    const lampMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.85, roughness: 0.25 });
     const lamp = new THREE.Mesh(lampGeo, lampMat);
-    lamp.position.set(0, 5.2, 0);
+    lamp.position.set(0, 5.15, 0);
     scene.add(lamp);
+
+    const ledStripMat = new THREE.MeshStandardMaterial({
+      color: 0xfdf4ff,
+      emissive: 0xf5d0fe,
+      emissiveIntensity: 2.2,
+      roughness: 0.2,
+    });
+    ledStripMatRef.current = ledStripMat;
+    const ledStrip = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.05, 0.36), ledStripMat);
+    ledStrip.position.set(0, 5.05, 0);
+    scene.add(ledStrip);
+
+    const lightConeMat = new THREE.MeshBasicMaterial({
+      color: 0xfef3c7,
+      transparent: true,
+      opacity: 0.09,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    lightConeMatRef.current = lightConeMat;
+    const lightCone = new THREE.Mesh(new THREE.ConeGeometry(2.8, 4.6, 28, 1, true), lightConeMat);
+    lightCone.position.set(0, 2.75, 0);
+    scene.add(lightCone);
+
+    // 3D IoT Soil & Microclimate Telemetry Sensor Stake with Glowing OLED Readout
+    const sensorGroup = new THREE.Group();
+    sensorGroup.position.set(1.55, 0.45, 0.55);
+    scene.add(sensorGroup);
+    const probeRod = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.72, 10), new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.9, roughness: 0.2 }));
+    probeRod.position.y = 0.25;
+    sensorGroup.add(probeRod);
+    const sensorHead = new THREE.Mesh(beveledBox(0.42, 0.28, 0.14), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.5 }));
+    sensorHead.position.y = 0.65;
+    sensorGroup.add(sensorHead);
+    const sensorScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.32, 0.18),
+      new THREE.MeshStandardMaterial({ color: 0x064e3b, emissive: 0x34d399, emissiveIntensity: 1.5, roughness: 0.2 })
+    );
+    sensorScreen.position.set(0, 0.65, 0.075);
+    sensorGroup.add(sensorScreen);
+    const wirelessRingMat = new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.55, side: THREE.DoubleSide });
+    const wirelessRing = new THREE.Mesh(new THREE.RingGeometry(0.14, 0.17, 24), wirelessRingMat);
+    wirelessRing.rotation.x = -Math.PI / 2;
+    wirelessRing.position.set(0, 0.86, 0);
+    sensorGroup.add(wirelessRing);
+
+    // Animated falling shimmering water droplets from drip & overhead misting emitters
+    const dropMat = new THREE.MeshPhysicalMaterial({
+      color: 0x7dd3fc,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.6,
+      roughness: 0.05,
+      transparent: true,
+      opacity: 0.75,
+    });
+    const dropGeo = new THREE.SphereGeometry(0.038, 8, 8);
+    const droplets: { mesh: THREE.Mesh; x: number; z: number; phase: number; speed: number }[] = [];
+    for (let i = 0; i < 18; i++) {
+      const m = new THREE.Mesh(dropGeo, dropMat);
+      const x = -1.6 + (i % 6) * 0.64;
+      const z = -0.3 + Math.floor(i / 6) * 0.32;
+      m.position.set(x, 0.6, z);
+      scene.add(m);
+      droplets.push({ mesh: m, x, z, phase: i * 0.47, speed: 1.6 + (i % 4) * 0.35 });
+    }
 
     // Plant Group (Procedural Tomato Plant)
     const plantGroup = new THREE.Group();
@@ -304,9 +374,42 @@ export const AgricultureSimulation3D: React.FC<AgricultureSimulation3DProps> = (
     window.addEventListener('resize', handleResize);
 
     let animId: number;
+    const startClock = performance.now();
     const studio = createLabStudio(scene, renderer, camera, mountRef.current!, 'agriculture');
     const animate = () => {
       animId = requestAnimationFrame(animate);
+      const t = (performance.now() - startClock) * 0.001;
+      const { lightLux: lx, moisture: ms } = liveAgriRef.current;
+
+      if (!studio.reducedMotion) {
+        // Gentle greenhouse ventilation sway on the plant
+        if (plantGroupRef.current) {
+          plantGroupRef.current.rotation.z = Math.sin(t * 1.15) * 0.028;
+          plantGroupRef.current.rotation.x = Math.cos(t * 0.85) * 0.016;
+        }
+        // Pulsing IoT telemetry ring
+        const pulse = (t * 0.9) % 1;
+        wirelessRing.scale.setScalar(0.8 + pulse * 1.9);
+        wirelessRingMat.opacity = (1 - pulse) * 0.65;
+
+        // Animated water droplets scaled by moisture level
+        const showDrops = ms > 15;
+        droplets.forEach((d) => {
+          d.mesh.visible = showDrops;
+          if (showDrops) {
+            const fall = (t * d.speed * (0.4 + ms / 100) + d.phase) % 1;
+            d.mesh.position.set(d.x, 4.4 - fall * 3.85, d.z);
+          }
+        });
+      }
+
+      // Sync LED grow-light bar glow & volumetric cone opacity
+      if (ledStripMatRef.current && lightConeMatRef.current) {
+        const ratio = Math.max(0.08, Math.min(1.5, lx / 30000));
+        ledStripMatRef.current.emissiveIntensity = ratio * 2.4;
+        lightConeMatRef.current.opacity = Math.min(0.16, ratio * 0.09);
+      }
+
       studio.render();
     };
     animate();

@@ -29,6 +29,7 @@ const CircuitSimulation3D = lazy(() => import('./simulations/CircuitSimulation3D
 const ArchitectureSimulation3D = lazy(() => import('./simulations/ArchitectureSimulation3D').then(m => ({ default: m.ArchitectureSimulation3D })));
 const AgricultureSimulation3D = lazy(() => import('./simulations/AgricultureSimulation3D').then(m => ({ default: m.AgricultureSimulation3D })));
 const AutomotiveTechnicianSimulation = lazy(() => import('./simulations/AutomotiveTechnicianSimulation').then(m => ({ default: m.AutomotiveTechnicianSimulation })));
+const QuantumSimulation3D = lazy(() => import('./simulations/QuantumSimulation3D').then(m => ({ default: m.QuantumSimulation3D })));
 import { useLanguage } from '../i18n/LanguageContext';
 import { localizeTask } from '../utils/i18nData';
 
@@ -43,7 +44,7 @@ export const SimulationTasksView: React.FC<SimulationTasksViewProps> = ({
   const currentTask = localizedTasks.find((task) => task.id === selectedTaskId) || null;
 
   // Active 3D simulation modal state
-  const [active3DModal, setActive3DModal] = useState<'semiconductor' | 'circuit' | 'architecture' | 'agriculture' | 'automotive' | null>(null);
+  const [active3DModal, setActive3DModal] = useState<'semiconductor' | 'circuit' | 'architecture' | 'agriculture' | 'automotive' | 'quantum' | null>(null);
   const [activeTab, setActiveTab] = useState<'3D' | '2D'>(selectedTaskId ? '2D' : '3D');
 
   useEffect(()=>{if(selectedTaskId)setActiveTab('2D');},[selectedTaskId]);
@@ -133,6 +134,9 @@ export const SimulationTasksView: React.FC<SimulationTasksViewProps> = ({
       {active3DModal === 'agriculture' && (
         <AgricultureSimulation3D onClose={() => setActive3DModal(null)} />
       )}
+      {active3DModal === 'quantum' && (
+        <QuantumSimulation3D onClose={() => setActive3DModal(null)} />
+      )}
       {active3DModal === 'automotive' && (
         <div className="lab-backdrop fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
           <AutomotiveTechnicianSimulation onClose={() => setActive3DModal(null)} />
@@ -164,7 +168,7 @@ export const SimulationTasksView: React.FC<SimulationTasksViewProps> = ({
           >
             <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
             <span>{t.simulation.tab3D}</span>
-            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-cyan-500/30 text-cyan-300 font-mono">{language === 'vi' ? '5 Phòng thực hành' : '5 Interactive studios'}</span>
+            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-cyan-500/30 text-cyan-300 font-mono">{language === 'vi' ? '6 Phòng thực hành' : '6 Interactive studios'}</span>
           </button>
 
           <button
@@ -177,7 +181,7 @@ export const SimulationTasksView: React.FC<SimulationTasksViewProps> = ({
           >
             <Award className="w-3.5 h-3.5 text-amber-500" />
             <span>{t.simulation.tab2D}</span>
-            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-amber-500/30 text-amber-800 font-mono">{language === 'vi' ? '8 Tình huống' : '8 Scenarios'}</span>
+            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-amber-500/30 text-amber-800 font-mono">{language === 'vi' ? `${localizedTasks.length} Tình huống` : `${localizedTasks.length} Scenarios`}</span>
           </button>
         </div>
       </div>

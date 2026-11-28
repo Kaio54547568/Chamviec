@@ -79,6 +79,8 @@ export const ArchitectureSimulation3D: React.FC<ArchitectureSimulation3DProps> =
   const furnitureGroupRef = useRef<THREE.Group | null>(null);
   const structuralGroupRef = useRef<THREE.Group | null>(null);
   const roofGroupRef = useRef<THREE.Group | null>(null);
+  const sunOrbRef = useRef<THREE.Mesh | null>(null);
+  const interiorLightRef = useRef<THREE.PointLight | null>(null);
   const animFrameIdRef = useRef<number | null>(null);
 
   // Orbit rotation
@@ -222,6 +224,57 @@ export const ArchitectureSimulation3D: React.FC<ArchitectureSimulation3DProps> =
     const windowFrame=new THREE.MeshStandardMaterial({color:0x515b5e,metalness:0.6,roughness:0.35});
     for(const y of [1.15,2.2]){const frame=new THREE.Mesh(beveledBox(0.24,0.055,3.15),windowFrame);frame.position.set(3.9,y,0);houseGroup.add(frame);}
     for(const z of [-1.55,0,1.55]){const frame=new THREE.Mesh(beveledBox(0.24,1.05,0.055),windowFrame);frame.position.set(3.9,1.675,z);houseGroup.add(frame);}
+    // Translucent architectural glass panes in east window
+    const windowGlass = new THREE.MeshPhysicalMaterial({
+      color: 0xdbeafe,
+      roughness: 0.08,
+      metalness: 0.05,
+      transmission: 0.65,
+      transparent: true,
+      opacity: 0.42,
+      ior: 1.5,
+    });
+    const glassPane = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.0, 3.05), windowGlass);
+    glassPane.position.set(3.9, 1.675, 0);
+    houseGroup.add(glassPane);
+
+    // Outdoor reflective garden koi/water feature & timber deck beside house
+    const deckMat = new THREE.MeshStandardMaterial({ color: 0x9c724f, roughness: 0.65 });
+    const deck = new THREE.Mesh(beveledBox(3.4, 0.14, 1.5), deckMat);
+    deck.position.set(-1.9, 0.09, 3.85);
+    deck.receiveShadow = true;
+    houseGroup.add(deck);
+    const pondBorder = new THREE.Mesh(beveledBox(2.4, 0.16, 1.5), new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.85 }));
+    pondBorder.position.set(2.4, 0.08, 3.9);
+    houseGroup.add(pondBorder);
+    const pondWater = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.15, 1.25),
+      new THREE.MeshPhysicalMaterial({ color: 0x38bdf8, roughness: 0.08, metalness: 0.15, clearcoat: 1, transparent: true, opacity: 0.78 })
+    );
+    pondWater.rotation.x = -Math.PI / 2;
+    pondWater.position.set(2.4, 0.17, 3.9);
+    houseGroup.add(pondWater);
+
+    // Warm interior pendant light (automatically turns on at golden hour / dusk)
+    const interiorLight = new THREE.PointLight(0xffd28a, 0.5, 9, 1.4);
+    interiorLight.position.set(0, 2.35, 0);
+    houseGroup.add(interiorLight);
+    interiorLightRef.current = interiorLight;
+
+    // Visible 3D Sun Orb & subtle solar arc guide ring
+    const sunArcGeo = new THREE.TorusGeometry(11.5, 0.025, 8, 64, Math.PI);
+    const sunArcMat = new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.3 });
+    const sunArc = new THREE.Mesh(sunArcGeo, sunArcMat);
+    sunArc.position.set(0, 0.5, 5.5);
+    scene.add(sunArc);
+
+    const sunOrb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.62, 24, 24),
+      new THREE.MeshStandardMaterial({ color: 0xfff7ed, emissive: 0xfbbf24, emissiveIntensity: 3.2, roughness: 0.2 })
+    );
+    sunOrb.position.set(8, 10, 5.5);
+    scene.add(sunOrb);
+    sunOrbRef.current = sunOrb;
 
     // Front wall left section (x: -2.3, z: 2.9)
     const frontWallLGeo = beveledBox(3.0, wallH, wallThick);
@@ -247,21 +300,25 @@ export const ArchitectureSimulation3D: React.FC<ArchitectureSimulation3DProps> =
     doorLeaf.castShadow = true;
     houseGroup.add(doorLeaf);
 
-    // 3. Removable Roof (Gable Pitch)
-    const roofMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.4 });
-    const roofLeftGeo = beveledBox(4.6, 0.15, 6.4);
+    // 3. Removable Roof (Gable Pitch + Ridge Cap + Standing Seam Ribs)
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.48, metalness: 0.15 });
+    const roofLeftGeo = beveledBox(4.7, 0.15, 6.5);
     const roofLeft = new THREE.Mesh(roofLeftGeo, roofMat);
     roofLeft.rotation.z = Math.PI / 6;
     roofLeft.position.set(-2.0, 3.8, 0);
     roofLeft.castShadow = true;
     roofGroup.add(roofLeft);
 
-    const roofRightGeo = beveledBox(4.6, 0.15, 6.4);
+    const roofRightGeo = beveledBox(4.7, 0.15, 6.5);
     const roofRight = new THREE.Mesh(roofRightGeo, roofMat);
     roofRight.rotation.z = -Math.PI / 6;
     roofRight.position.set(2.0, 3.8, 0);
     roofRight.castShadow = true;
     roofGroup.add(roofRight);
+
+    const ridgeCap = new THREE.Mesh(beveledBox(0.32, 0.22, 6.6), new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.4, metalness: 0.25 }));
+    ridgeCap.position.set(0, 4.95, 0);
+    roofGroup.add(ridgeCap);
 
     // 4. Structural Frame Layer (4 corner columns + 2 center columns + beams)
     const columnGeo = beveledBox(0.35, wallH + 0.3, 0.35);
@@ -374,17 +431,27 @@ export const ArchitectureSimulation3D: React.FC<ArchitectureSimulation3DProps> =
 
     const sunDist = 16;
     const sx = Math.cos(sunAngle) * sunDist;
-    const sy = Math.max(1.5, Math.sin(sunAngle) * sunDist);
+    const sy = Math.max(1.8, Math.sin(sunAngle) * sunDist);
     const sz = 8;
     sunLightRef.current.position.set(sx, sy, sz);
 
-    // Warm golden morning/dusk vs crisp white noon
-    if (timeOfDayHours <= 7 || timeOfDayHours >= 17) {
-      sunLightRef.current.color.setHex(0xf97316); // Orange-gold
-      sunLightRef.current.intensity = 0.8;
+    if (sunOrbRef.current) {
+      sunOrbRef.current.position.set(Math.cos(sunAngle) * 11.5, 0.5 + Math.sin(sunAngle) * 11.5, 5.5);
+      const orbMat = sunOrbRef.current.material as THREE.MeshStandardMaterial;
+      orbMat.emissive.setHex(timeOfDayHours <= 7.5 || timeOfDayHours >= 16.5 ? 0xf97316 : 0xfde68a);
+    }
+
+    // Warm golden morning/dusk vs crisp daylight noon + auto interior pendant light
+    const isGoldenHour = timeOfDayHours <= 7.5 || timeOfDayHours >= 16.5;
+    if (isGoldenHour) {
+      sunLightRef.current.color.setHex(0xfb923c);
+      sunLightRef.current.intensity = 1.65;
     } else {
-      sunLightRef.current.color.setHex(0xffedd5); // Crisp sun
-      sunLightRef.current.intensity = 1.3;
+      sunLightRef.current.color.setHex(0xfff7ed);
+      sunLightRef.current.intensity = 2.55;
+    }
+    if (interiorLightRef.current) {
+      interiorLightRef.current.intensity = isGoldenHour ? 2.4 : 0.45;
     }
   }, [timeOfDayHours]);
 

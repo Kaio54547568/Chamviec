@@ -939,6 +939,97 @@ export const SIMULATION_TASKS: CareerTask[] = [
       { criterion: 'Phản ứng nghiệp vụ an toàn và chuẩn quy trình', description: 'Phối hợp nhịp nhàng với cấp trên và cơ quan chức năng bảo vệ người dân.' },
       { criterion: 'Tính kỷ luật và sự trung thực với tiền mặt', description: 'Tuân thủ nguyên tắc quản lý kho quỹ, không giấu giếm sai sót.' }
     ]
+  },
+
+  // 9. QUANTUM COMPUTING ENGINEER CHALLENGE
+  {
+    id: 'task-luong-tu',
+    careerId: 'ky-su-dien-toan-luong-tu',
+    careerTitle: 'Kỹ sư Điện toán & Công nghệ Lượng tử',
+    title: 'Thử thách Lượng tử: Vận hành Chip QPU 15 mK & Tạo Trạng thái Rối Bell',
+    durationMinutes: 12,
+    scenario: 'Em là kỹ sư trẻ tại Trung tâm Công nghệ Lượng tử đang phụ trách chạy thử nghiệm mạch lượng tử mô phỏng phân tử thuốc mới trên bộ xử lý siêu dẫn 27-qubit. Trước khi thực thi thuật toán, hệ thống cảnh báo nhiệt độ buồng Mixing Chamber đang ở 120 mK và độ tin cậy (fidelity) suy giảm. Em cần đưa ra quyết định kỹ thuật chuẩn xác ở cả phần cứng, mạch cổng lượng tử và bảo mật dữ liệu.',
+    instructions: [
+      'Giai đoạn 1: Ổn định môi trường siêu lạnh (Dilution Refrigerator) để tránh mất kết hợp lượng tử (Decoherence).',
+      'Giai đoạn 2: Thiết kế đúng chuỗi cổng lượng tử để tạo trạng thái rối Bell |Φ+⟩ = (|00⟩ + |11⟩)/√2.',
+      'Giai đoạn 3: Xử lý nhiễu đo lường và lựa chọn chuẩn bảo mật hậu lượng tử cho dữ liệu nghiên cứu.'
+    ],
+    stages: [
+      {
+        stageNumber: 1,
+        title: 'Giai đoạn 1: Xử lý cảnh báo nhiệt độ buồng siêu lạnh 120 mK',
+        description: 'Cảm biến báo nhiệt độ tầng đáy Mixing Chamber đang là 120 mK (ngưỡng vận hành chuẩn cho qubit siêu dẫn là ~15 mK). Nếu chạy mạch ngay bây giờ, nhiễu nhiệt sẽ phá hủy trạng thái chồng chập trong vài micro giây. Em xử lý thế nào?',
+        options: [
+          {
+            id: 'qt-opt-1',
+            label: 'Phương án A: Tạm dừng lịch chạy, kiểm tra áp suất tuần hoàn hỗn hợp He-3/He-4 và độ kín chân không để hạ nhiệt ổn định về ~15 mK rồi mới hiệu chuẩn lại tần số qubit',
+            reasoning: 'Tuân thủ nguyên tắc vật lý siêu dẫn: qubit chỉ giữ được thời gian kết hợp T1/T2 cao khi năng lượng nhiễu nhiệt kBT thấp hơn nhiều so với năng lượng chuyển mức vi sóng.',
+            outcomeDescription: 'Chu trình làm lạnh pha loãng ổn định ở 14.8 mK! Thời gian kết hợp T2 của qubit tăng gấp 4 lần, độ tin cậy cổng đơn đạt 99.85%.',
+            feedbackTone: 'positive',
+            scoreDelta: 3
+          },
+          {
+            id: 'qt-opt-2',
+            label: 'Phương án B: Bỏ qua cảnh báo nhiệt độ, tăng mạnh công suất xung vi sóng điều khiển để ép qubit chuyển trạng thái nhanh hơn',
+            reasoning: 'Tăng công suất vi sóng còn bơm thêm nhiệt vào tầng Mixing Chamber và gây xuyên nhiễu (crosstalk) sang các qubit lân cận.',
+            outcomeDescription: 'Nhiệt độ tăng vọt lên 240 mK, chip mất tính siêu dẫn cục bộ và toàn bộ kết quả đo bị nhiễu ngẫu nhiên 50/50 vô nghĩa.',
+            feedbackTone: 'warning',
+            scoreDelta: 0
+          }
+        ]
+      },
+      {
+        stageNumber: 2,
+        title: 'Giai đoạn 2: Xây dựng mạch tạo cặp rối lượng tử Bell |Φ+⟩',
+        description: 'Khởi tạo hai qubit ở trạng thái cơ bản |00⟩. Em cần chọn chuỗi cổng lượng tử nào trên Qiskit để tạo ra trạng thái rối cực đại |Φ+⟩ = (|00⟩ + |11⟩)/√2?',
+        options: [
+          {
+            id: 'qt-opt-3',
+            label: 'Phương án A: Áp dụng cổng Hadamard (H) lên Qubit 0 để tạo chồng chập (|0⟩+|1⟩)/√2, sau đó áp dụng cổng CNOT (CX) với Qubit 0 điều khiển Qubit 1',
+            reasoning: 'Cổng H tạo chồng chập đều trên Qubit 0, rồi CNOT liên kết trạng thái Qubit 1 phụ thuộc hoàn toàn vào Qubit 0 — tạo ra cặp rối Bell chuẩn mực.',
+            outcomeDescription: 'Chính xác! Sau 1.024 lần đo (shots), máy ghi nhận ~50% kết quả |00⟩ và ~50% kết quả |11⟩, chứng minh hai qubit đã rối lượng tử thành công.',
+            feedbackTone: 'positive',
+            scoreDelta: 3
+          },
+          {
+            id: 'qt-opt-4',
+            label: 'Phương án B: Áp dụng cổng Pauli-X lên cả hai qubit để đảo từ |00⟩ thành |11⟩',
+            reasoning: 'Cổng X chỉ là phép đảo bit cổ điển (NOT), kết quả luôn là |11⟩ xác định — hoàn toàn không có chồng chập hay rối lượng tử.',
+            outcomeDescription: 'Biểu đồ đo lường cho 100% trạng thái |11⟩. Hệ thống không có tương quan lượng tử để thực thi thuật toán mô phỏng.',
+            feedbackTone: 'warning',
+            scoreDelta: 1
+          }
+        ]
+      },
+      {
+        stageNumber: 3,
+        title: 'Giai đoạn 3: Bảo vệ dữ liệu công thức phân tử thuốc ở kỷ nguyên hậu lượng tử',
+        description: 'Kết quả mô phỏng phân tử thuốc mới cần truyền từ trung tâm tính toán về đối tác dược phẩm. Trưởng nhóm lo ngại nguy cơ đối thủ "thu thập gói tin mã hóa hôm nay, chờ máy tính lượng tử mạnh hơn để giải mã sau". Em đề xuất giải pháp nào?',
+        options: [
+          {
+            id: 'qt-opt-5',
+            label: 'Phương án A: Áp dụng mô hình mã hóa lai sử dụng chuẩn mật mã hậu lượng tử NIST (ML-KEM/Kyber & ML-DSA) kết hợp trao đổi khóa lượng tử QKD cho đường truyền nhạy cảm',
+            reasoning: 'Các thuật toán dựa trên mạng tinh thể (Lattice-based PQC) đã được NIST chuẩn hóa (FIPS 203/204) để chống lại thuật toán Shor của máy tính lượng tử tương lai.',
+            outcomeDescription: 'Hệ thống truyền tải đạt chuẩn an toàn kháng lượng tử quốc tế, bảo vệ toàn vẹn bí mật công nghệ trong dài hạn!',
+            feedbackTone: 'positive',
+            scoreDelta: 3
+          },
+          {
+            id: 'qt-opt-6',
+            label: 'Phương án B: Tiếp tục dùng khóa RSA-1024 cũ và đổi mật khẩu đăng nhập hàng tuần cho tiết kiệm thời gian',
+            reasoning: 'RSA-1024 đã lỗi thời ngay cả với máy tính cổ điển và hoàn toàn dễ bị thuật toán Shor phá vỡ trong kỷ nguyên lượng tử.',
+            outcomeDescription: 'Báo cáo kiểm toán bảo mật đánh rớt hệ thống vì không đáp ứng chuẩn an ninh dữ liệu dài hạn.',
+            feedbackTone: 'warning',
+            scoreDelta: 0
+          }
+        ]
+      }
+    ],
+    rubric: [
+      { criterion: 'Tư duy vật lý thực nghiệm & kiểm soát nhiễu', description: 'Hiểu tầm quan trọng của nhiệt độ siêu lạnh 15 mK đối với tính ổn định của qubit.' },
+      { criterion: 'Hiểu biết về cổng lượng tử (H, CNOT) & trạng thái rối', description: 'Phân biệt rõ thao tác bit cổ điển với hiện tượng chồng chập và rối lượng tử.' },
+      { criterion: 'Tầm nhìn an ninh mạng hậu lượng tử (PQC)', description: 'Biết ứng dụng chuẩn bảo mật mới bảo vệ dữ liệu trước kỷ nguyên điện toán lượng tử.' }
+    ]
   }
 ];
 

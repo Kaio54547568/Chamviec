@@ -115,6 +115,10 @@ I am here to assist you with:
 
   const quickPrompts = language === 'vi' ? [
     {
+      label: '⚛️ Nghề công nghệ lượng tử làm gì?',
+      text: 'Nghề điện toán lượng tử làm gì? Cần học ngành nào, kỹ năng gì và cơ hội tại Việt Nam ra sao?',
+    },
+    {
       label: '🌐 Nghề phiên dịch viên làm gì?',
       text: 'Nghề phiên dịch làm gì? Công việc thực tế, kỹ năng cần có và khó khăn của nghề này ra sao?',
     },

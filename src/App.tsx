@@ -8,11 +8,12 @@ import { DEFAULT_PROFILE } from './utils/storage';
 
 import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { Navbar } from './components/Navbar';
-import { ChamAiChatbot } from './components/ChamAiChatbot';
 import { StudentProfile } from './types';
 import { loadStudentProfile, saveStudentProfile } from './utils/storage';
 import { Sparkles, HeartHandshake, ShieldCheck, HelpCircle } from 'lucide-react';
 import { useLanguage } from './i18n/LanguageContext';
+
+const ChamAiChatbot = lazy(() => import('./components/ChamAiChatbot').then(m => ({ default: m.ChamAiChatbot })));
 
 const HomeView = lazy(() => import('./components/HomeView').then(m => ({ default: m.HomeView })));
 const ProfileView = lazy(() => import('./components/ProfileView').then(m => ({ default: m.ProfileView })));
@@ -44,6 +45,7 @@ export default function App() {
   const [selectedMajorFilter, setSelectedMajorFilter] = useState<string | null>(null);
   const [isAssistantOpen, setIsAssistantOpen] = useState(false);
   const [isChamAiOpen, setIsChamAiOpen] = useState(false);
+  const [hasLoadedChamAi, setHasLoadedChamAi] = useState(false);
   const [chamAiInitialPrompt, setChamAiInitialPrompt] = useState<string | null>(null);
 
   // Synchronize tab state with URL query without losing lang parameter
@@ -132,6 +134,12 @@ export default function App() {
 
   const handleAskChamAi = (question: string) => {
     setChamAiInitialPrompt(question);
+    setHasLoadedChamAi(true);
+    setIsChamAiOpen(true);
+  };
+
+  const handleOpenChamAi = () => {
+    setHasLoadedChamAi(true);
     setIsChamAiOpen(true);
   };
 
@@ -142,7 +150,7 @@ export default function App() {
         currentTab={currentTab}
         setCurrentTab={handleNavigateTab}
         profile={profile}
-        onOpenAssistant={() => setIsChamAiOpen(true)}
+        onOpenAssistant={handleOpenChamAi}
       />
 
       {profileError && <p role="alert" className="p-3 text-rose-700">{profileError}</p>}
@@ -218,16 +226,39 @@ export default function App() {
         </Suspense>
       </main>
 
-      {/* CHẠM AI — Trợ lý hướng nghiệp (Floating Widget & Popup Drawer) */}
-      <ChamAiChatbot key={user?.id || 'guest'}
-        isOpen={isChamAiOpen}
-        onClose={() => setIsChamAiOpen(false)}
-        onOpen={() => setIsChamAiOpen(true)}
-        profile={profile}
-        currentContext={currentTab}
-        initialPrompt={chamAiInitialPrompt}
-        onClearInitialPrompt={() => setChamAiInitialPrompt(null)}
-      />
+      {/* CHẠM AI — Trợ lý hướng nghiệp (Lazy-loaded drawer for fast initial paint) */}
+      {hasLoadedChamAi ? (
+        <Suspense fallback={null}>
+          <ChamAiChatbot key={user?.id || 'guest'}
+            isOpen={isChamAiOpen}
+            onClose={() => setIsChamAiOpen(false)}
+            onOpen={handleOpenChamAi}
+            profile={profile}
+            currentContext={currentTab}
+            initialPrompt={chamAiInitialPrompt}
+            onClearInitialPrompt={() => setChamAiInitialPrompt(null)}
+          />
+        </Suspense>
+      ) : (
+        <button
+          onClick={handleOpenChamAi}
+          aria-label={language === 'vi' ? 'Mở CHẠM AI Trợ lý hướng nghiệp' : 'Open CHẠM AI Career Assistant'}
+          className="chat-launcher fixed bottom-5 right-5 z-40 flex items-center gap-2.5 px-4 py-3 rounded-full bg-gradient-to-r from-teal-700 via-teal-800 to-emerald-800 text-white shadow-xl hover:shadow-2xl hover:scale-105 active:scale-95 transition-all duration-200 group border border-teal-400/40 cursor-pointer"
+        >
+          <div className="relative w-8 h-8 rounded-full bg-white p-0.5 flex items-center justify-center shadow-xs">
+            <img src="/logo.png" alt="CHẠM AI" width={32} height={32} className="w-full h-full object-contain" />
+            <span className="absolute -top-1 -right-1 w-3 h-3 bg-amber-400 rounded-full animate-ping"></span>
+            <span className="absolute -top-1 -right-1 w-3 h-3 bg-amber-400 rounded-full border-2 border-teal-900"></span>
+          </div>
+          <div className="text-left hidden sm:block">
+            <div className="text-xs font-black tracking-tight text-white flex items-center gap-1">
+              <span>CHẠM AI</span>
+              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+            </div>
+            <div className="text-[10px] text-teal-200 font-medium">{language === 'vi' ? 'Bạn đồng hành hướng nghiệp' : 'Career Companion'}</div>
+          </div>
+        </button>
+      )}
 
       {/* Assistant Modal (Cô Phượng) */}
       <Suspense fallback={null}>

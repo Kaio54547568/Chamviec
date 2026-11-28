@@ -114,6 +114,9 @@ const CATEGORY_EN_MAP: Record<string, string> = {
   'An ninh - Quốc phòng': 'Security & Defense',
   'Thương mại điện tử & Logistics': 'E-Commerce & Logistics',
   'Sản xuất & Chế biến': 'Manufacturing & Processing',
+  'Công nghệ Lượng tử & Điện toán tiên tiến': 'Quantum Technology & Advanced Computing',
+  'Công nghệ Lượng tử & Bán dẫn': 'Quantum Hardware & Semiconductors',
+  'An ninh mạng & Mật mã Lượng tử': 'Cybersecurity & Post-Quantum Cryptography',
 };
 
 export function localizeCategoryLabel(label: string, lang: 'vi' | 'en'): string {

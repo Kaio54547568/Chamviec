@@ -19,6 +19,7 @@ import { StudentProfile } from '../types';
 import { generateRecommendations, generateActionPlan } from '../utils/recommendation';
 import { exportProfileToJson } from '../utils/storage';
 import { ADMISSION_RECORDS } from '../data/admissions';
+import { useCatalogVersion } from '../utils/catalog';
 import { CAREERS_DATA } from '../data/careers';
 import { RIASEC_INFO } from '../data/riasecQuestions';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -35,11 +36,12 @@ interface ReportViewProps {
 
 export const ReportView: React.FC<ReportViewProps> = ({ profile }) => {
   const { language } = useLanguage();
+  const catalogVersion = useCatalogVersion();
   const [copied, setCopied] = useState(false);
 
   const snapshot = useMemo(
     () => generateRecommendations(profile, language),
-    [profile, language]
+    [profile, language, catalogVersion]
   );
 
   const actionPlan = useMemo(
@@ -52,7 +54,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ profile }) => {
       ADMISSION_RECORDS.filter((r) => (profile.savedAdmissions || []).includes(r.id)).map((r) =>
         localizeAdmissionRecord(r, language)
       ),
-    [profile.savedAdmissions, language]
+    [profile.savedAdmissions, language, catalogVersion]
   );
 
   const localizedSubjects = useMemo(

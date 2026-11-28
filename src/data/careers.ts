@@ -14102,5 +14102,270 @@ export const CAREERS_DATA: Career[] = [
     ],
     "dataSource": "Bộ dữ liệu chuẩn hóa hướng nghiệp CHẠM VIỆC & EIE Education 2025",
     "lastUpdated": "2025-05-01"
+  },
+  {
+    "id": "ky-su-dien-toan-luong-tu",
+    "title": "Kỹ sư Điện toán & Thuật toán Lượng tử (Quantum Computing Engineer)",
+    "englishTitle": "Quantum Computing & Algorithm Engineer",
+    "synonyms": [
+      "Kỹ sư lượng tử",
+      "Lập trình viên lượng tử",
+      "Quantum Software Engineer",
+      "Quantum Algorithm Developer",
+      "Nghề lượng tử"
+    ],
+    "group": "phan-mem-ai",
+    "category": "CongNghe",
+    "categoryLabel": "Công nghệ Lượng tử & Điện toán tiên tiến",
+    "riasecCodes": [
+      "I",
+      "R",
+      "C"
+    ],
+    "shortSummary": "Thiết kế mạch lượng tử, phát triển thuật toán khai thác chồng chập (superposition) và rối lượng tử (entanglement) trên nền tảng Qiskit, Cirq, PennyLane để giải các bài toán tối ưu hóa, hóa học lượng tử, tài chính và AI vượt giới hạn siêu máy tính cổ điển.",
+    "typicalTasks": [
+      "Xây dựng và biên dịch mạch lượng tử (quantum circuits) bằng Python với IBM Qiskit, Google Cirq, PennyLane hoặc Amazon Braket",
+      "Thiết kế thuật toán lai cổ điển–lượng tử (VQE, QAOA, Quantum Machine Learning) cho mô phỏng phân tử thuốc, tối ưu logistics và định giá rủi ro tài chính",
+      "Chạy mô phỏng nhiễu lượng tử, áp dụng kỹ thuật giảm thiểu lỗi (Error Mitigation) và sửa lỗi lượng tử (Quantum Error Correction)",
+      "Phối hợp với chuyên gia vật lý phần cứng để hiệu chuẩn xung vi sóng và tối ưu độ sâu mạch trên máy tính lượng tử đám mây"
+    ],
+    "deliverables": [
+      "Thuật toán và thư viện mạch lượng tử đã kiểm thử độ tin cậy (fidelity)",
+      "Báo cáo đánh giá lợi thế lượng tử (Quantum Advantage Benchmark) so với giải thuật cổ điển",
+      "Trình biên dịch / bộ tối ưu cổng lượng tử (Transpiler) chạy trên hạ tầng Cloud Quantum"
+    ],
+    "toolsUsed": [
+      "Python, C++, Rust",
+      "IBM Qiskit & IBM Quantum Cloud",
+      "Google Cirq & TensorFlow Quantum",
+      "PennyLane (Xanadu) & Amazon Braket",
+      "MATLAB, NumPy, SciPy (Đại số tuyến tính & ma trận mật độ)"
+    ],
+    "workEnvironment": "Viện nghiên cứu, phòng R&D tập đoàn công nghệ (IBM, Google, Pasqal, Quandela, FPT, Viettel), trung tâm điện toán lượng tử đại học (ĐHQGHN, ĐHQG-HCM, ĐH Quang Trung) hoặc làm việc từ xa cho các startup lượng tử quốc tế.",
+    "difficultiesAndTradeoffs": [
+      "Yêu cầu nền tảng toán đại số tuyến tính, xác suất và cơ học lượng tử cực kỳ vững chắc; độ dốc học tập rất cao",
+      "Phần cứng lượng tử hiện tại (kỷ nguyên NISQ) vẫn chịu nhiễu mất kết hợp (decoherence), đòi hỏi sự kiên nhẫn kiểm chứng liên tục",
+      "Thị trường tại Việt Nam đang trong giai đoạn khởi đầu 2025–2026 nên đòi hỏi ngoại ngữ tiếng Anh tốt để tiếp cận tài liệu và cơ hội toàn cầu (mức thu nhập quốc tế 80.000–200.000+ USD/năm)"
+    ],
+    "coreSkills": [
+      "Đại số tuyến tính (không gian Hilbert, ma trận đơn vị, trị riêng) và Xác suất thống kê",
+      "Tư duy cơ học lượng tử (Qubit, cầu Bloch, chồng chập, rối lượng tử, phép đo)",
+      "Lập trình Python thành thạo & sử dụng SDK lượng tử (Qiskit, Cirq, PennyLane)",
+      "Khả năng đọc bài báo khoa học tiếng Anh và tự học liên ngành"
+    ],
+    "highSchoolSubjects": [
+      "Toán học",
+      "Vật lý",
+      "Tin học",
+      "Tiếng Anh"
+    ],
+    "entryPathways": [
+      {
+        "level": "Đại học",
+        "description": "Cử nhân/Kỹ sư Khoa học Máy tính, Vật lý Kỹ thuật, Toán Tin, CNTT tích hợp học phần Điện toán lượng tử tại ĐHQGHN (Trung tâm Công nghệ lượng tử), ĐH Bách khoa & ĐH CNTT ĐHQG-HCM (UIT), ĐH Bách khoa Hà Nội, ĐH Quang Trung, USTH"
+      },
+      {
+        "level": "Đào tạo nghề",
+        "description": "Chứng chỉ IBM Qiskit Developer Certification, Trường Đông Tính toán Lượng tử VIASM, khóa học QWorld & MITxPro Quantum Computing"
+      },
+      {
+        "level": "Thực hành tự do",
+        "description": "Tự lập trình mạch lượng tử miễn phí trên IBM Quantum Platform, đóng góp mã nguồn mở Qiskit/PennyLane và tham gia hackathon lượng tử (Qiskit Fall Fest)"
+      }
+    ],
+    "entryPathway": "Đại học: Khoa học Máy tính, Vật lý Kỹ thuật, Toán Tin hoặc Công nghệ Lượng tử (ĐHQGHN, ĐH Bách khoa/UIT ĐHQG-HCM, ĐH Bách khoa HN, ĐH Quang Trung) | Chứng chỉ: IBM Qiskit Developer & Trường Đông VIASM",
+    "trialActivity": "Mở phòng thực hành 3D Điện toán Lượng tử trên CHẠM VIỆC để điều khiển buồng siêu lạnh 15 mK, xoay vector trạng thái qubit trên quả cầu Bloch bằng các cổng H, X, Z và tạo cặp rối lượng tử Bell!",
+    "linkedMajorIds": [
+      "cong-nghe-luong-tu",
+      "khmt",
+      "cntt",
+      "ai-ds"
+    ],
+    "has3D": true,
+    "simulationTaskId": "task-luong-tu",
+    "experienceType": "3D_INTERACTIVE",
+    "status": "HOAN_THANH",
+    "imageUrl": "/assets/labs/quantum.webp",
+    "imageAlt": "Hệ thống máy tính lượng tử siêu lạnh dilution refrigerator và mô phỏng cầu Bloch Qubit 3D",
+    "dailyRoutine": [
+      "Kiểm tra kết quả các mạch lượng tử đã chạy hàng đợi qua đêm trên hệ thống Cloud Quantum (IBM/Quandela/Pasqal).",
+      "Phân tích độ tin cậy cổng (gate fidelity), viết mã tối ưu mạch lượng tử trên Python/Qiskit để giảm nhiễu.",
+      "Họp chuyên môn cùng nhóm Vật lý phần cứng và Khoa học dữ liệu để thiết kế mô hình lai lượng tử–cổ điển.",
+      "Cập nhật công trình nghiên cứu mới nhất từ arXiv về sửa lỗi lượng tử và ghi chép thực nghiệm."
+    ],
+    "dataSource": "Tổng hợp Chiến lược Công nghệ Lượng tử Quốc gia Việt Nam 2025–2026, VIASM, ĐHQGHN, UIT, IBM Quantum & The Quantum Insider",
+    "lastUpdated": "2026-11-28"
+  },
+  {
+    "id": "ky-su-phan-cung-luong-tu",
+    "title": "Kỹ sư Phần cứng & Vi mạch Lượng tử (Quantum Hardware Engineer)",
+    "englishTitle": "Quantum Hardware & Cryogenics Engineer",
+    "synonyms": [
+      "Kỹ sư chip lượng tử",
+      "Kỹ sư vật lý lượng tử thực nghiệm",
+      "Cryogenics & RF Quantum Engineer",
+      "Nghề lượng tử"
+    ],
+    "group": "ban-dan",
+    "category": "KyThuat",
+    "categoryLabel": "Công nghệ Lượng tử & Bán dẫn",
+    "riasecCodes": [
+      "R",
+      "I",
+      "C"
+    ],
+    "shortSummary": "Chế tạo chip qubit siêu dẫn, hệ thống quang tử (photonic) hoặc bẫy nguyên tử trung hòa; vận hành buồng làm lạnh pha loãng 10–15 mK (lạnh hơn vũ trụ sâu) và điều khiển xung vi sóng GHz cực chính xác.",
+    "typicalTasks": [
+      "Thiết kế và chế tạo vi mạch siêu dẫn (Transmon Qubit, Josephson Junction) trong phòng sạch quang khắc chùm tia điện tử",
+      "Lắp đặt, hút chân không và vận hành buồng làm lạnh pha loãng (Dilution Refrigerator) đưa chip xuống ~15 milliKelvin",
+      "Thiết kế mạch cao tần RF/vi sóng (4–8 GHz), cáp đồng trục suy hao thấp và bộ khuếch đại tham số nhiễu cực thấp",
+      "Đo thời gian kết hợp T1/T2 của qubit bằng máy phân tích mạng vector (VNA) và hệ thống FPGA điều khiển xung"
+    ],
+    "deliverables": [
+      "Bộ xử lý lượng tử (QPU) vật lý đạt chuẩn thời gian kết hợp T1/T2 mục tiêu",
+      "Hệ thống dây dẫn siêu lạnh và kiến trúc chắn nhiễu điện từ hoàn chỉnh",
+      "Hồ sơ hiệu chuẩn tần số cộng hưởng cho từng qubit trên chip"
+    ],
+    "toolsUsed": [
+      "Buồng làm lạnh pha loãng (BlueFors / Oxford Instruments)",
+      "Máy phân tích mạng Vector (VNA) & Dao động ký GHz",
+      "Phần mềm mô phỏng điện từ (Ansys HFSS, COMSOL, Qiskit Metal)",
+      "Thiết bị phòng sạch quang khắc E-beam & lắng đọng màng mỏng"
+    ],
+    "workEnvironment": "Phòng sạch chế tạo vi mạch nano, phòng thí nghiệm vật lý siêu lạnh với hệ thống đèn chùm cryostat mạ vàng, viện nghiên cứu và hãng phần cứng lượng tử.",
+    "difficultiesAndTradeoffs": [
+      "Chỉ một rung động cơ học nhỏ hay nhiễu nhiệt mức milliKelvin cũng làm hỏng trạng thái lượng tử",
+      "Chu kỳ làm lạnh và làm ấm buồng cryostat kéo dài nhiều ngày, đòi hỏi tính kỷ luật phòng thí nghiệm cực cao",
+      "Thường cần học lên Thạc sĩ hoặc Tiến sĩ Vật lý, Kỹ thuật Điện–Điện tử hoặc Khoa học Vật liệu để dẫn dắt thiết kế chip"
+    ],
+    "coreSkills": [
+      "Vật lý chất rắn, siêu dẫn, quang học lượng tử và kỹ thuật cao tần RF/vi sóng",
+      "Kỹ năng thực hành phòng sạch, đo lường điện tử chính xác và xử lý tín hiệu FPGA",
+      "Mô phỏng trường điện từ 3D và thiết kế cơ khí chân không siêu lạnh",
+      "Tỉ mỉ, kiên nhẫn và tuân thủ nghiêm ngặt an toàn phòng lab"
+    ],
+    "highSchoolSubjects": [
+      "Vật lý",
+      "Toán học",
+      "Hóa học",
+      "Tin học"
+    ],
+    "entryPathways": [
+      {
+        "level": "Đại học",
+        "description": "Kỹ sư Vật lý Kỹ thuật, Kỹ thuật Điện tử – Viễn thông, Kỹ thuật Vi mạch Bán dẫn hoặc Khoa học Vật liệu (ĐH Bách khoa HN, ĐH Công nghệ ĐHQGHN, ĐH Bách khoa ĐHQG-HCM, USTH)"
+      },
+      {
+        "level": "Đào tạo nghề",
+        "description": "Thực tập phòng thí nghiệm bán dẫn/quang tử, chương trình đào tạo chuyên sâu sau đại học về Kỹ thuật Lượng tử & Cryogenics"
+      }
+    ],
+    "entryPathway": "Đại học: Vật lý Kỹ thuật, Kỹ thuật Vi mạch Bán dẫn, Điện tử – Viễn thông | Sau đại học: Thạc sĩ/Tiến sĩ Phần cứng Lượng tử & Quang tử",
+    "trialActivity": "Khám phá mô hình 3D đèn chùm siêu lạnh Dilution Refrigerator trong CHẠM STUDIO để quan sát các tầng nhiệt độ từ 50K xuống 15 mK và ảnh hưởng của nhiệt độ tới độ ổn định Qubit.",
+    "linkedMajorIds": [
+      "cong-nghe-luong-tu",
+      "khmt"
+    ],
+    "has3D": true,
+    "simulationTaskId": "task-luong-tu",
+    "experienceType": "3D_INTERACTIVE",
+    "status": "HOAN_THANH",
+    "imageUrl": "/assets/labs/quantum.webp",
+    "imageAlt": "Kỹ sư phần cứng lượng tử hiệu chuẩn hệ thống siêu lạnh mạ vàng chứa chip QPU",
+    "dailyRoutine": [
+      "Theo dõi biểu đồ nhiệt độ các tầng 50K, 4K, Still và Mixing Chamber 15 mK của hệ thống cryostat.",
+      "Đo đáp ứng tần số cộng hưởng của chip QPU mới gắn bằng máy VNA và hiệu chỉnh biên độ xung vi sóng.",
+      "Mô phỏng cấu trúc tụ điện/cộng hưởng siêu dẫn mới trên Qiskit Metal hoặc Ansys HFSS để giảm xuyên nhiễu.",
+      "Ghi nhật ký phòng sạch và họp đồng bộ với nhóm phần mềm về thông số độ nhiễu phần cứng."
+    ],
+    "dataSource": "Tổng hợp dữ liệu ngành Phần cứng Lượng tử 2025–2026 (IBM Quantum, BlueFors, Quandela, Pasqal, ĐHQGHN)",
+    "lastUpdated": "2026-11-28"
+  },
+  {
+    "id": "chuyen-gia-mat-ma-hau-luong-tu",
+    "title": "Chuyên gia Mật mã & An ninh Hậu lượng tử (Post-Quantum Cryptography Engineer)",
+    "englishTitle": "Post-Quantum Cryptography & Quantum Security Specialist",
+    "synonyms": [
+      "Kỹ sư mật mã lượng tử",
+      "Chuyên gia bảo mật hậu lượng tử",
+      "PQC Security Architect",
+      "QKD Engineer",
+      "Nghề lượng tử"
+    ],
+    "group": "an-toan-thong-tin",
+    "category": "AnNinhMang",
+    "categoryLabel": "An ninh mạng & Mật mã Lượng tử",
+    "riasecCodes": [
+      "I",
+      "C",
+      "R"
+    ],
+    "shortSummary": "Bảo vệ hệ thống ngân hàng, chính phủ số và dữ liệu quốc gia trước nguy cơ máy tính lượng tử phá vỡ mã hóa RSA/ECC hiện tại thông qua chuẩn mật mã hậu lượng tử (NIST PQC) và phân phối khóa lượng tử (QKD).",
+    "typicalTasks": [
+      "Kiểm toán toàn bộ hệ thống mật mã (Crypto-Agility Audit) tại ngân hàng, viễn thông và doanh nghiệp để đánh giá rủi ro 'thu thập ngay, giải mã sau'",
+      "Triển khai các thuật toán mật mã hậu lượng tử chuẩn NIST (ML-KEM / Kyber, ML-DSA / Dilithium, SLH-DSA) vào giao thức TLS, VPN và chữ ký số",
+      "Thiết kế và vận hành kênh truyền phân phối khóa lượng tử (QKD – giao thức BB84) trên hạ tầng cáp quang",
+      "Kiểm thử hiệu năng, độ trễ và độ an toàn của các thư viện mật mã kháng lượng tử (Open Quantum Safe / liboqs)"
+    ],
+    "deliverables": [
+      "Lộ trình chuyển đổi hạ tầng mật mã kháng lượng tử cho tổ chức/ngân hàng",
+      "Hệ thống giao tiếp TLS/PKI lai kháng lượng tử đã kiểm định an toàn",
+      "Báo cáo đánh giá rủi ro và tiêu chuẩn tuân thủ an ninh thông tin quốc gia"
+    ],
+    "toolsUsed": [
+      "Open Quantum Safe (liboqs), OpenSSL 3.x PQC",
+      "Python, C/C++, Rust, Go",
+      "Bộ chuẩn mật mã NIST FIPS 203/204/205 (ML-KEM, ML-DSA)",
+      "Hệ thống mô phỏng giao thức QKD (BB84) & Wireshark"
+    ],
+    "workEnvironment": "Khối an ninh mạng ngân hàng, tập đoàn viễn thông (Viettel, VNPT, FPT), cơ quan cơ yếu & an toàn thông tin quốc gia, Trung tâm Công nghệ Lượng tử ĐHQGHN.",
+    "difficultiesAndTradeoffs": [
+      "Đòi hỏi kiến thức toán mật mã cao cấp (mật mã dựa trên mạng tinh thể – Lattice-based Cryptography) kết hợp am hiểu sâu hạ tầng mạng thực tế",
+      "Trách nhiệm pháp lý và bảo mật cực lớn: sai sót nhỏ trong cài đặt mật mã có thể gây lỗ hổng nghiêm trọng",
+      "Phải liên tục cập nhật chuẩn quốc tế NIST/ETSI và các kỹ thuật tấn công kênh kề (side-channel attacks)"
+    ],
+    "coreSkills": [
+      "Toán rời rạc, Lý thuyết số, Đại số tuyến tính và Mật mã học hiện đại",
+      "An toàn thông tin mạng, giao thức TLS/SSL, PKI và lập trình hệ thống an toàn (C/C++/Rust)",
+      "Hiểu nguyên lý thuật toán Shor, Grover và giao thức phân phối khóa lượng tử BB84",
+      "Tư duy phòng thủ có hệ thống, cẩn trọng và đạo đức nghề nghiệp cao"
+    ],
+    "highSchoolSubjects": [
+      "Toán học",
+      "Tin học",
+      "Vật lý",
+      "Tiếng Anh"
+    ],
+    "entryPathways": [
+      {
+        "level": "Đại học",
+        "description": "An toàn thông tin, Khoa học Máy tính, Toán Tin, Mật mã học tại Học viện Kỹ thuật Mật mã, ĐH Công nghệ ĐHQGHN, ĐH Bách khoa HN, ĐH CNTT ĐHQG-HCM (UIT), PTIT"
+      },
+      {
+        "level": "Đào tạo nghề",
+        "description": "Chứng chỉ an ninh mạng quốc tế (CISSP, OSCP) kết hợp chuyên đề Post-Quantum Cryptography (NIST / Linux Foundation PQCA)"
+      }
+    ],
+    "entryPathway": "Đại học: An toàn thông tin, Khoa học Máy tính, Toán Tin | Chuyên sâu: Mật mã học hậu lượng tử (NIST PQC) & Phân phối khóa lượng tử (QKD)",
+    "trialActivity": "Tìm hiểu vì sao thuật toán Shor trên máy tính lượng tử có thể phân tích thừa số nguyên tố cực nhanh đe dọa RSA, và thử nghiệm trạng thái chồng chập/đo lường lượng tử trong phòng 3D CHẠM STUDIO.",
+    "linkedMajorIds": [
+      "cong-nghe-luong-tu",
+      "attt",
+      "cntt"
+    ],
+    "has3D": true,
+    "simulationTaskId": "task-luong-tu",
+    "experienceType": "3D_INTERACTIVE",
+    "status": "HOAN_THANH",
+    "imageUrl": "/assets/labs/quantum.webp",
+    "imageAlt": "Chuyên gia an ninh mạng triển khai giao thức mật mã hậu lượng tử và khóa lượng tử QKD",
+    "dailyRoutine": [
+      "Kiểm tra danh mục chứng thư số và giao thức mã hóa đang vận hành trên hạ tầng lõi của doanh nghiệp.",
+      "Thử nghiệm tích hợp thuật toán trao đổi khóa ML-KEM (Kyber) trên môi trường staging và đo thời gian bắt tay TLS.",
+      "Đánh giá lỗ hổng bảo mật mới công bố liên quan đến mật mã học và cập nhật tài liệu tiêu chuẩn cho đội phát triển.",
+      "Báo cáo tiến độ chuyển đổi kháng lượng tử cho Ban An toàn Thông tin."
+    ],
+    "dataSource": "Tổng hợp Quyết định Công nghệ Chiến lược Quốc gia về An ninh mạng & Lượng tử 2025–2026, NIST PQC Standards & ĐHQGHN",
+    "lastUpdated": "2026-11-28"
   }
 ];

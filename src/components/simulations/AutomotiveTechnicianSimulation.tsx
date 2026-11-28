@@ -1,5 +1,5 @@
 import { beveledBox } from './labGeometry';
-import { createLabStudio, studioSurface } from './labStudio';
+import { createLabStudio, studioSurface, createGlowSpriteTexture } from './labStudio';
 import { LabToolbar } from './LabToolbar';
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
@@ -70,7 +70,13 @@ export const AutomotiveTechnicianSimulation: React.FC<AutomotiveTechnicianSimula
   const coolantTankMeshRef = useRef<THREE.Mesh | null>(null);
   const oilDipstickMeshRef = useRef<THREE.Mesh | null>(null);
   const alternatorMeshRef = useRef<THREE.Mesh | null>(null);
+  const radiatorFanRef = useRef<THREE.Group | null>(null);
+  const coolantLiquidRef = useRef<THREE.Mesh | null>(null);
+  const sparkArcsRef = useRef<THREE.Mesh[]>([]);
+  const selectionRingRef = useRef<THREE.Mesh | null>(null);
+  const headlightSpritesRef = useRef<THREE.Sprite[]>([]);
   const headLightsRef = useRef<THREE.PointLight[]>([]);
+  const liveSelectedIdRef = useRef<string | null>('battery');
 
   // Simulation State
   const [selectedComponentId, setSelectedComponentId] = useState<string | null>('battery');
@@ -237,6 +243,7 @@ export const AutomotiveTechnicianSimulation: React.FC<AutomotiveTechnicianSimula
 
   const liveEngine=useRef(engineRunning); liveEngine.current=engineRunning;
   const liveComponents=useRef(components); liveComponents.current=components;
+  liveSelectedIdRef.current = selectedComponentId;
 
   // Kolb Reflection state
   const [reflectionInterest, setReflectionInterest] = useState<number>(5);
@@ -426,6 +433,59 @@ export const AutomotiveTechnicianSimulation: React.FC<AutomotiveTechnicianSimula
     rightLight.position.set(1.0, 0.35, 2.45);
     carRootGroup.add(rightLight);
 
+    // Volumetric headlight glow sprites (illuminate when engine starts)
+    const hlTex = createGlowSpriteTexture('#fffbeb');
+    headlightSpritesRef.current = [-1.0, 1.0].map((hx) => {
+      const sp = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: hlTex,
+          color: 0xfffbeb,
+          transparent: true,
+          opacity: 0.15,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      sp.position.set(hx, 0.35, 2.65);
+      sp.scale.set(1.4, 1.1, 1);
+      carRootGroup.add(sp);
+      return sp;
+    });
+
+    // Aluminum Finned Radiator Core + Spinning Cooling Fan behind front grille
+    const radCore = new THREE.Mesh(
+      beveledBox(1.55, 0.56, 0.14),
+      new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.88, roughness: 0.32 })
+    );
+    radCore.position.set(0, 0.22, 1.98);
+    carRootGroup.add(radCore);
+    const fanGroup = new THREE.Group();
+    fanGroup.position.set(0, 0.22, 1.88);
+    const fanHub = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.06, 16), bodyFrameMat);
+    fanHub.rotation.x = Math.PI / 2;
+    fanGroup.add(fanHub);
+    const bladeMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.3 });
+    for (let b = 0; b < 6; b++) {
+      const blade = new THREE.Mesh(beveledBox(0.06, 0.22, 0.015), bladeMat);
+      const a = (b * Math.PI) / 3;
+      blade.position.set(Math.cos(a) * 0.13, Math.sin(a) * 0.13, 0);
+      blade.rotation.z = a + Math.PI / 2;
+      blade.rotation.y = 0.28;
+      fanGroup.add(blade);
+    }
+    carRootGroup.add(fanGroup);
+    radiatorFanRef.current = fanGroup;
+
+    // Holographic Selection Highlight Ring beneath active component
+    const selRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.36, 0.018, 10, 36),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 2.4, roughness: 0.2 })
+    );
+    selRing.rotation.x = Math.PI / 2;
+    selRing.position.set(-0.78, 0.16, 1.3);
+    carRootGroup.add(selRing);
+    selectionRingRef.current = selRing;
+
     // Open Hood (Capo xe mở nghiêng lên)
     const hoodGeo = beveledBox(2.1, 0.06, 1.8);
     const hood = new THREE.Mesh(hoodGeo, carPaintMat);
@@ -579,6 +639,7 @@ export const AutomotiveTechnicianSimulation: React.FC<AutomotiveTechnicianSimula
     // 4. SPARK PLUGS & IGNITION COILS (Cụm Bugi) - Clickable Target
     const plugsGroup = new THREE.Group();
     plugsGroup.position.set(0, 0.72, 0.9);
+    sparkArcsRef.current = [];
     for (let i = 0; i < 4; i++) {
       const coilGeo = new THREE.CylinderGeometry(0.04, 0.04, 0.14, 12);
       const coilMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.5 });
@@ -586,6 +647,15 @@ export const AutomotiveTechnicianSimulation: React.FC<AutomotiveTechnicianSimula
       coil.position.set(-0.28 + i * 0.18, 0, 0);
       coil.castShadow = true;
       plugsGroup.add(coil);
+
+      const sparkOrb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.032, 10, 10),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 3.5, roughness: 0.1 })
+      );
+      sparkOrb.position.set(-0.28 + i * 0.18, 0.1, 0);
+      sparkOrb.visible = false;
+      plugsGroup.add(sparkOrb);
+      sparkArcsRef.current.push(sparkOrb);
     }
     // Invisible click bounding box for spark plugs
     const sparkClickGeo = beveledBox(0.8, 0.2, 0.3);
@@ -599,12 +669,13 @@ export const AutomotiveTechnicianSimulation: React.FC<AutomotiveTechnicianSimula
     sparkPlugsGroupRef.current = plugsGroup;
 
     // 5. COOLANT EXPANSION TANK (Bình nước làm mát) - Clickable Target
-    const coolantGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.38, 16);
-    const coolantMat = new THREE.MeshStandardMaterial({ 
-      color: 0x06b6d4, 
-      roughness: 0.2, 
-      transparent: true, 
-      opacity: 0.75 
+    const coolantGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.38, 20);
+    const coolantMat = new THREE.MeshPhysicalMaterial({
+      color: 0xe2e8f0,
+      roughness: 0.15,
+      transmission: 0.45,
+      transparent: true,
+      opacity: 0.48,
     });
     const coolantMesh = new THREE.Mesh(coolantGeo, coolantMat);
     coolantMesh.position.set(-0.85, 0.42, 0.55);
@@ -613,6 +684,16 @@ export const AutomotiveTechnicianSimulation: React.FC<AutomotiveTechnicianSimula
     carRootGroup.add(coolantMesh);
     coolantTankMeshRef.current = coolantMesh;
     clickableList.push(coolantMesh);
+
+    // Inner glowing cyan coolant liquid level (rises smoothly when topped up)
+    const liquidMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.155, 0.155, 0.3, 18),
+      new THREE.MeshStandardMaterial({ color: 0x06b6d4, emissive: 0x0891b2, emissiveIntensity: 0.85, roughness: 0.15 })
+    );
+    liquidMesh.scale.y = 0.32;
+    liquidMesh.position.y = -0.12;
+    coolantMesh.add(liquidMesh);
+    coolantLiquidRef.current = liquidMesh;
 
     // Pressure cap
     const capGeo = new THREE.CylinderGeometry(0.07, 0.07, 0.06, 12);
@@ -738,18 +819,63 @@ export const AutomotiveTechnicianSimulation: React.FC<AutomotiveTechnicianSimula
     const animate = () => {
       animFrameIdRef.current = requestAnimationFrame(animate);
 
-      // Engine Vibration when running
+      // Engine Vibration, Spinning Radiator Fan, Spark Firing & Headlight Glow when running
+      const tNow = performance.now() * 0.001;
       if (engineGroupRef.current) {
         if (liveEngine.current && !studio.reducedMotion) {
-          vibrationClock += 0.35;
-          engineGroupRef.current.position.y = Math.sin(vibrationClock) * 0.012;
-          engineGroupRef.current.position.x = Math.cos(vibrationClock * 1.5) * 0.006;
-          if (alternatorMeshRef.current) {
-            alternatorMeshRef.current.rotation.x += 0.25;
-          }
+          vibrationClock += 0.38;
+          engineGroupRef.current.position.y = Math.sin(vibrationClock) * 0.011;
+          engineGroupRef.current.position.x = Math.cos(vibrationClock * 1.5) * 0.005;
+          if (alternatorMeshRef.current) alternatorMeshRef.current.rotation.x += 0.28;
+          if (radiatorFanRef.current) radiatorFanRef.current.rotation.z += 0.34;
+          // 1-3-4-2 four-cylinder firing order spark flashes
+          const fireStep = Math.floor(tNow * 18) % 4;
+          const firingMap = [0, 2, 3, 1];
+          sparkArcsRef.current.forEach((orb, idx) => {
+            orb.visible = idx === firingMap[fireStep];
+          });
         } else {
           engineGroupRef.current.position.y = 0;
           engineGroupRef.current.position.x = 0;
+          sparkArcsRef.current.forEach((orb) => { orb.visible = false; });
+        }
+      }
+
+      // Smooth coolant fluid level animation
+      const coolantComp = liveComponents.current.find((c) => c.id === 'coolant');
+      if (coolantLiquidRef.current && coolantComp) {
+        const targetScaleY = coolantComp.fixed ? 0.92 : 0.32;
+        const targetPosY = coolantComp.fixed ? -0.02 : -0.12;
+        coolantLiquidRef.current.scale.y += (targetScaleY - coolantLiquidRef.current.scale.y) * 0.1;
+        coolantLiquidRef.current.position.y += (targetPosY - coolantLiquidRef.current.position.y) * 0.1;
+      }
+
+      // Headlight volumetric sprite brightness
+      headlightSpritesRef.current.forEach((sp) => {
+        const mat = sp.material as THREE.SpriteMaterial;
+        const targetOp = liveEngine.current ? 0.85 : 0.15;
+        mat.opacity += (targetOp - mat.opacity) * 0.1;
+      });
+
+      // Holographic selection highlight ring tracking active component
+      if (selectionRingRef.current) {
+        const selCoords: Record<string, [number, number, number]> = {
+          battery: [-0.78, 0.2, 1.3],
+          air_filter: [0.75, 0.26, 1.25],
+          spark_plugs: [0, 0.74, 0.9],
+          coolant: [-0.85, 0.22, 0.55],
+          oil_dipstick: [0.35, 0.62, 0.75],
+        };
+        const target = liveSelectedIdRef.current ? selCoords[liveSelectedIdRef.current] : null;
+        if (target) {
+          selectionRingRef.current.visible = true;
+          selectionRingRef.current.position.x += (target[0] - selectionRingRef.current.position.x) * 0.16;
+          selectionRingRef.current.position.y += (target[1] - selectionRingRef.current.position.y) * 0.16;
+          selectionRingRef.current.position.z += (target[2] - selectionRingRef.current.position.z) * 0.16;
+          const pulse = 1 + Math.sin(tNow * 4.5) * 0.08;
+          selectionRingRef.current.scale.set(pulse, pulse, 1);
+        } else {
+          selectionRingRef.current.visible = false;
         }
       }
 

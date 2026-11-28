@@ -1,11 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { ExternalLink, GraduationCap, Search } from 'lucide-react';
 import { ADMISSION_COVERAGE, UNIVERSITY_PROGRAMS, UNIVERSITIES_DATA } from '../data/admissions';
+import { useCatalogVersion } from '../utils/catalog';
 import { matchQuery } from '../utils/vietnameseSearch';
 import { useLanguage } from '../i18n/LanguageContext';
 
 export function UniversityProgramDirectory() {
   const { language } = useLanguage();
+  const catalogVersion = useCatalogVersion();
   const vi = language === 'vi';
   const [school, setSchool] = useState('all');
   const [query, setQuery] = useState('');
@@ -14,7 +16,7 @@ export function UniversityProgramDirectory() {
     (school === 'all' || p.universityId === school) && (!query.trim() ||
       [p.name, p.admissionCode, p.parentName, p.campus, UNIVERSITIES_DATA.find(u => u.id === p.universityId)?.officialName]
         .some(value => matchQuery(value || '', query)))
-  ).sort((a, b) => a.universityId.localeCompare(b.universityId) || a.name.localeCompare(b.name, 'vi')), [school, query]);
+  ).sort((a, b) => a.universityId.localeCompare(b.universityId) || a.name.localeCompare(b.name, 'vi')), [school, query, catalogVersion]);
   const pages = Math.max(1, Math.ceil(rows.length / 24));
   const currentPage = Math.min(page, pages - 1);
   return <section className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 space-y-5">
@@ -64,6 +66,7 @@ export function UniversityProgramDirectory() {
 
 export function AdmissionsCoverage() {
   const { language } = useLanguage();
+  useCatalogVersion();
   const vi = language === 'vi';
   if (!ADMISSION_COVERAGE.length) return null;
   return <details className="rounded-2xl border border-slate-200 bg-white p-4 text-sm">

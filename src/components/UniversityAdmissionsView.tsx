@@ -31,7 +31,7 @@ import { AdmissionRecord, University, StudentProfile } from '../types';
 import { ADMISSION_RECORDS, UNIVERSITIES_DATA } from '../data/admissions';
 import { ADMISSION_YEARS, latestAdmissionYear, isThptComparable, admissionCampus, admissionCategory } from '../utils/admissionData';
 import { UniversityProgramDirectory, AdmissionsCoverage } from './UniversityProgramDirectory';
-import { catalogState } from '../utils/catalog';
+import { catalogState, useCatalogVersion } from '../utils/catalog';
 import { MAJORS_DATA, MAJOR_CATEGORIES } from '../data/majors';
 import { removeVietnameseTones, matchQuery, matchUniversity, matchAdmissionRecord } from '../utils/vietnameseSearch';
 import { saveStudentProfile } from '../utils/storage';
@@ -59,6 +59,7 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
   onAskAiAboutSchool
 }) => {
   const { t, language } = useLanguage();
+  const catalogVersion = useCatalogVersion();
   // Search & Filters state
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRegion, setSelectedRegion] = useState<string>('all'); // Toàn quốc, Miền Bắc, Miền Trung, Miền Nam
@@ -89,7 +90,7 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
     }).filter(location => selectedRegion === 'all' || location.region === selectedRegion);
     const list = Array.from(new Set(locations.map(location => location.province))).filter((p):p is string => !!p);
     return list.sort((a, b) => a.localeCompare(b, 'vi'));
-  }, [selectedRegion]);
+  }, [selectedRegion, catalogVersion]);
 
   // Dynamic available majors based on selectedMajorCategory
   const availableMajorsList = useMemo(() => {
@@ -104,7 +105,7 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
       ...m,
       displayName: localizeMajorName(m.name, language)
     }));
-  }, [selectedMajorCategory, language, selectedYear]);
+  }, [selectedMajorCategory, language, selectedYear, catalogVersion]);
 
   const MAJOR_CATEGORY_EN: Record<string, string> = {
     all: 'All Major Categories',
@@ -274,7 +275,8 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
     selectedMajorCategory,
     selectedMajorId,
     selectedCombination,
-    enableScoreFilter
+    enableScoreFilter,
+    catalogVersion
   ]);
 
   useEffect(() => setResultsPage(0), [searchQuery, selectedYear, selectedRegion, selectedProvince, selectedType,
@@ -400,7 +402,14 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
         </div>
       </div>
 
-      {catalogState.source !== 'database' && <p className="rounded-2xl bg-amber-50 p-4 text-sm text-amber-900" role="status">
+      {catalogState.loading && (
+        <p className="rounded-2xl bg-teal-50 p-4 text-sm text-teal-900 border border-teal-200 animate-pulse" role="status">
+          {language === 'vi'
+            ? 'Đang đồng bộ dữ liệu điểm chuẩn và ngành đào tạo mới nhất…'
+            : 'Syncing the latest admission cutoffs and university program directory…'}
+        </p>
+      )}
+      {!catalogState.loading && catalogState.source !== 'database' && <p className="rounded-2xl bg-amber-50 p-4 text-sm text-amber-900" role="status">
         {catalogState.source === 'bundled'
           ? (language === 'vi' ? 'Chưa tải được danh mục mới. Đang xem bản lưu tham khảo ngày 07/11/2026.' : 'The current catalog is unavailable. Showing the reference snapshot dated 7 November 2026.')
           : (language === 'vi' ? 'Chưa tải được dữ liệu tuyển sinh. Vui lòng thử tải lại trang.' : 'Admission data is unavailable. Please reload the page.')}

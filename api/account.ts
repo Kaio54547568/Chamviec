@@ -22,7 +22,7 @@ export default endpoint(async(req,res)=>{
    if(!Number.isSafeInteger(page)||page<0) return res.status(400).json({success:false,message:'Trang dữ liệu không hợp lệ.'});
    const {rows,totalRecords}=await readCatalogPage(page,db);
    const batches=page===0 ? checked(await db.from('enterprise_batches').select('*')) : [];
-   res.setHeader('Cache-Control','public, s-maxage=60, stale-while-revalidate=300');
+   res.setHeader('Cache-Control','public, max-age=60, s-maxage=300, stale-while-revalidate=3600');
    return res.json({success:true,page,pageSize:CATALOG_PAGE_SIZE,totalRecords,data:[...rows,...batches.map((b:any)=>({kind:'enterprise_batches',id:b.id,data:{...b.data,registeredSlots:b.registered_slots}}))]});
   }
   const rows=await readCatalog(undefined,db);

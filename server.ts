@@ -317,6 +317,24 @@ ${otherList}
 - Hãy tham gia một thử thách thực tế trong mục **"Chạm Nghề"** trên ứng dụng để kiểm chứng cảm xúc và khả năng làm việc với thử thách trước khi đưa ra quyết định cuối cùng!`;
   }
 
+  // Questions about Quantum careers
+  if (cleanMsg.includes('luong tu') || cleanMsg.includes('quantum') || cleanMsg.includes('qubit')) {
+    return `### ⚛️ Toàn cảnh Nghề Công nghệ & Điện toán Lượng tử (Quantum Technology 2025–2026)
+
+Công nghệ lượng tử và an ninh mạng đã được đưa vào **danh mục công nghệ chiến lược quốc gia của Việt Nam**, mở ra 3 hướng nghề nghiệp chính:
+
+1. **Kỹ sư Điện toán & Thuật toán Lượng tử (Quantum Software Engineer):** Lập trình mạch lượng tử bằng Python với **IBM Qiskit, Google Cirq, PennyLane**, phát triển thuật toán tối ưu hóa, mô phỏng hóa học dược phẩm và Quantum AI. *(Không bắt buộc Tiến sĩ — cử nhân CNTT/KHMT/Toán Tin có thể theo đuổi)*.
+2. **Kỹ sư Phần cứng & Vi mạch Lượng tử (Quantum Hardware Engineer):** Chế tạo chip qubit siêu dẫn, quang tử (như hệ thống MosaiQ/Quandela) hoặc nguyên tử trung hòa, vận hành buồng siêu lạnh **Dilution Refrigerator (~15 mK)** và điều khiển xung vi sóng RF.
+3. **Chuyên gia Mật mã & An ninh Hậu lượng tử (Post-Quantum Cryptography):** Triển khai chuẩn kháng lượng tử **NIST (ML-KEM/Kyber, ML-DSA)** và phân phối khóa lượng tử **QKD** cho ngân hàng, viễn thông và dữ liệu quốc gia.
+
+**🎓 Học ở đâu tại Việt Nam?**
+- **ĐHQG Hà Nội:** Trung tâm Công nghệ Lượng tử (Viện CNTT) & Trường ĐH Công nghệ (UET).
+- **ĐHQG TP.HCM:** ĐH Bách khoa (tổ chức Trường Đông Tính toán Lượng tử cùng VIASM) & ĐH Công nghệ Thông tin (UIT – học phần Điện toán lượng tử và ứng dụng).
+- **ĐH Bách khoa Hà Nội (HUST), USTH, ĐH Quang Trung (Trung tâm Giải mã lượng tử).**
+
+**🛠️ Môn THPT & Kỹ năng cốt lõi:** Toán học (đại số tuyến tính, xác suất), Vật lý, Tin học (Python) và Tiếng Anh. Bạn có thể vào mục **"Thử nghề 3D → Phòng Lab Điện toán Lượng tử"** ngay trên CHẠM VIỆC để điều khiển buồng siêu lạnh 15 mK và xoay trạng thái Qubit trên quả cầu Bloch!`;
+  }
+
   // Questions about specific careers
   if (cleanMsg.includes('data analyst') || cleanMsg.includes('phan tich du lieu')) {
     return `### Nghề Chuyên viên Phân tích Dữ liệu (Data Analyst) làm gì?

@@ -12,6 +12,7 @@
 .lab-agriculture { --lab-accent: #afd69a; }
 .lab-circuit { --lab-accent: #f1c58a; }
 .lab-automotive { --lab-accent: #82c9e3; }
+.lab-quantum { --lab-accent: #a78bfa; background: linear-gradient(145deg, #111834, #070b18 68%); border-color: #3b4275; }
 .lab-toolbar {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
   gap: 10px; flex: none; padding: 12px 22px; min-height: 48px;
@@ -55,7 +56,6 @@
 .lab-gallery-heading p { color: #a0b2c1; font-size: 13px; line-height: 1.8; max-width: 390px; }
 .lab-gallery-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 18px; }
 .lab-card { grid-column: span 2; border: 1px solid #ffffff12; border-radius: 18px; overflow: hidden; background: #132330; display: flex; flex-direction: column; transition: border-color .25s, transform .25s; }
-.lab-card:nth-child(-n+2) { grid-column: span 3; }
 .lab-card-preview { aspect-ratio: 16/9; background: radial-gradient(ellipse at 60% 45%, #344a56, #111e29 75%); position: relative; overflow: hidden; }
 .lab-card-preview img { width: 100%; height: 100%; object-fit: cover; transition: transform .25s cubic-bezier(.23, 1, .32, 1); }
 .lab-card-index { position: absolute; top: 14px; left: 14px; background: #07121dcc; border: 1px solid #ffffff20; color: #e0eaf0; border-radius: 5px; padding: 5px 8px; font-size: 10px; letter-spacing: .12em; }

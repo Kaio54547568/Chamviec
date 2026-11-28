@@ -41,30 +41,60 @@ export function furnishedObject(type: 'bed' | 'desk' | 'sofa' | 'dining' | 'wall
     return mesh;
   };
   if (type === 'bed') {
-    block([2, 0.22, 1.6], [0, 0.15, 0], wood);
-    block([1.92, 0.22, 1.52], [0, 0.36, 0], linen);
-    block([0.1, 0.9, 1.65], [-0.98, 0.48, 0], wood);
-    block([1.25, 0.08, 1.54], [0.32, 0.51, 0], fabric);
-    for (const z of [-0.4, 0.4]) block([0.42, 0.14, 0.58], [-0.66, 0.54, z], linen);
+    block([2.06, 0.22, 1.66], [0, 0.15, 0], wood);
+    block([1.94, 0.24, 1.54], [0, 0.37, 0], linen);
+    block([0.12, 0.96, 1.7], [-1.0, 0.5, 0], wood);
+    block([1.3, 0.09, 1.56], [0.3, 0.52, 0], fabric);
+    for (const z of [-0.42, 0.42]) block([0.44, 0.15, 0.6], [-0.66, 0.56, z], linen);
+    // Warm bedside nightstand + glowing mini lamp
+    block([0.42, 0.42, 0.42], [-0.75, 0.21, 1.08], wood);
+    const shadeMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xfbbf24, emissiveIntensity: 0.75, roughness: 0.5 });
+    const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.13, 0.16, 16), shadeMat);
+    shade.position.set(-0.75, 0.56, 1.08);
+    group.add(shade);
   } else if (type === 'sofa') {
-    block([2.15, 0.3, 0.85], [0, 0.32, 0], fabric);
-    block([2.15, 0.62, 0.2], [0, 0.66, -0.35], fabric);
-    for (const x of [-1, 1]) block([0.18, 0.52, 0.9], [x, 0.51, 0], fabric);
-    for (const x of [-0.48, 0.48]) block([0.91, 0.15, 0.62], [x, 0.54, 0.1], linen);
+    // Woven area rug beneath sofa
+    const rugMat = new THREE.MeshStandardMaterial({ color: 0xcbc2b2, roughness: 0.96 });
+    block([2.55, 0.02, 1.6], [0, 0.01, 0.2], rugMat);
+    block([2.18, 0.3, 0.86], [0, 0.32, 0], fabric);
+    block([2.18, 0.64, 0.22], [0, 0.66, -0.35], fabric);
+    for (const x of [-1.02, 1.02]) block([0.19, 0.54, 0.92], [x, 0.52, 0], fabric);
+    for (const x of [-0.48, 0.48]) block([0.92, 0.16, 0.64], [x, 0.55, 0.1], linen);
+    // Accent throw cushions
+    const accent = new THREE.MeshStandardMaterial({ color: 0xd97745, roughness: 0.88 });
+    for (const x of [-0.72, 0.72]) {
+      const cushion = block([0.28, 0.28, 0.12], [x, 0.72, -0.15], accent);
+      cushion.rotation.z = x < 0 ? 0.18 : -0.18;
+    }
     for (const x of [-0.85, 0.85]) for (const z of [-0.28, 0.28]) block([0.07, 0.2, 0.07], [x, 0.1, z], wood);
   } else if (type === 'wall') {
     block([2, 2.4, 0.15], [0, 1.2, 0], linen);
-    block([2, 0.08, 0.19], [0, 0.04, 0], wood);
+    block([2, 0.09, 0.19], [0, 0.045, 0], wood);
+    // Decorative framed architectural artwork
+    block([0.76, 0.54, 0.03], [0, 1.48, 0.09], wood);
+    block([0.66, 0.44, 0.02], [0, 1.48, 0.105], fabric);
   } else {
-    const width = type === 'desk' ? 1.4 : 1.6;
-    const depth = type === 'desk' ? 0.7 : 0.9;
+    const width = type === 'desk' ? 1.45 : 1.65;
+    const depth = type === 'desk' ? 0.74 : 0.92;
     block([width, 0.075, depth], [0, 0.74, 0], wood);
     for (const x of [-width / 2 + 0.12, width / 2 - 0.12]) for (const z of [-depth / 2 + 0.1, depth / 2 - 0.1]) block([0.065, 0.72, 0.065], [x, 0.36, z], metal);
     if (type === 'desk') {
-      block([0.65, 0.38, 0.04], [0, 1.03, -0.2], metal);
-      block([0.58, 0.3, 0.012], [0, 1.03, -0.173], new THREE.MeshStandardMaterial({ color: 0x183d4f, emissive: 0x153447, emissiveIntensity: 0.3 }));
-      block([0.07, 0.16, 0.07], [0, 0.84, -0.2], metal);
+      block([0.68, 0.4, 0.04], [0, 1.05, -0.2], metal);
+      block([0.62, 0.33, 0.014], [0, 1.05, -0.173], new THREE.MeshStandardMaterial({ color: 0x0e3a52, emissive: 0x38bdf8, emissiveIntensity: 0.55 }));
+      block([0.07, 0.17, 0.07], [0, 0.85, -0.2], metal);
       block([0.48, 0.025, 0.18], [0, 0.8, 0.1], metal);
+      // Small desk succulent pot
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.045, 0.09, 12), new THREE.MeshStandardMaterial({ color: 0xc26d4a, roughness: 0.75 }));
+      pot.position.set(0.52, 0.82, -0.16);
+      group.add(pot);
+      const plant = new THREE.Mesh(new THREE.DodecahedronGeometry(0.07, 0), new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 0.7 }));
+      plant.position.set(0.52, 0.9, -0.16);
+      group.add(plant);
+    } else {
+      // Dining centerpiece ceramic vase
+      const vase = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.22, 16), linen);
+      vase.position.set(0, 0.89, 0);
+      group.add(vase);
     }
     const chairPositions = type === 'desk' ? [[0, 0.7]] : [[-0.5, 0.8], [0.5, 0.8], [-0.5, -0.8], [0.5, -0.8]];
     chairPositions.forEach(([x, z]) => {

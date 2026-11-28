@@ -79,6 +79,19 @@ export const MAJORS_DATA: Major[] = [
     linkedCareerIds: ['lap-trinh-vien']
   },
   {
+    id: 'cong-nghe-luong-tu',
+    code: '7480199',
+    name: 'Công nghệ & Điện toán Lượng tử (Quantum Computing & Technology)',
+    category: 'cong-nghe',
+    categoryName: 'Công nghệ – Kỹ thuật',
+    field: 'Vật lý kỹ thuật, Khoa học máy tính & Công nghệ lượng tử',
+    durationYears: 4,
+    description: 'Ngành liên ngành chiến lược quốc gia kết hợp Cơ học lượng tử, Đại số tuyến tính, Thuật toán lượng tử (Qiskit, Cirq), Phần cứng qubit siêu dẫn/quang tử và Mật mã hậu lượng tử (Post-Quantum Cryptography). Hiện được tích hợp đào tạo, nghiên cứu tại ĐHQGHN (Trung tâm Công nghệ lượng tử), ĐH Bách khoa & ĐH CNTT ĐHQG-HCM, ĐH Quang Trung và các trường kỹ thuật hàng đầu.',
+    suitableSubjects: ['Toán học', 'Vật lý', 'Tin học', 'Tiếng Anh'],
+    suitableRiasec: ['I', 'R', 'C'],
+    linkedCareerIds: ['ky-su-dien-toan-luong-tu', 'ky-su-phan-cung-luong-tu', 'chuyen-gia-mat-ma-hau-luong-tu']
+  },
+  {
     id: 'ktxd',
     code: '7580201',
     name: 'Kỹ thuật Xây dựng',

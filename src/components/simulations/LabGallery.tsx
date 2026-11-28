@@ -13,6 +13,17 @@ const labs: {
   duration: string;
 }[] = [
   {
+    id: "quantum",
+    title: ["Bên trong máy tính lượng tử", "Inside a quantum computer"],
+    field: ["Công nghệ lượng tử · MỚI", "Quantum computing · NEW"],
+    description: [
+      "Hạ nhiệt buồng siêu lạnh xuống 15 mK, bắn xung vi sóng điều khiển Qubit trên cầu Bloch 3D và tạo trạng thái rối lượng tử Bell.",
+      "Cool a dilution refrigerator to 15 mK, drive Bloch-sphere qubits with microwave gates and entangle a Bell pair.",
+    ],
+    accent: "#a78bfa",
+    duration: "10–15",
+  },
+  {
     id: "semiconductor",
     title: ["Bên trong một vi mạch", "Inside a microchip"],
     field: ["Kỹ thuật bán dẫn", "Semiconductor engineering"],
@@ -79,7 +90,7 @@ export function LabGallery({ onOpen }: { onOpen: (kind: LabKind) => void }) {
     >
       <div className="lab-gallery-heading">
         <div>
-          <div className="lab-gallery-kicker">CHẠM STUDIO / 01—05</div>
+          <div className="lab-gallery-kicker">CHẠM STUDIO / 01—06</div>
           <h2>
             {i === 0 ? (
               <>
