@@ -12,7 +12,7 @@ Dự án ứng dụng Android native bọc bằng **Capacitor 7** cho **CHẠM V
 | **Version** | `1.0.0` (`versionCode = 1`) |
 | **WebView Origin** | `https://localhost` (`androidScheme: "https"`) |
 | **Production API Base URL** | `https://chamviec2026.vercel.app` (nạp từ `.env.capacitor` khi build `vite build --mode capacitor`) |
-| **SDK Targets** | `minSdk = 23`, `compileSdk = 35`, `targetSdk = 35` (Android 15+) |
+| **SDK Targets** | `minSdk = 24`, `compileSdk = 35`, `targetSdk = 35` (Android 15+) |
 | **Permissions** | Chỉ `android.permission.INTERNET` (`usesCleartextTraffic="false"`) |
 | **Capacitor Plugins** | `@capacitor/app`, `@capacitor/browser`, `@capacitor/splash-screen`, `@capacitor/status-bar` |
 | **Config File** | `capacitor.config.json` (dùng JSON để tương thích hoàn toàn với TypeScript 7.0.2 của dự án) |
