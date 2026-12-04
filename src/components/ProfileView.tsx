@@ -8,13 +8,15 @@ import {
   BarChart3,
   ArrowRight,
   ShieldCheck,
-  Check
+  Check,
+  Cloud
 } from 'lucide-react';
 import { GradeLevel, RiasecCode, StudentProfile, TestQuotaInfo } from '../types';
 import { RIASEC_INFO, RIASEC_QUESTIONS } from '../data/riasecQuestions';
 import { exportProfileToJson, saveStudentProfile } from '../utils/storage';
 import { getTestAttemptKey } from '../utils/testAttempt';
 import { useLanguage } from '../i18n/LanguageContext';
+import { useAuth } from './AuthContext';
 
 interface ProfileViewProps {
   profile: StudentProfile;
@@ -31,6 +33,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onGoToRecommendations
 }) => {
   const { t, language } = useLanguage();
+  const { user, openAuthModal } = useAuth();
   const vi = language === 'vi';
   const [activeTab, setActiveTab] = useState<'riasec' | 'profile'>('riasec');
   const [questionAnswers, setQuestionAnswers] = useState<Record<string, { rating: number; hasTried: boolean }>>(() => {
@@ -316,6 +319,25 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             />
           </div>
         </div>
+
+        {/* Optional lightweight guest sync prompt */}
+        {!user && (
+          <div className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] text-xs text-[var(--md-sys-color-on-surface-variant)]">
+            <span className="flex items-center gap-2 min-w-0">
+              <Cloud className="w-4 h-4 text-[var(--md-sys-color-primary)] shrink-0" aria-hidden="true" />
+              <span className="truncate">
+                {vi ? 'Đăng nhập để đồng bộ hồ sơ trên Web & Android' : 'Sign in to sync profile across Web & Android'}
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => openAuthModal('login')}
+              className="shrink-0 min-h-[36px] px-3 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-semibold text-xs"
+            >
+              {vi ? 'Đăng nhập' : 'Sign in'}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Saved indicator */}

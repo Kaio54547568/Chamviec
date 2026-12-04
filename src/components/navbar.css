@@ -74,7 +74,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.language-switch {
+.nav-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  margin-left: auto;
+}
+.account-switch {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -82,7 +89,59 @@
   flex: none;
   min-width: 44px;
   min-height: 44px;
-  padding: 0 14px;
+  padding: 0 10px;
+  border-radius: 9999px;
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.account-switch--signed-in {
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface);
+  padding: 0 6px;
+}
+.account-switch__avatar {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9999px;
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+}
+.account-switch__dot {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 9px;
+  height: 9px;
+  border-radius: 9999px;
+  background: #10b981;
+  border: 2px solid var(--md-sys-color-surface-container-high);
+}
+.account-switch__label {
+  display: none;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.language-switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 11px;
   border-radius: 9999px;
   background: var(--md-sys-color-surface-container-high);
   color: var(--md-sys-color-on-surface);
@@ -270,6 +329,63 @@
   border: 0;
   background: var(--md-sys-color-outline-variant);
 }
+.more-sheet__item--account {
+  background: var(--md-sys-color-surface-container-lowest);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  margin: 4px 8px;
+  width: calc(100% - 16px);
+}
+.more-sheet__account-card {
+  margin: 4px 8px;
+  padding: 12px 14px;
+  border-radius: 20px;
+  background: var(--md-sys-color-surface-container-lowest);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  display: grid;
+  gap: 10px;
+}
+.more-sheet__account-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.more-sheet__avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+}
+.more-sheet__account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.more-sheet__pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 9999px;
+  background: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.more-sheet__pill--primary {
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+}
 
 @keyframes cv-fade-in {
   from { opacity: 0; }
@@ -296,10 +412,10 @@ body:has(.lab-session) .mobile-bottom-nav {
   .site-nav[data-scrolled="true"] {
     background: var(--md-sys-color-surface-container-low);
   }
-  /* 768px–1199px (tablet & compact laptop): clean 2-row header so brand + VI and
+  /* 768px–1259px (tablet & compact laptop): clean 2-row header so brand + actions and
      all 6 primary nav links never crowd or overlap. */
   .site-nav-inner {
-    max-width: 1360px;
+    max-width: 1400px;
     flex-wrap: wrap;
     row-gap: 8px;
     column-gap: 16px;
@@ -321,10 +437,22 @@ body:has(.lab-session) .mobile-bottom-nav {
   .site-brand strong {
     font-size: 19px;
   }
-  .language-switch {
+  .nav-actions {
     margin-left: auto;
     order: 2;
-    flex: none;
+    gap: 8px;
+  }
+  .account-switch {
+    padding: 0 14px;
+  }
+  .account-switch--signed-in {
+    padding: 0 12px 0 6px;
+  }
+  .account-switch__label {
+    display: inline;
+  }
+  .language-switch {
+    padding: 0 12px;
   }
   .primary-nav {
     display: flex;
@@ -408,12 +536,12 @@ body:has(.lab-session) .mobile-bottom-nav {
   }
 }
 
-/* ---------- Wide Desktop (>= 1200px): single balanced row ---------- */
-@media (min-width: 1200px) {
+/* ---------- Wide Desktop (>= 1260px): single balanced row ---------- */
+@media (min-width: 1260px) {
   .site-nav-inner {
     flex-wrap: nowrap;
-    gap: 14px;
-    padding: 10px 24px;
+    gap: 10px;
+    padding: 10px 20px;
   }
   .site-brand {
     flex: none;
@@ -430,37 +558,55 @@ body:has(.lab-session) .mobile-bottom-nav {
     margin-left: auto;
     padding-top: 0;
     border-top: 0;
+    gap: 2px;
+  }
+  .primary-nav > button,
+  .more-nav > summary {
+    min-height: 44px;
+    padding: 0 10px;
+    gap: 5px;
+    font-size: 13px;
+  }
+  .nav-actions {
+    order: 3;
+    margin-left: 6px;
+    gap: 8px;
+  }
+  .account-switch {
+    padding: 0 12px;
+    font-size: 13px;
+  }
+  .account-switch--signed-in {
+    padding: 0 10px 0 6px;
+  }
+}
+
+@media (min-width: 1400px) {
+  .site-nav-inner {
+    gap: 14px;
+    padding: 10px 24px;
+  }
+  .site-brand small {
+    display: block;
+    max-width: 195px;
+  }
+  .primary-nav {
     gap: 4px;
   }
   .primary-nav > button,
   .more-nav > summary {
     min-height: 46px;
-    padding: 0 12px;
-    gap: 7px;
+    padding: 0 11px;
+    gap: 6px;
     font-size: 13.5px;
   }
-  .language-switch {
-    order: 3;
-    margin-left: 4px;
-  }
-}
-
-@media (min-width: 1360px) {
-  .site-nav-inner {
-    gap: 18px;
-  }
-  .site-brand small {
-    display: block;
-    max-width: 220px;
-  }
-  .primary-nav > button,
-  .more-nav > summary {
-    padding: 0 13px;
-    font-size: 14px;
+  .nav-actions {
+    margin-left: 8px;
   }
 }
 @media (hover: hover) and (pointer: fine) {
   .more-sheet__item:hover,
+  .account-switch:hover,
   .language-switch:hover {
     background-image: linear-gradient(
       rgb(var(--md-sys-color-on-surface-rgb, 31 27 19) / 0.08),
@@ -469,6 +615,7 @@ body:has(.lab-session) .mobile-bottom-nav {
   }
 }
 .more-sheet__item:active,
+.account-switch:active,
 .language-switch:active {
   background-image: linear-gradient(
     rgb(var(--md-sys-color-on-surface-rgb, 31 27 19) / 0.1),

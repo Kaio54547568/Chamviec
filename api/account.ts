@@ -3,6 +3,38 @@ import {readCatalog,readCatalogPage,CATALOG_PAGE_SIZE} from '../src/server/catal
 export default endpoint(async(req,res)=>{
  const action=req.query?.action || 'me';
  const body=typeof req.body==='string'?JSON.parse(req.body):req.body||{};
+ if(action==='delete') {
+  if(req.method!=='POST' && req.method!=='DELETE') return res.status(405).end();
+  const user=await authenticatedUser(req);
+  if(req.method==='POST' && body?.confirm!==true) {
+   return res.status(400).json({success:false,message:'Vui lòng xác nhận xóa tài khoản (confirm: true).'});
+  }
+  const db=database();
+  // Clean up non-cascading foreign keys on credit_grants before deleting auth.users row
+  // (profiles, user_roles, survey_quotas, survey_attempts, enterprise_registrations, eie_registrations all cascade).
+  checked(await db.from('credit_grants').delete().eq('user_id',user.id));
+  const adminGrants=checked(await db.from('credit_grants').select('id').eq('admin_id',user.id).limit(1));
+  if(Array.isArray(adminGrants) && adminGrants.length>0) {
+   return res.status(409).json({
+    success:false,
+    code:'ADMIN_AUDIT_RECORDS_EXIST',
+    message:'Tài khoản quản trị viên này đang gắn với nhật ký cấp tín chỉ hệ thống. Vui lòng liên hệ jenniferha311@gmail.com để được hỗ trợ chuyển giao và xóa tài khoản an toàn.',
+   });
+  }
+  const del=await db.auth.admin.deleteUser(user.id);
+  if(del.error) {
+   console.error('[account:delete]',{message:del.error.message});
+   return res.status(500).json({
+    success:false,
+    code:'ACCOUNT_DELETE_FAILED',
+    message:'Không thể xóa tài khoản lúc này. Vui lòng thử lại sau hoặc gửi email tới jenniferha311@gmail.com để được hỗ trợ.',
+   });
+  }
+  return res.status(200).json({
+   success:true,
+   message:'Tài khoản và toàn bộ dữ liệu liên quan đã được xóa vĩnh viễn.',
+  });
+ }
  const db=database();
  if(['login','signup','refresh'].includes(action)) {
   if(req.method!=='POST') return res.status(405).end();

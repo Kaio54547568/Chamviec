@@ -14,6 +14,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
+import { useAuth } from './AuthContext';
 
 interface PrivacyPolicyViewProps {
   onBack?: () => void;
@@ -21,6 +22,7 @@ interface PrivacyPolicyViewProps {
 
 export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({ onBack }) => {
   const { language } = useLanguage();
+  const { user, openAccountModal } = useAuth();
   const vi = language === 'vi';
 
   const developerName = vi
@@ -71,8 +73,8 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({ onBack }) 
           </h1>
           <p className="text-sm leading-relaxed max-w-2xl text-[var(--md-sys-color-on-surface-variant)]">
             {vi
-              ? 'Minh bạch về cách ứng dụng CHẠM VIỆC xử lý dữ liệu học sinh THPT ở Chế độ Khách (v1), lưu trữ cục bộ, trợ lý CHẠM AI và các biểu mẫu đăng ký tự nguyện.'
-              : 'Transparent overview of how CHẠM VIỆC handles high school student data in Guest Mode (v1), on-device local storage, CHẠM AI, and optional registration forms.'}
+              ? 'Minh bạch về cách ứng dụng CHẠM VIỆC xử lý dữ liệu học sinh THPT: duyệt tự do ở Chế độ Khách, tài khoản Email/Mật khẩu tùy chọn (Supabase Auth), lưu trữ cục bộ, trợ lý CHẠM AI, biểu mẫu đăng ký và quyền xóa tài khoản.'
+              : 'Transparent overview of how CHẠM VIỆC handles high school student data: free Guest Mode browsing, optional Email/Password accounts (Supabase Auth), on-device storage, CHẠM AI, registration forms, and account deletion.'}
           </p>
         </div>
 
@@ -102,12 +104,12 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({ onBack }) 
         <div className="cv-surface-card p-4 sm:p-5 space-y-1.5">
           <div className="cv-heading flex items-center gap-2 text-sm">
             <Lock className="w-4 h-4 text-[var(--md-sys-color-primary)] shrink-0" />
-            <span>{vi ? 'Chế độ Khách v1 — Không cần tài khoản' : 'Guest Mode v1 — No Account Required'}</span>
+            <span>{vi ? 'Tài khoản tùy chọn — Dùng tự do ở Chế độ Khách' : 'Optional Account — Free Guest Browsing'}</span>
           </div>
           <p className="text-sm text-[var(--md-sys-color-on-surface)] leading-relaxed">
             {vi
-              ? 'Học sinh có thể làm trắc nghiệm RIASEC, thử nghề 3D, tra cứu điểm chuẩn và hỏi CHẠM AI ngay mà không cần đăng ký hay đăng nhập.'
-              : 'Students can take the RIASEC assessment, try 3D career labs, browse cutoffs, and chat with CHẠM AI without creating an account or signing in.'}
+              ? 'Học sinh có thể làm trắc nghiệm RIASEC, thử nghề 3D, tra cứu điểm chuẩn và hỏi CHẠM AI mà không cần đăng nhập; hoặc tạo tài khoản Email/Mật khẩu tùy chọn để đồng bộ hồ sơ & đăng ký giữa Web và Android.'
+              : 'Students can take RIASEC, try 3D labs, browse cutoffs, and chat with CHẠM AI without signing in; or optionally create an Email/Password account to sync profiles and registrations across Web and Android.'}
           </p>
         </div>
 
@@ -132,14 +134,14 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({ onBack }) 
           </div>
           <h2 className="cv-heading text-base sm:text-lg">
             {vi
-              ? '1. Dữ liệu lưu cục bộ trên thiết bị'
-              : '1. On-Device Local Storage'}
+              ? '1. Lưu trữ cục bộ & Tài khoản tùy chọn (Supabase Auth)'
+              : '1. On-Device Storage & Optional Accounts (Supabase Auth)'}
           </h2>
         </div>
         <p className="text-sm text-[var(--md-sys-color-on-surface)] leading-relaxed">
           {vi
-            ? 'Ở phiên bản v1, toàn bộ tiến trình khám phá hướng nghiệp được lưu ngay trên thiết bị của bạn thông qua bộ nhớ cục bộ (localStorage và sessionStorage):'
-            : 'In v1, your career exploration progress is saved directly on your device using local storage (localStorage and sessionStorage):'}
+            ? 'Khi sử dụng ở Chế độ Khách, tiến trình khám phá được lưu cục bộ trên thiết bị (localStorage và sessionStorage). Nếu bạn tự nguyện đăng ký tài khoản Email/Mật khẩu qua Supabase Auth, hệ thống lưu thêm Email, Mã người dùng (User ID) cùng bản đồng bộ hồ sơ hướng nghiệp, lượt khảo sát RIASEC và phiếu đăng ký để bạn truy cập trên cả Web và Android:'
+            : 'In Guest Mode, progress is saved locally on your device (localStorage and sessionStorage). If you optionally sign up with Email/Password via Supabase Auth, we store your email, User ID, synced career profile, RIASEC attempts, and registrations so you can access them across Web and Android:'}
         </p>
         <ul className="list-disc pl-5 space-y-2 text-sm text-[var(--md-sys-color-on-surface)] leading-relaxed">
           <li>
@@ -322,11 +324,32 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({ onBack }) 
           </div>
           <h2 className="cv-heading text-base sm:text-lg">
             {vi
-              ? '6. Lưu trữ, Quyền người dùng & Yêu cầu Xóa dữ liệu'
-              : '6. Retention, User Rights & Data Deletion'}
+              ? '6. Lưu trữ, Quyền người dùng & Xóa tài khoản / dữ liệu'
+              : '6. Retention, User Rights & Account / Data Deletion'}
           </h2>
         </div>
         <ul className="list-disc pl-5 space-y-2 text-sm text-[var(--md-sys-color-on-surface)] leading-relaxed">
+          <li>
+            <strong className="text-[var(--md-sys-color-ink)]">
+              {vi ? 'Xóa tài khoản trực tiếp ngay trong ứng dụng (tức thì):' : 'Instant in-app account deletion:'}
+            </strong>{' '}
+            {vi
+              ? 'Đăng nhập → mở mục Tài khoản (biểu tượng góc trên hoặc mục Thêm) → chọn "Xóa tài khoản" → xác nhận xóa vĩnh viễn. Tài khoản Supabase Auth (Email & User ID), hồ sơ đồng bộ, lịch sử khảo sát RIASEC, phiếu đăng ký Doanh nghiệp & EIE cùng dữ liệu cục bộ trên thiết bị sẽ bị xóa vĩnh viễn và không giữ lại dữ liệu cá nhân nào.'
+              : 'Sign in → open Account (top bar icon or More menu) → tap "Delete account" → confirm permanent deletion. Your Supabase Auth account (email & User ID), synced profile, RIASEC history, Enterprise & EIE registrations, and local device cache are permanently deleted with zero personal data retained.'}
+          </li>
+          <li className="break-words">
+            <strong className="text-[var(--md-sys-color-ink)]">
+              {vi ? 'Trang web yêu cầu xóa tài khoản (không cần cài lại ứng dụng):' : 'Web account deletion page (without reinstalling the app):'}
+            </strong>{' '}
+            <a
+              href="https://chamviec2026.vercel.app/delete-account"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-[var(--md-sys-color-primary)] underline underline-offset-2 break-all"
+            >
+              https://chamviec2026.vercel.app/delete-account
+            </a>
+          </li>
           <li>
             <strong className="text-[var(--md-sys-color-ink)]">
               {vi ? 'Xóa dữ liệu cục bộ ngay lập tức:' : 'Erase on-device data anytime:'}
@@ -335,17 +358,9 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({ onBack }) 
               ? 'Bạn có thể tự xuất hồ sơ (JSON) hoặc chọn Đặt lại hồ sơ trong mục Khám phá bản thân, hoặc xóa dữ liệu ứng dụng/trình duyệt bất kỳ lúc nào.'
               : 'You can export your profile (JSON), click Reset Profile in Self-Exploration, or clear browser/app storage at any time.'}
           </li>
-          <li>
-            <strong className="text-[var(--md-sys-color-ink)]">
-              {vi ? 'Thời gian lưu trữ dữ liệu đăng ký:' : 'Registration record retention:'}
-            </strong>{' '}
-            {vi
-              ? 'Thông tin đăng ký Trải nghiệm Doanh nghiệp và EIE chỉ được lưu trong thời gian cần thiết để tổ chức chương trình hoặc theo yêu cầu pháp luật/an toàn, sau đó được xóa hoặc ẩn danh.'
-              : 'Optional Enterprise Experience and EIE registration records are retained only as long as required to administer the program or satisfy safety/legal obligations, then deleted or anonymized.'}
-          </li>
           <li className="break-words">
             <strong className="text-[var(--md-sys-color-ink)]">
-              {vi ? 'Cách yêu cầu xóa dữ liệu đã gửi lên máy chủ:' : 'How to request server data deletion:'}
+              {vi ? 'Yêu cầu xóa qua email:' : 'Email deletion request:'}
             </strong>{' '}
             {vi ? (
               <>
@@ -356,7 +371,7 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({ onBack }) 
                 >
                   {supportEmail}
                 </a>{' '}
-                với tiêu đề &ldquo;Yêu cầu xóa dữ liệu - CHẠM VIỆC&rdquo;, kèm email liên hệ hoặc mã đăng ký (CV-REG-... / EIE-...). Yêu cầu sẽ được xác nhận và xử lý trong vòng 7–14 ngày làm việc (tối đa 30 ngày).
+                với tiêu đề &ldquo;[Yêu cầu xóa tài khoản CHẠM VIỆC]&rdquo;, kèm email đã đăng ký hoặc mã đăng ký (CV-REG-... / EIE-...). Yêu cầu được xử lý trong vòng 7 ngày làm việc.
               </>
             ) : (
               <>
@@ -367,11 +382,23 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({ onBack }) 
                 >
                   {supportEmail}
                 </a>{' '}
-                with subject &ldquo;Data Deletion Request - CHẠM VIỆC&rdquo;, including the contact email or registration code (CV-REG-... / EIE-...) used. Requests are acknowledged and processed within 7–14 business days (max 30 days).
+                with subject &ldquo;[CHẠM VIỆC Account Deletion Request]&rdquo;, including your registered email or registration code (CV-REG-... / EIE-...). Requests are processed within 7 business days.
               </>
             )}
           </li>
         </ul>
+        {user && (
+          <div className="pt-2">
+            <button
+              type="button"
+              onClick={openAccountModal}
+              className="cv-btn cv-btn--outlined !min-h-[44px] !px-4 !text-sm"
+            >
+              <Trash2 className="w-4 h-4" aria-hidden="true" />
+              <span>{vi ? 'Mở quản lý & Xóa tài khoản ngay' : 'Open Account & Deletion settings'}</span>
+            </button>
+          </div>
+        )}
       </section>
 
       {/* Contact Card */}

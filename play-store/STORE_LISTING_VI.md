@@ -65,11 +65,11 @@ TÍNH NĂNG NỔI BẬT
 CAM KẾT TRẢI NGHIỆM AN TOÀN CHO HỌC SINH
 
 • Miễn phí sử dụng, không quảng cáo, không mua hàng trong ứng dụng (No IAP).
-• Sử dụng ngay không cần tạo tài khoản hay đăng nhập ở phiên bản 1.0.0; dữ liệu hồ sơ học sinh được lưu cục bộ ngay trên thiết bị.
+• Sử dụng ngay không cần đăng nhập (dữ liệu lưu cục bộ trên thiết bị), hoặc tạo tài khoản Email/Mật khẩu miễn phí tùy chọn để đồng bộ hồ sơ hướng nghiệp & phiếu đăng ký giữa Web và Android — hỗ trợ tự xóa tài khoản vĩnh viễn ngay trong ứng dụng.
 • Thông tin tuyển sinh và nội dung từ CHẠM AI mang tính tham khảo hướng nghiệp; học sinh luôn được khuyến nghị đối chiếu đề án tuyển sinh chính thức của từng trường đại học.
 ```
 
-*(Độ dài chính xác: 2.915 / 4.000 ký tự — an toàn tuyệt đối dưới giới hạn 4.000 ký tự)*
+*(Độ dài chính xác: 3.030 / 4.000 ký tự — an toàn tuyệt đối dưới giới hạn 4.000 ký tự)*
 
 ---
 
@@ -83,7 +83,7 @@ Nếu muốn bổ sung bản hiển thị tiếng Anh trên Play Store (vì ứn
 - **Full description:**
   > CHẠM VIỆC is an experiential career guidance app for high school students (Grades 10–12) in Vietnam. Explore 200+ real-world careers, complete a 24-question RIASEC interest profile, try 11 mini job simulation tasks, watch 17 practitioner career stories, browse 3,304 university admission cutoff records (2024–2026) across 23 universities with official source links, and chat with CHẠM AI for study and career guidance.
   >
-  > Free to use, ad-free, no in-app purchases, and instant guest access with no login required in v1.0.0. AI responses are for reference only and include built-in reporting controls.
+  > Free to use, ad-free, no in-app purchases, and instant guest access with optional Email/Password sign-in to sync your career profile across Web and Android (including instant in-app account deletion). AI responses are for reference only and include built-in reporting controls.
 
 ---
 
@@ -96,7 +96,7 @@ Ra mắt CHẠM VIỆC v1.0.0 trên Android:
 • Khám phá 200+ nghề nghiệp, 11 nhiệm vụ mô phỏng thực hành và 17 video nghề thật.
 • Tra cứu điểm chuẩn 2024–2026 từ 23 trường đại học kèm Trung tâm Tuyển sinh 2026.
 • Trợ lý CHẠM AI đồng hành hướng nghiệp (có chú thích AI & nút báo cáo phản hồi).
-• Dùng ngay miễn phí không cần đăng nhập, hỗ trợ song ngữ Việt / Anh.
+• Dùng ngay miễn phí không cần đăng nhập, hoặc đăng ký tài khoản tùy chọn để đồng bộ Web ↔ Android (hỗ trợ song ngữ Việt / Anh).
 ```
 
 ### Tiếng Anh (`en-US`)
@@ -106,7 +106,7 @@ Introducing CHẠM VIỆC v1.0.0 on Android:
 • Explore 200+ careers, 11 hands-on job simulation tasks, and 17 career stories.
 • Browse 2024–2026 university cutoffs across 23 universities & 2026 Admissions Center.
 • CHẠM AI career guidance companion with built-in AI disclaimer & report tools.
-• Free guest access with no ads and full Vietnamese / English support.
+• Free guest access with optional account sync across Web & Android, no ads, and VI/EN support.
 ```
 
 ---
@@ -119,6 +119,7 @@ Introducing CHẠM VIỆC v1.0.0 on Android:
 | **Support email (Email hỗ trợ)** | `jenniferha311@gmail.com` |
 | **Website** | `https://chamviec2026.vercel.app/` |
 | **Privacy Policy URL** | `https://chamviec2026.vercel.app/privacy` |
+| **Delete Account URL (Data Safety)** | `https://chamviec2026.vercel.app/delete-account` |
 | **Support phone (Tùy chọn)** | *(Để trống nếu không công khai số điện thoại trên trang cửa hàng)* |
 | **Physical address (Theo quy định tài khoản Play)** | *(Sử dụng địa chỉ đã xác minh trên hồ sơ Google Play Console của Kaio Works)* |
 

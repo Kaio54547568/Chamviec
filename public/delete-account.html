@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta
+    name="description"
+    content="Hướng dẫn xóa tài khoản và dữ liệu người dùng của ứng dụng CHẠM VIỆC - Hướng Nghiệp (Account & Data Deletion for CHẠM VIỆC - Career Guidance)."
+  />
+  <title>Xóa tài khoản &amp; Dữ liệu — CHẠM VIỆC - Hướng Nghiệp</title>
+  <style>
+    :root {
+      --brand: #0f766e;
+      --brand-dark: #134e4a;
+      --brand-soft: #e6f6f3;
+      --brand-border: #99f6e4;
+      --bg: #fff8f1;
+      --surface: #ffffff;
+      --surface-warm: #fcf2e5;
+      --ink: #0b3c5d;
+      --ink-muted: #475569;
+      --border: #eadfce;
+      --danger-bg: #fef2f2;
+      --danger-border: #fecaca;
+      --danger-ink: #991b1b;
+      --ok-bg: #ecfdf5;
+      --ok-border: #a7f3d0;
+      --ok-ink: #065f46;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-size: 15px;
+      line-height: 1.7;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a {
+      color: var(--brand);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      word-break: break-word;
+    }
+
+    a:hover {
+      color: var(--brand-dark);
+    }
+
+    .topbar {
+      background: linear-gradient(135deg, #134e4a 0%, #0f766e 60%, #0d6860 100%);
+      color: #ffffff;
+      padding: 20px 16px 28px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+    }
+
+    .topbar-inner {
+      max-width: 880px;
+      margin: 0 auto;
+    }
+
+    .topbar-nav {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .nav-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .nav-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      color: #ffffff;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 13px;
+    }
+
+    .nav-pill:hover {
+      background: rgba(255, 255, 255, 0.24);
+      color: #ffffff;
+    }
+
+    .brand-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.18);
+      color: #ccfbf1;
+      margin-bottom: 10px;
+    }
+
+    .topbar h1 {
+      margin: 0 0 8px;
+      font-size: clamp(22px, 4vw, 32px);
+      line-height: 1.25;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+    }
+
+    .topbar p {
+      margin: 0;
+      color: #d1fae5;
+      font-size: 14px;
+      max-width: 740px;
+    }
+
+    main {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 24px 16px 56px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 22px 20px;
+      margin-bottom: 18px;
+      box-shadow: 0 2px 10px rgba(92, 61, 30, 0.05);
+    }
+
+    @media (min-width: 640px) {
+      .card {
+        padding: 28px 30px;
+      }
+    }
+
+    .meta-box {
+      background: var(--surface-warm);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+      font-size: 13.5px;
+      margin-top: 12px;
+    }
+
+    .meta-box div {
+      margin-bottom: 6px;
+      word-break: break-word;
+    }
+
+    .meta-box div:last-child {
+      margin-bottom: 0;
+    }
+
+    .method-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+      margin-top: 14px;
+    }
+
+    @media (min-width: 700px) {
+      .method-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .method-box {
+      background: var(--surface-warm);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+    }
+
+    .method-tag {
+      display: inline-block;
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--brand-soft);
+      color: var(--brand-dark);
+      border: 1px solid var(--brand-border);
+      margin-bottom: 10px;
+    }
+
+    h2 {
+      margin: 0 0 12px;
+      font-size: 19px;
+      line-height: 1.35;
+      color: var(--brand-dark);
+      font-weight: 800;
+    }
+
+    h3 {
+      margin: 0 0 8px;
+      font-size: 16px;
+      line-height: 1.4;
+      color: var(--ink);
+      font-weight: 700;
+    }
+
+    p {
+      margin: 0 0 12px;
+      color: var(--ink-muted);
+    }
+
+    p:last-child {
+      margin-bottom: 0;
+    }
+
+    ul, ol {
+      margin: 8px 0 12px;
+      padding-left: 20px;
+      color: var(--ink-muted);
+    }
+
+    li {
+      margin-bottom: 6px;
+    }
+
+    li strong {
+      color: var(--ink);
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.5px;
+      background: #f5ede2;
+      color: #0b3c5d;
+      padding: 2px 6px;
+      border-radius: 6px;
+      word-break: break-word;
+    }
+
+    .cta-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 10px;
+      padding: 11px 18px;
+      border-radius: 999px;
+      background: var(--brand);
+      color: #ffffff;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 14px;
+    }
+
+    .cta-btn:hover {
+      background: var(--brand-dark);
+      color: #ffffff;
+    }
+
+    .callout-danger {
+      background: var(--danger-bg);
+      border: 1px solid var(--danger-border);
+      color: var(--danger-ink);
+      border-radius: 14px;
+      padding: 14px 16px;
+      font-size: 13.5px;
+      margin-top: 12px;
+    }
+
+    .callout-ok {
+      background: var(--ok-bg);
+      border: 1px solid var(--ok-border);
+      color: var(--ok-ink);
+      border-radius: 14px;
+      padding: 14px 16px;
+      font-size: 13.5px;
+      margin-top: 12px;
+    }
+
+    .section-divider {
+      margin: 36px 0 24px;
+      padding: 16px 20px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, #0b3c5d 0%, #134e4a 100%);
+      color: #ffffff;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .section-divider h2 {
+      margin: 0;
+      color: #ffffff;
+      font-size: 20px;
+    }
+
+    .section-divider a {
+      color: #99f6e4;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    footer {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 20px 16px 40px;
+      border-top: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--ink-muted);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-nav">
+        <div class="nav-group">
+          <a class="nav-pill" href="/">← Quay lại CHẠM VIỆC</a>
+          <a class="nav-pill" href="/privacy">Chính sách Quyền riêng tư</a>
+        </div>
+        <div class="nav-group">
+          <a class="nav-pill" href="#vietnamese-version">Tiếng Việt</a>
+          <a class="nav-pill" href="#english-version">English Version ↓</a>
+        </div>
+      </div>
+      <span class="brand-badge">CHẠM VIỆC - Hướng Nghiệp • Xóa tài khoản &amp; Dữ liệu</span>
+      <h1>Xóa tài khoản &amp; Dữ liệu / Delete Account &amp; Data</h1>
+      <p>
+        Hướng dẫn chính thức để xóa vĩnh viễn tài khoản và toàn bộ dữ liệu cá nhân liên quan của ứng dụng
+        <strong>CHẠM VIỆC - Hướng Nghiệp</strong> (<code>com.chamviec.app</code>).
+      </p>
+    </div>
+  </header>
+
+  <main>
+    <!-- ===================== VIETNAMESE VERSION ===================== -->
+    <section id="vietnamese-version" aria-labelledby="vi-delete-heading">
+      <article class="card">
+        <h2 id="vi-delete-heading">1. Thông tin ứng dụng &amp; Đơn vị quản lý</h2>
+        <p>
+          Bạn có toàn quyền yêu cầu xóa vĩnh viễn tài khoản Email/Mật khẩu tùy chọn và mọi dữ liệu cá nhân gắn với tài
+          khoản đó trên ứng dụng web và Android <strong>CHẠM VIỆC - Hướng Nghiệp</strong> bất kỳ lúc nào — trực tiếp
+          ngay trong ứng dụng hoặc qua yêu cầu email từ trình duyệt mà không cần cài lại ứng dụng.
+        </p>
+        <div class="meta-box">
+          <div><strong>Ứng dụng:</strong> CHẠM VIỆC - Hướng Nghiệp (<code>com.chamviec.app</code>)</div>
+          <div><strong>Đơn vị phát triển / Phát hành:</strong> Kaio Works (phối hợp cùng Nhóm dự án CHẠM VIỆC)</div>
+          <div><strong>Email hỗ trợ &amp; xóa dữ liệu:</strong> <a href="mailto:jenniferha311@gmail.com">jenniferha311@gmail.com</a></div>
+          <div><strong>Chính sách Quyền riêng tư:</strong> <a href="/privacy">https://chamviec2026.vercel.app/privacy</a></div>
+        </div>
+      </article>
+
+      <article class="card">
+        <h2>2. Hai cách xóa tài khoản CHẠM VIỆC</h2>
+        <div class="method-grid">
+          <div class="method-box">
+            <span class="method-tag">Cách 1 • Tức thì trong ứng dụng</span>
+            <h3>Xóa trực tiếp trên app / web</h3>
+            <ol>
+              <li>Mở ứng dụng <strong>CHẠM VIỆC - Hướng Nghiệp</strong> (Android hoặc tại <a href="/">chamviec2026.vercel.app</a>) và <strong>Đăng nhập</strong> vào tài khoản cần xóa.</li>
+              <li>Chạm vào biểu tượng <strong>Tài khoản</strong> trên thanh trên cùng (hoặc mở mục <strong>Thêm → Quản lý / Xóa tài khoản</strong> trên điện thoại).</li>
+              <li>Chọn nút <strong>“Xóa tài khoản”</strong> ở cuối hộp thoại thông tin tài khoản.</li>
+              <li>Đọc kỹ danh sách dữ liệu sẽ bị xóa và bấm <strong>“Xác nhận xóa vĩnh viễn”</strong>.</li>
+            </ol>
+            <p>
+              <strong>Thời gian xử lý:</strong> Hoàn tất <strong>ngay lập tức</strong>; hệ thống xóa tài khoản trên máy chủ, đăng xuất và dọn sạch bộ nhớ cục bộ trên thiết bị.
+            </p>
+          </div>
+
+          <div class="method-box">
+            <span class="method-tag">Cách 2 • Qua Web / Email (không cần mở app)</span>
+            <h3>Gửi yêu cầu xóa qua Email</h3>
+            <p>
+              Nếu bạn đã gỡ cài đặt ứng dụng hoặc không thể đăng nhập, hãy gửi yêu cầu trực tiếp tới bộ phận hỗ trợ quyền riêng tư:
+            </p>
+            <ol>
+              <li>Gửi email đến <a href="mailto:jenniferha311@gmail.com?subject=%5BY%C3%AAu%20c%E1%BA%A7u%20x%C3%B3a%20t%C3%A0i%20kho%E1%BA%A3n%20CH%E1%BA%A0M%20VI%E1%BB%86C%5D">jenniferha311@gmail.com</a>.</li>
+              <li>Tiêu đề: <code>[Yêu cầu xóa tài khoản CHẠM VIỆC]</code>.</li>
+              <li>Nội dung ghi rõ <strong>địa chỉ email bạn đã đăng ký tài khoản</strong> (và mã đăng ký <code>CV-REG-...</code> hoặc <code>EIE-...</code> nếu bạn muốn xóa cả phiếu đăng ký gửi dưới dạng Khách).</li>
+            </ol>
+            <p>
+              <strong>Thời gian xử lý:</strong> Xác nhận và xóa vĩnh viễn trong vòng <strong>7 ngày làm việc</strong>.
+            </p>
+            <a
+              class="cta-btn"
+              href="mailto:jenniferha311@gmail.com?subject=%5BY%C3%AAu%20c%E1%BA%A7u%20x%C3%B3a%20t%C3%A0i%20kho%E1%BA%A3n%20CH%E1%BA%A0M%20VI%E1%BB%86C%5D&amp;body=Xin%20ch%C3%A0o%20CH%E1%BA%A0M%20VI%E1%BB%86C%2C%0A%0AT%C3%B4i%20mu%E1%BB%91n%20y%C3%AAu%20c%E1%BA%A7u%20x%C3%B3a%20v%C4%A9nh%20vi%E1%BB%85n%20t%C3%A0i%20kho%E1%BA%A3n%20v%C3%A0%20d%E1%BB%AF%20li%E1%BB%87u%20li%C3%AAn%20quan.%0A-%20Email%20%C4%91%C4%83ng%20k%C3%BD%3A%20%0A-%20M%C3%A3%20%C4%91%C4%83ng%20k%C3%BD%20s%E1%BB%B1%20ki%E1%BB%87n%20%28n%E1%BA%BFu%20c%C3%B3%29%3A%20"
+            >
+              Gửi email yêu cầu xóa tài khoản
+            </a>
+          </div>
+        </div>
+      </article>
+
+      <article class="card">
+        <h2>3. Dữ liệu được xóa &amp; Dữ liệu lưu giữ</h2>
+        <h3>Dữ liệu bị xóa vĩnh viễn khi bạn xóa tài khoản:</h3>
+        <ul>
+          <li><strong>Tài khoản xác thực Supabase Auth:</strong> Địa chỉ email đăng nhập, thông tin mật khẩu đã mã hóa và Mã người dùng (User ID).</li>
+          <li><strong>Hồ sơ hướng nghiệp học sinh đã đồng bộ:</strong> Khối lớp, môn yêu thích, thế mạnh, giá trị nghề nghiệp, mục đã lưu, ghi chú và bài phản tư (<code>profiles</code>).</li>
+          <li><strong>Lịch sử khảo sát RIASEC:</strong> Các lần làm trắc nghiệm, điểm RIASEC và hạn mức lượt khảo sát (<code>survey_attempts</code>, <code>survey_quotas</code>).</li>
+          <li><strong>Phiếu đăng ký Trải nghiệm Doanh nghiệp:</strong> Toàn bộ thông tin đăng ký tham quan doanh nghiệp gắn với tài khoản (<code>enterprise_registrations</code>).</li>
+          <li><strong>Đăng ký nhận tài khoản Tiếng Anh miễn phí EIE:</strong> Hồ sơ đăng ký EIE Education gắn với tài khoản (<code>eie_registrations</code>).</li>
+          <li><strong>Phân quyền &amp; bản ghi tín chỉ gắn với tài khoản:</strong> Bản ghi trong <code>user_roles</code> và <code>credit_grants</code> thuộc người dùng.</li>
+          <li><strong>Dữ liệu cục bộ trên thiết bị:</strong> Phiên đăng nhập (<code>cham_viec_session</code>), hồ sơ cục bộ (<code>cham_viec_student_profile_v2</code>) và câu trả lời RIASEC cục bộ (<code>cham_viec_riasec_answers</code>) đều được xóa khi thao tác trong ứng dụng.</li>
+        </ul>
+
+        <div class="callout-ok">
+          <strong>Dữ liệu cá nhân được lưu giữ lại sau khi xóa: 0 (KHÔNG lưu giữ).</strong>
+          Sau khi tài khoản bị xóa hoàn tất, CHẠM VIỆC không lưu giữ bất kỳ bản sao dữ liệu cá nhân nào của tài khoản đó trên cơ sở dữ liệu ứng dụng.
+        </div>
+
+        <div class="callout-danger">
+          <strong>Lưu ý quan trọng:</strong> Hành động xóa tài khoản là <strong>vĩnh viễn và không thể khôi phục</strong>.
+          Nếu bạn chỉ dùng <strong>Chế độ Khách</strong> (chưa từng tạo tài khoản), toàn bộ hồ sơ chỉ nằm trên thiết bị của bạn — bạn có thể xóa ngay trong mục <em>Khám phá bản thân → Đặt lại hồ sơ</em> hoặc xóa dữ liệu ứng dụng trên thiết bị.
+        </div>
+      </article>
+    </section>
+
+    <!-- ===================== ENGLISH VERSION ===================== -->
+    <div id="english-version" class="section-divider">
+      <h2>English Version — Account &amp; Data Deletion</h2>
+      <a href="#vietnamese-version">↑ Quay lại bản Tiếng Việt</a>
+    </div>
+
+    <section aria-labelledby="en-delete-heading">
+      <article class="card">
+        <h2 id="en-delete-heading">1. App &amp; Developer Information</h2>
+        <p>
+          You can permanently delete your optional Email/Password account and all associated personal data in
+          <strong>CHẠM VIỆC - Hướng Nghiệp</strong> at any time — either instantly inside the app or via email request
+          from the web without needing to reinstall the app.
+        </p>
+        <div class="meta-box">
+          <div><strong>App Name:</strong> CHẠM VIỆC - Hướng Nghiệp (<code>com.chamviec.app</code>)</div>
+          <div><strong>Developer / Publisher:</strong> Kaio Works (in collaboration with CHẠM VIỆC Project Team)</div>
+          <div><strong>Support &amp; Deletion Email:</strong> <a href="mailto:jenniferha311@gmail.com">jenniferha311@gmail.com</a></div>
+          <div><strong>Privacy Policy:</strong> <a href="/privacy#english-version">https://chamviec2026.vercel.app/privacy</a></div>
+        </div>
+      </article>
+
+      <article class="card">
+        <h2>2. How to Delete Your Account</h2>
+        <div class="method-grid">
+          <div class="method-box">
+            <span class="method-tag">Method 1 • Instant In-App Deletion</span>
+            <h3>Delete Directly Inside CHẠM VIỆC</h3>
+            <ol>
+              <li>Open <strong>CHẠM VIỆC - Hướng Nghiệp</strong> (on Android or at <a href="/">chamviec2026.vercel.app</a>) and <strong>Sign in</strong> to the account you want to delete.</li>
+              <li>Tap the <strong>Account</strong> button in the top bar (or open the <strong>More</strong> menu → <strong>Manage / Delete account</strong> on mobile).</li>
+              <li>Select <strong>“Delete account”</strong> in the Account dialog.</li>
+              <li>Review the data removal list and confirm <strong>permanent deletion</strong>.</li>
+            </ol>
+            <p>
+              <strong>Turnaround:</strong> Processed <strong>immediately</strong>; your server account and synced data are permanently erased and local device cache is cleared.
+            </p>
+          </div>
+
+          <div class="method-box">
+            <span class="method-tag">Method 2 • Web / Email Request</span>
+            <h3>Request Deletion Without Reinstalling</h3>
+            <p>
+              If you have already uninstalled the app or cannot sign in, email our support team directly:
+            </p>
+            <ol>
+              <li>Send an email to <a href="mailto:jenniferha311@gmail.com?subject=%5BY%C3%AAu%20c%E1%BA%A7u%20x%C3%B3a%20t%C3%A0i%20kho%E1%BA%A3n%20CH%E1%BA%A0M%20VI%E1%BB%86C%5D">jenniferha311@gmail.com</a>.</li>
+              <li>Use subject line: <code>[Yêu cầu xóa tài khoản CHẠM VIỆC]</code> (or <code>Account Deletion Request - CHẠM VIỆC</code>).</li>
+              <li>Include your <strong>registered account email address</strong> (and any guest registration code <code>CV-REG-...</code> or <code>EIE-...</code> if applicable).</li>
+            </ol>
+            <p>
+              <strong>Turnaround:</strong> Verified and permanently deleted within <strong>7 business days</strong>.
+            </p>
+            <a
+              class="cta-btn"
+              href="mailto:jenniferha311@gmail.com?subject=%5BY%C3%AAu%20c%E1%BA%A7u%20x%C3%B3a%20t%C3%A0i%20kho%E1%BA%A3n%20CH%E1%BA%A0M%20VI%E1%BB%86C%5D&amp;body=Hello%20CH%E1%BA%A0M%20VI%E1%BB%86C%20Support%2C%0A%0APlease%20permanently%20delete%20my%20account%20and%20all%20associated%20data.%0A-%20Registered%20email%3A%20%0A-%20Registration%20code%20%28if%20any%29%3A%20"
+            >
+              Email Account Deletion Request
+            </a>
+          </div>
+        </div>
+      </article>
+
+      <article class="card">
+        <h2>3. Data Deleted vs. Data Retained</h2>
+        <h3>Data permanently deleted:</h3>
+        <ul>
+          <li><strong>Supabase Auth account:</strong> Login email address, encrypted password credentials, and User ID.</li>
+          <li><strong>Synced student career profile:</strong> Grade, subjects, strengths, values, saved bookmarks, notes, and reflections (<code>profiles</code>).</li>
+          <li><strong>RIASEC survey history &amp; quota:</strong> Survey attempts, RIASEC scores, and quota records (<code>survey_attempts</code>, <code>survey_quotas</code>).</li>
+          <li><strong>Enterprise Experience registrations:</strong> All site-visit registration records linked to your account (<code>enterprise_registrations</code>).</li>
+          <li><strong>EIE Education registrations:</strong> Free English account request linked to your account (<code>eie_registrations</code>).</li>
+          <li><strong>Account role &amp; credit grant records:</strong> Associated entries in <code>user_roles</code> and <code>credit_grants</code>.</li>
+          <li><strong>On-device local storage:</strong> Local session token, cached profile, and local RIASEC answers are cleared upon in-app deletion.</li>
+        </ul>
+
+        <div class="callout-ok">
+          <strong>Personal data retained after deletion: None (0 personal data retained).</strong>
+          Once your deletion completes, no personal account data is kept in our application database. Account deletion is permanent and cannot be undone.
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <footer>
+    <span>© 2026 CHẠM VIỆC - Hướng Nghiệp • Kaio Works (phối hợp cùng Nhóm dự án CHẠM VIỆC)</span>
+    <div>
+      <a href="/">← Quay lại ứng dụng</a> &nbsp;·&nbsp; <a href="/privacy">Chính sách Quyền riêng tư / Privacy Policy</a>
+    </div>
+  </footer>
+</body>
+</html>

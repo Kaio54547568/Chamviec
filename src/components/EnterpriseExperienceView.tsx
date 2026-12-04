@@ -20,7 +20,8 @@ import {
   Filter,
   Search,
   Lock,
-  Globe
+  Globe,
+  Cloud
 } from 'lucide-react';
 import { EnterpriseBatch, EnterpriseRegistration } from '../types';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -28,7 +29,7 @@ import { localizeEnterpriseBatch } from '../utils/i18nData';
 
 export const EnterpriseExperienceView: React.FC = () => {
   const { t, language } = useLanguage();
-  const {user}=useAuth();
+  const { user, openAuthModal } = useAuth();
   const [batches, setBatches] = useState<EnterpriseBatch[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [batchError, setBatchError] = useState(false);
@@ -278,6 +279,25 @@ export const EnterpriseExperienceView: React.FC = () => {
             <MapPin className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{t.enterprise.offlineEventNotice}</span>
           </div>
+          {!user && (
+            <div className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] text-xs text-[var(--md-sys-color-on-surface-variant)]">
+              <span className="flex items-center gap-2 min-w-0">
+                <Cloud className="w-4 h-4 text-[var(--md-sys-color-primary)] shrink-0" aria-hidden="true" />
+                <span className="truncate">
+                  {language === 'vi'
+                    ? 'Đăng nhập (tùy chọn) để lưu phiếu đăng ký vào tài khoản'
+                    : 'Optional sign-in to save visit passes to your account'}
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={() => openAuthModal('login')}
+                className="shrink-0 min-h-[36px] px-3 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-semibold text-xs"
+              >
+                {language === 'vi' ? 'Đăng nhập' : 'Sign in'}
+              </button>
+            </div>
+          )}
         </div>}
       </div>
 

@@ -361,17 +361,18 @@
           <div><strong>Ứng dụng:</strong> CHẠM VIỆC - Hướng Nghiệp (<code>com.chamviec.app</code>)</div>
           <div><strong>Đơn vị phát triển:</strong> Kaio Works (phối hợp cùng Nhóm dự án CHẠM VIỆC)</div>
           <div><strong>Email hỗ trợ &amp; bảo mật:</strong> <a href="mailto:jenniferha311@gmail.com">jenniferha311@gmail.com</a></div>
-          <div><strong>Ngày cập nhật hiệu lực:</strong> Năm 2026 (Phiên bản v1 — Chế độ Khách)</div>
+          <div><strong>Trang xóa tài khoản &amp; dữ liệu:</strong> <a href="/delete-account">https://chamviec2026.vercel.app/delete-account</a></div>
+          <div><strong>Ngày cập nhật hiệu lực:</strong> Năm 2026 (Phiên bản v1 — Chế độ Khách &amp; Tài khoản tùy chọn)</div>
         </div>
 
         <div class="summary-grid">
           <div class="summary-item">
-            <strong>Không cần tạo tài khoản (Chế độ Khách v1)</strong>
-            <p>Bạn có thể làm trắc nghiệm RIASEC, thử nghề 3D, tra cứu điểm chuẩn và hỏi CHẠM AI ngay mà không cần đăng ký tài khoản.</p>
+            <strong>Duyệt tự do hoặc Đăng nhập tùy chọn</strong>
+            <p>Bạn có thể làm trắc nghiệm RIASEC, thử nghề 3D, tra cứu điểm chuẩn và hỏi CHẠM AI ngay ở Chế độ Khách, hoặc tạo tài khoản Email/Mật khẩu tùy chọn để đồng bộ hồ sơ giữa Web và Android.</p>
           </div>
           <div class="summary-item">
-            <strong>Hồ sơ lưu cục bộ trên thiết bị</strong>
-            <p>Hồ sơ hướng nghiệp, điểm RIASEC, mục đã lưu và bài phản tư được lưu ngay trên thiết bị của bạn; bạn có thể xóa bất kỳ lúc nào.</p>
+            <strong>Xóa tài khoản &amp; dữ liệu bất kỳ lúc nào</strong>
+            <p>Hồ sơ cục bộ có thể xóa ngay trên thiết bị; tài khoản tùy chọn có thể xóa vĩnh viễn ngay trong ứng dụng hoặc qua trang <a href="/delete-account">/delete-account</a>.</p>
           </div>
           <div class="summary-item">
             <strong>Không quảng cáo &amp; Không bán dữ liệu</strong>
@@ -379,18 +380,37 @@
           </div>
           <div class="summary-item">
             <strong>Đăng ký sự kiện hoàn toàn tự nguyện</strong>
-            <p>Thông tin liên hệ chỉ được thu thập khi bạn chủ động điền biểu mẫu đăng ký Trải nghiệm Doanh nghiệp hoặc tài khoản tiếng Anh EIE.</p>
+            <p>Thông tin liên hệ sự kiện chỉ được thu thập khi bạn chủ động điền biểu mẫu đăng ký Trải nghiệm Doanh nghiệp hoặc tài khoản tiếng Anh EIE.</p>
           </div>
         </div>
       </article>
 
       <article class="card">
-        <h2>2. Dữ liệu lưu cục bộ trên thiết bị (Chế độ Khách v1)</h2>
+        <h2>2. Chế độ Khách, Tài khoản tùy chọn &amp; Dữ liệu lưu cục bộ</h2>
         <p>
-          Ở phiên bản v1, ứng dụng hoạt động ở <strong>Chế độ Khách (Guest Mode)</strong> và không yêu cầu học sinh
-          tạo tài khoản hay đăng nhập. Để giữ lại tiến trình khám phá của bạn giữa các lần mở ứng dụng, CHẠM VIỆC lưu
-          các dữ liệu sau trực tiếp trên thiết bị của bạn thông qua bộ nhớ cục bộ của trình duyệt/ứng dụng
-          (<code>localStorage</code> và <code>sessionStorage</code>):
+          CHẠM VIỆC hỗ trợ song song <strong>Chế độ Khách (không bắt buộc đăng nhập)</strong> và
+          <strong>Tài khoản Email/Mật khẩu tùy chọn (Supabase Auth)</strong> để người dùng lựa chọn theo nhu cầu:
+        </p>
+
+        <h3>2.1. Tài khoản Email/Mật khẩu tùy chọn (Supabase Auth)</h3>
+        <p>
+          Nếu bạn chủ động đăng ký hoặc đăng nhập để đồng bộ tiến trình hướng nghiệp giữa trình duyệt Web và ứng dụng Android, chúng tôi thu thập và xử lý:
+        </p>
+        <ul>
+          <li>
+            <strong>Thông tin tài khoản &amp; Mã người dùng (User ID):</strong> Địa chỉ email đăng nhập, mật khẩu (được mã hóa và quản lý an toàn bởi Supabase Auth), mã định danh người dùng duy nhất (<code>user_id</code>) và phiên đăng nhập lưu cục bộ (<code>cham_viec_session</code>).
+          </li>
+          <li>
+            <strong>Dữ liệu đồng bộ gắn với tài khoản:</strong> Hồ sơ hướng nghiệp học sinh (<code>profiles</code>), lịch sử &amp; điểm khảo sát RIASEC (<code>survey_attempts</code>, <code>survey_quotas</code>), cùng các phiếu đăng ký Trải nghiệm Doanh nghiệp hoặc EIE bạn gửi khi đang đăng nhập.
+          </li>
+          <li>
+            <strong>Mục đích sử dụng:</strong> Duy nhất để xác thực tài khoản, đồng bộ dữ liệu hướng nghiệp giữa các thiết bị và quản lý phiếu đăng ký của chính bạn — không chia sẻ cho bên thứ ba vì mục đích quảng cáo.
+          </li>
+        </ul>
+
+        <h3>2.2. Dữ liệu lưu cục bộ trên thiết bị (Chế độ Khách &amp; Bộ nhớ đệm)</h3>
+        <p>
+          Để giữ lại tiến trình khám phá giữa các lần mở ứng dụng (kể cả khi không đăng nhập), CHẠM VIỆC lưu các dữ liệu sau trực tiếp trên thiết bị thông qua <code>localStorage</code> và <code>sessionStorage</code>:
         </p>
         <ul>
           <li>
@@ -470,7 +490,7 @@
         <ul>
           <li><strong>Google Gemini API (Google LLC):</strong> Xử lý câu hỏi CHẠM AI và ngữ cảnh học tập không định danh để sinh phản hồi hướng nghiệp.</li>
           <li><strong>Vercel Inc.:</strong> Hạ tầng lưu trữ ứng dụng web và máy chủ API; có thể ghi nhận nhật ký truy cập kỹ thuật tiêu chuẩn (như địa chỉ IP, thời điểm yêu cầu) để duy trì vận hành và bảo mật hệ thống.</li>
-          <li><strong>Supabase Inc.:</strong> Hạ tầng cơ sở dữ liệu đám mây phục vụ lưu trữ danh mục và hồ sơ đăng ký chương trình khi được cấu hình trên máy chủ.</li>
+          <li><strong>Supabase Inc.:</strong> Hạ tầng xác thực tài khoản tùy chọn (Supabase Auth: Email/Mật khẩu và User ID) và cơ sở dữ liệu đám mây phục vụ lưu trữ danh mục, hồ sơ đồng bộ, kết quả RIASEC và phiếu đăng ký chương trình.</li>
           <li><strong>EIE Education:</strong> Chỉ nhận họ tên hiển thị, khối lớp và email liên hệ khi bạn chủ động đăng ký nhận tài khoản luyện tiếng Anh miễn phí.</li>
           <li><strong>Video YouTube nhúng (<code>youtube-nocookie.com</code> &amp; <code>img.youtube.com</code>):</strong> Mục “Chuyện nghề thật” nhúng video bằng tên miền tăng cường quyền riêng tư <code>youtube-nocookie.com</code>, hiển thị ảnh thu nhỏ từ YouTube và có nút mở trực tiếp trên YouTube. Khi bạn phát video hoặc truy cập YouTube, việc xử lý dữ liệu tuân theo Chính sách Quyền riêng tư của Google/YouTube.</li>
           <li><strong>Website chính thức các trường Đại học, Bộ GD&amp;ĐT &amp; Tài nguyên minh họa:</strong> Ứng dụng cung cấp liên kết trực tiếp tới cổng tuyển sinh chính thức của các trường đại học, văn bản Bộ GD&amp;ĐT, các trung tâm khảo thí và hiển thị ảnh minh họa từ nguồn công khai (như Unsplash). Chúng tôi không kiểm soát chính sách bảo mật của các website bên ngoài đó.</li>
@@ -492,13 +512,14 @@
         </p>
       </article>
 
-      <article class="card">
-        <h2>7. Thời gian lưu trữ, Bảo mật, Quyền của bạn &amp; Yêu cầu Xóa dữ liệu</h2>
+      <article id="delete-account" class="card">
+        <h2>7. Thời gian lưu trữ, Bảo mật, Quyền của bạn &amp; Xóa tài khoản / Dữ liệu</h2>
         <ul>
           <li><strong>Bảo mật truyền tải:</strong> Toàn bộ dữ liệu trao đổi giữa thiết bị của bạn với máy chủ CHẠM VIỆC và các API liên quan đều được mã hóa trên đường truyền bằng HTTPS/TLS.</li>
-          <li><strong>Thời gian lưu trữ:</strong> Dữ liệu lưu cục bộ tồn tại trên thiết bị cho tới khi bạn tự xóa. Dữ liệu đăng ký Trải nghiệm Doanh nghiệp và đăng ký EIE chỉ được lưu giữ trong khoảng thời gian cần thiết để tổ chức sự kiện/cấp tài khoản và đáp ứng yêu cầu an toàn hoặc pháp luật, sau đó sẽ được xóa hoặc ẩn danh.</li>
+          <li><strong>Thời gian lưu trữ:</strong> Dữ liệu lưu cục bộ tồn tại trên thiết bị cho tới khi bạn tự xóa. Dữ liệu tài khoản tùy chọn được lưu giữ cho tới khi bạn chủ động xóa tài khoản. Dữ liệu đăng ký Trải nghiệm Doanh nghiệp và đăng ký EIE chỉ được lưu giữ trong khoảng thời gian cần thiết để tổ chức sự kiện/cấp tài khoản hoặc tới khi bạn yêu cầu xóa.</li>
           <li><strong>Tự quản lý dữ liệu trên thiết bị:</strong> Bạn có thể xuất hồ sơ hướng nghiệp ra tệp JSON, chọn <em>Đặt lại hồ sơ</em> trong mục <em>Khám phá bản thân</em>, hoặc xóa dữ liệu ứng dụng/trình duyệt để xóa ngay toàn bộ dữ liệu lưu cục bộ.</li>
-          <li><strong>Yêu cầu truy cập, chỉnh sửa hoặc xóa dữ liệu trên máy chủ:</strong> Để yêu cầu xem, chỉnh sửa hoặc xóa thông tin bạn đã gửi qua biểu mẫu Trải nghiệm Doanh nghiệp hoặc EIE Education, vui lòng gửi email tới <a href="mailto:jenniferha311@gmail.com">jenniferha311@gmail.com</a> với tiêu đề <code>Yêu cầu xóa dữ liệu - CHẠM VIỆC</code>, kèm theo <strong>email liên hệ</strong> hoặc <strong>mã đăng ký</strong> (<code>CV-REG-...</code> hoặc <code>EIE-...</code>). Chúng tôi sẽ xác nhận và hoàn tất xử lý trong vòng 7–14 ngày làm việc (tối đa 30 ngày).</li>
+          <li><strong>Xóa tài khoản tức thì ngay trong ứng dụng:</strong> Nếu bạn đã tạo tài khoản Email/Mật khẩu, hãy đăng nhập → mở hộp thoại <em>Tài khoản</em> (hoặc mục <em>Thêm → Quản lý / Xóa tài khoản</em> trên điện thoại) → chọn <strong>“Xóa tài khoản”</strong> và xác nhận. Hệ thống sẽ xóa vĩnh viễn ngay lập tức tài khoản Supabase Auth, User ID, hồ sơ đồng bộ, lịch sử RIASEC, phiếu đăng ký doanh nghiệp và EIE (<strong>0 dữ liệu cá nhân lưu giữ lại</strong>).</li>
+          <li><strong>Xóa tài khoản hoặc dữ liệu qua Web / Email (không cần cài lại ứng dụng):</strong> Xem hướng dẫn chi tiết tại trang chuyên biệt <a href="/delete-account">https://chamviec2026.vercel.app/delete-account</a> hoặc gửi email tới <a href="mailto:jenniferha311@gmail.com">jenniferha311@gmail.com</a> với tiêu đề <code>[Yêu cầu xóa tài khoản CHẠM VIỆC]</code>, kèm theo <strong>email đăng ký</strong> hoặc <strong>mã đăng ký</strong> (<code>CV-REG-...</code> hoặc <code>EIE-...</code>). Chúng tôi xác nhận và xóa hoàn tất trong vòng <strong>7 ngày làm việc</strong>.</li>
         </ul>
       </article>
 
@@ -541,19 +562,28 @@
           <div><strong>App Name:</strong> CHẠM VIỆC - Hướng Nghiệp (<code>com.chamviec.app</code>)</div>
           <div><strong>Developer / Organization:</strong> Kaio Works (in collaboration with CHẠM VIỆC Project Team)</div>
           <div><strong>Support &amp; Privacy Email:</strong> <a href="mailto:jenniferha311@gmail.com">jenniferha311@gmail.com</a></div>
-          <div><strong>Effective Date:</strong> 2026 (Version 1 — Guest Mode)</div>
+          <div><strong>Account &amp; Data Deletion Page:</strong> <a href="/delete-account#english-version">https://chamviec2026.vercel.app/delete-account</a></div>
+          <div><strong>Effective Date:</strong> 2026 (Version 1 — Guest Mode &amp; Optional Accounts)</div>
         </div>
       </article>
 
       <article class="card">
-        <h2>2. Guest Mode (v1) &amp; On-Device Local Storage</h2>
+        <h2>2. Guest Mode, Optional Accounts (Supabase Auth) &amp; On-Device Storage</h2>
         <p>
-          Version 1 of CHẠM VIỆC operates in <strong>Guest Mode</strong>: no account creation or sign-in is required to
-          explore careers, complete the RIASEC interest assessment, try 3D career labs, browse admissions cutoffs, watch
-          career story videos, or chat with CHẠM AI.
+          CHẠM VIỆC supports both <strong>Guest Mode (no sign-in required)</strong> and
+          <strong>optional Email/Password Accounts (Supabase Auth)</strong>. You can freely explore careers, take the
+          RIASEC interest assessment, try 3D career labs, browse admissions cutoffs, watch career story videos, and chat
+          with CHẠM AI without creating an account.
         </p>
+        <h3>2.1. Optional Email/Password Accounts (Supabase Auth)</h3>
+        <ul>
+          <li><strong>Account Info &amp; User ID:</strong> If you choose to create an account or sign in to sync your progress across Web and Android, we collect your login email address, encrypted password credentials (managed by Supabase Auth), a unique User ID (<code>user_id</code>), and store your local session token (<code>cham_viec_session</code>).</li>
+          <li><strong>Synced Data:</strong> Your student career profile (<code>profiles</code>), RIASEC assessment attempts and scores (<code>survey_attempts</code>, <code>survey_quotas</code>), and any Enterprise Experience or EIE registrations submitted while signed in.</li>
+          <li><strong>Purpose:</strong> Strictly for authentication, cross-device sync, and managing your own submissions — never shared for advertising.</li>
+        </ul>
+        <h3>2.2. On-Device Local Storage</h3>
         <p>
-          To preserve your progress between visits, CHẠM VIỆC stores the following information locally on your device via
+          To preserve your progress between visits (including in Guest Mode), CHẠM VIỆC stores the following information locally on your device via
           browser/app storage (<code>localStorage</code> and <code>sessionStorage</code>):
         </p>
         <ul>
@@ -614,7 +644,7 @@
         <ul>
           <li><strong>Google Gemini API (Google LLC):</strong> Processes CHẠM AI prompts and non-identifying study context to generate career guidance responses.</li>
           <li><strong>Vercel Inc.:</strong> Hosts our web application and serverless APIs (may process standard server access/IP logs for reliability and security).</li>
-          <li><strong>Supabase Inc.:</strong> Managed cloud database infrastructure used when server-side catalog or registration storage is configured.</li>
+          <li><strong>Supabase Inc.:</strong> Provides optional Email/Password authentication (Supabase Auth &amp; User IDs) and managed cloud database storage for catalog data, synced student profiles, RIASEC attempts, and program registrations.</li>
           <li><strong>EIE Education:</strong> Receives your display name, grade level, and contact email only when you submit the optional EIE free English account form.</li>
           <li><strong>Embedded YouTube Videos (<code>youtube-nocookie.com</code> &amp; <code>img.youtube.com</code>):</strong> Career stories embed videos via YouTube's privacy-enhanced domain (<code>youtube-nocookie.com</code>) and show thumbnails from YouTube, along with links to watch directly on YouTube. Playback and external visits to YouTube are governed by Google/YouTube's Privacy Policy.</li>
           <li><strong>Official University Websites &amp; External Resources:</strong> The app links directly to official Vietnamese university admissions portals, MOET legal documents, testing centers, and loads illustrative photos (e.g., Unsplash). External sites operate under their own privacy policies.</li>
@@ -632,13 +662,14 @@
         </p>
       </article>
 
-      <article class="card">
-        <h2>7. Retention, Security, Your Rights &amp; Data Deletion</h2>
+      <article id="delete-account-en" class="card">
+        <h2>7. Retention, Security, Your Rights &amp; Account / Data Deletion</h2>
         <ul>
           <li><strong>Encryption in Transit:</strong> All traffic between your device, CHẠM VIỆC servers, and connected APIs is encrypted using HTTPS/TLS.</li>
-          <li><strong>Retention:</strong> On-device data stays on your device until you clear or reset it. Optional Enterprise Experience and EIE registration records are kept only as long as necessary to administer the visit/grant program or satisfy legal and safety requirements, after which they are deleted or anonymized.</li>
+          <li><strong>Retention:</strong> On-device data stays on your device until you clear or reset it. Optional account data is retained only until you delete your account. Optional Enterprise Experience and EIE registration records are kept only as long as necessary to administer the visit/grant program or until you request deletion.</li>
           <li><strong>Delete On-Device Data Anytime:</strong> You can export your profile (JSON), use <em>Reset Profile</em> inside the Self-Exploration tab, or clear browser/app storage to erase all local data immediately.</li>
-          <li><strong>Request Server Data Access or Deletion:</strong> To request access, correction, or deletion of any optional registration record submitted to our server, email <a href="mailto:jenniferha311@gmail.com">jenniferha311@gmail.com</a> with subject <code>Data Deletion Request - CHẠM VIỆC</code>, including the <strong>contact email</strong> or <strong>registration code</strong> (<code>CV-REG-...</code> or <code>EIE-...</code>) used. We will acknowledge and process requests within 7–14 business days (and no later than 30 days).</li>
+          <li><strong>Instant In-App Account Deletion:</strong> If you created an optional account, sign in → open the <em>Account</em> modal (or <em>More → Manage / Delete account</em> on mobile) → select <strong>“Delete account”</strong> and confirm permanent deletion. Your Supabase Auth account, User ID, synced profile, RIASEC history, Enterprise Experience registrations, and EIE registrations are deleted immediately with <strong>0 personal data retained</strong>.</li>
+          <li><strong>Web / Email Account &amp; Data Deletion (No App Required):</strong> Follow our dedicated deletion page at <a href="/delete-account#english-version">https://chamviec2026.vercel.app/delete-account</a> or email <a href="mailto:jenniferha311@gmail.com">jenniferha311@gmail.com</a> with subject <code>[Yêu cầu xóa tài khoản CHẠM VIỆC]</code>, including your <strong>registered email</strong> or <strong>registration code</strong> (<code>CV-REG-...</code> or <code>EIE-...</code>). Requests are completed within <strong>7 business days</strong>.</li>
         </ul>
       </article>
 
@@ -660,7 +691,7 @@
   <footer>
     <span>© 2026 CHẠM VIỆC - Hướng Nghiệp • Kaio Works (phối hợp cùng Nhóm dự án CHẠM VIỆC)</span>
     <div>
-      <a href="/">← Quay lại ứng dụng</a> &nbsp;·&nbsp; <a href="/?lang=en">Back to App (EN)</a>
+      <a href="/">← Quay lại ứng dụng</a> &nbsp;·&nbsp; <a href="/delete-account">Xóa tài khoản / Delete Account</a> &nbsp;·&nbsp; <a href="/?lang=en">Back to App (EN)</a>
     </div>
   </footer>
 </body>

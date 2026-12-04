@@ -14,6 +14,7 @@ import { ENTERPRISE_BATCHES } from '../src/server/enterpriseAndQuotaService.ts';
 import { ENTERPRISE_PARTNERS } from '../src/data/enterprisePartners.ts';
 import { getDatabaseConfig, endpoint } from '../src/server/database.ts';
 import registerEnterprise from '../api/enterprise-register.ts';
+import accountHandler from '../api/account.ts';
 import chamAiHandler from '../api/cham-ai.ts';
 import chamAiStreamHandler from '../api/cham-ai-stream.ts';
 import { enterpriseAdminHandler, grantCreditHandler, eieHandler } from '../src/server/supplementalApi.ts';
@@ -155,7 +156,7 @@ test('every Vercel API rewrite points to an existing serverless handler', () => 
       assert.ok(existsSync(new URL(`../public${targetPath}`, import.meta.url)), route.source);
     }
   }
-  for (const source of ['/api/eie/register-english-account', '/api/enterprise/registrations', '/api/enterprise/registrations/:code/status', '/api/test-quota/grant-credit', '/privacy']) {
+  for (const source of ['/api/eie/register-english-account', '/api/enterprise/registrations', '/api/enterprise/registrations/:code/status', '/api/test-quota/grant-credit', '/privacy', '/delete-account']) {
     assert.ok(rewrites.some((r: any) => r.source === source), source);
   }
 });
@@ -206,4 +207,26 @@ test('API handlers reflect allowed Capacitor/prod CORS origins and respond 204 t
     assert.equal(blockedRes.statusCode, 204);
     assert.equal(blockedRes.headers['Access-Control-Allow-Origin'], undefined);
   }
+});
+
+test('account deletion endpoint requires authentication, supports CORS preflight, and deletes user cleanly', async () => {
+  const preflight = response();
+  await accountHandler({ method: 'OPTIONS', query: { action: 'delete' }, headers: { origin: 'https://localhost' } }, preflight);
+  assert.equal(preflight.statusCode, 204);
+  assert.equal(preflight.headers['Access-Control-Allow-Origin'], 'https://localhost');
+
+  const wrongMethod = response();
+  await accountHandler({ method: 'GET', query: { action: 'delete' }, headers: {} }, wrongMethod);
+  assert.equal(wrongMethod.statusCode, 405);
+
+  for (const method of ['POST', 'DELETE'] as const) {
+    const res = response();
+    await accountHandler({ method, query: { action: 'delete' }, headers: {}, body: { confirm: true } }, res);
+    assert.equal(res.statusCode, 401);
+    assert.equal(res.body.success, false);
+  }
+
+  const accountSource = readFileSync(new URL('../api/account.ts', import.meta.url), 'utf8');
+  assert.match(accountSource, /db\.auth\.admin\.deleteUser\(user\.id\)/);
+  assert.match(accountSource, /from\('credit_grants'\)\.delete\(\)\.eq\('user_id',\s*user\.id\)/);
 });

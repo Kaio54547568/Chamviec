@@ -1,15 +1,16 @@
 # Hướng dẫn Khai báo Data Safety & App Content trên Google Play Console — CHẠM VIỆC (v1.0.0)
 
 Tài liệu này được đối chiếu trực tiếp từ mã nguồn thực tế của **CHẠM VIỆC** (`com.chamviec.app`, `https://chamviec2026.vercel.app/`):
-- `src/utils/storage.ts` (lưu trữ cục bộ `localStorage`)
-- `src/components/AuthContext.tsx` (chế độ khách thuần v1 — không có luồng đăng ký/đăng nhập)
+- `src/utils/storage.ts` (lưu trữ cục bộ `localStorage` cho khách và bộ nhớ đệm trên thiết bị)
+- `src/components/AuthContext.tsx` & `api/account.ts` (tài khoản Email/Mật khẩu **tùy chọn** qua Supabase Auth để đồng bộ hồ sơ & đăng ký giữa Web ↔ Android, kèm xóa tài khoản trực tiếp trong ứng dụng `POST /api/account?action=delete`; chế độ khách miễn phí không cần đăng nhập vẫn mở toàn bộ tính năng chính)
+- `public/privacy.html`, `src/components/PrivacyPolicyView.tsx` & `public/delete-account.html` (trang Chính sách Quyền riêng tư `/privacy` và trang Xóa tài khoản `/delete-account`)
 - `src/components/EnterpriseExperienceView.tsx` & `src/server/persistentHandlers.ts` (`POST /api/enterprise/register`)
 - `src/components/Admission2026Center.tsx` & `src/server/persistentHandlers.ts` (`POST /api/eie/register-english-account`)
 - `src/components/ChamAiChatbot.tsx`, `api/cham-ai-stream.ts` & `src/server/chamAiService.ts` (`POST /api/cham-ai/stream`, `@google/genai`)
 - `src/components/VideoStoriesView.tsx` (nhúng video qua `youtube-nocookie.com`)
 - `package.json`, `capacitor.config.json` & `android/` (ứng dụng Android native bọc bằng **Capacitor 7**, không tích hợp SDK quảng cáo, không tích hợp SDK phân tích/theo dõi, chỉ dùng quyền `INTERNET`, `usesCleartextTraffic="false"`)
 
-> **Lưu ý trước khi gửi xét duyệt:** Thông tin nhà phát triển **Kaio Works (phối hợp cùng Nhóm dự án CHẠM VIỆC)** và email hỗ trợ **`jenniferha311@gmail.com`** đã được điền đồng bộ trong `public/privacy.html` và `src/components/PrivacyPolicyView.tsx`. Hãy đảm bảo đã deploy bản mới nhất lên `https://chamviec2026.vercel.app/privacy` trước khi bấm gửi xét duyệt trên Play Console.
+> **Lưu ý trước khi gửi xét duyệt:** Thông tin nhà phát triển **Kaio Works (phối hợp cùng Nhóm dự án CHẠM VIỆC)** và email hỗ trợ **`jenniferha311@gmail.com`** đã được điền đồng bộ trong `public/privacy.html`, `public/delete-account.html` và `src/components/PrivacyPolicyView.tsx`. Hãy đảm bảo đã deploy bản mới nhất lên cả `https://chamviec2026.vercel.app/privacy` và `https://chamviec2026.vercel.app/delete-account` trước khi bấm gửi xét duyệt trên Play Console.
 
 ---
 
@@ -19,10 +20,10 @@ Tài liệu này được đối chiếu trực tiếp từ mã nguồn thực t
 
 | Câu hỏi trên Play Console | Lựa chọn chính xác | Giải thích dựa trên mã nguồn |
 | :--- | :--- | :--- |
-| **Does your app collect or share any of the required user data types?** | **Yes** | Ứng dụng có 2 biểu mẫu đăng ký tự nguyện gửi dữ liệu lên máy chủ (`POST /api/enterprise/register`, `POST /api/eie/register-english-account`) và hộp thoại **CHẠM AI** gửi câu hỏi + ngữ cảnh học tập lên máy chủ để gọi Google Gemini API. |
-| **Is all of the user data collected by your app encrypted in transit?** | **Yes** | Toàn bộ kết nối sử dụng HTTPS/TLS (`https://chamviec2026.vercel.app`, Supabase HTTPS, Google Gemini API HTTPS). |
-| **Which of the following methods of account creation does your app support?** | **My app does not allow users to create an account** | Phiên bản v1.0.0 hoạt động ở **Guest Mode thuần** (`AuthContext.tsx` có `requireLogin: () => true`, không hiển thị UI đăng ký/đăng nhập). |
-| **Do you provide a way for users to request that their data is deleted?** | **Yes** *(khuyến nghị)* | Người dùng có thể gửi yêu cầu xóa dữ liệu đã đăng ký (Trải nghiệm doanh nghiệp / EIE) qua email hỗ trợ `jenniferha311@gmail.com` được công bố rõ tại `https://chamviec2026.vercel.app/privacy` (và tự xóa hồ sơ cục bộ trên thiết bị bất cứ lúc nào). Điền **Delete data URL**: `https://chamviec2026.vercel.app/privacy` *(phần Quyền của người dùng & Xóa dữ liệu)*. |
+| **Does your app collect or share any of the required user data types?** | **Yes** | Ứng dụng hỗ trợ tạo tài khoản Email/Mật khẩu **tùy chọn** (Supabase Auth) để đồng bộ hồ sơ hướng nghiệp & lịch sử RIASEC, có 2 biểu mẫu đăng ký tự nguyện (`POST /api/enterprise/register`, `POST /api/eie/register-english-account`), và hộp thoại **CHẠM AI** gửi câu hỏi + ngữ cảnh học tập lên máy chủ để gọi Google Gemini API. |
+| **Is all of the user data collected by your app encrypted in transit?** | **Yes** | Toàn bộ kết nối sử dụng HTTPS/TLS (`https://chamviec2026.vercel.app`, Supabase HTTPS, Google Gemini API HTTPS, `usesCleartextTraffic="false"`). |
+| **Which of the following methods of account creation does your app support?** | **Username, password, and other authentication** *(Tên người dùng, mật khẩu và thông tin xác thực khác)* | Người dùng có thể **tùy chọn** đăng ký/đăng nhập bằng Email & Mật khẩu (Supabase Auth) để đồng bộ hồ sơ và phiếu đăng ký giữa Web ↔ Android. Không bắt buộc đăng nhập để trải nghiệm toàn bộ tính năng chính ở chế độ khách. |
+| **Do you provide a way for users to request that their account and associated data are deleted?** | **Yes** — điền **Delete account URL**: `https://chamviec2026.vercel.app/delete-account` | Đáp ứng đầy đủ chính sách *Google Play Account Deletion* ở **cả 2 kênh**: (1) **Xóa ngay trong ứng dụng** (mở Tài khoản → **Xóa tài khoản** → xác nhận 2 bước gọi `POST /api/account?action=delete`, xóa vĩnh viễn tài khoản Supabase Auth + toàn bộ hồ sơ/RIASEC/đăng ký liên quan + xóa cache cục bộ); (2) **Trang web công khai không cần cài lại app** tại `https://chamviec2026.vercel.app/delete-account` (hướng dẫn tự xóa trong app hoặc gửi yêu cầu qua email `jenniferha311@gmail.com`, xử lý trong vòng 7 ngày làm việc, không giữ lại dữ liệu cá nhân). |
 | **Independent security review** | **No** *(bỏ qua / không đánh dấu)* | Không cần nếu chưa có chứng nhận MASA. |
 
 ---
@@ -30,8 +31,8 @@ Tài liệu này được đối chiếu trực tiếp từ mã nguồn thực t
 ### 1.2. Các loại dữ liệu cần khai báo (Data types)
 
 > **Lưu ý quy tắc của Google Play Data Safety:**
-> - Dữ liệu chỉ lưu cục bộ trong `localStorage` trên thiết bị (`cham_viec_student_profile_v2`, `cham_viec_riasec_answers`, `cham_viec_lang`, `cham_lab_quality`, `cham_viec_ai_reports`) **KHÔNG** bị tính là "collected" vì không rời khỏi thiết bị.
-> - Kết quả trắc nghiệm RIASEC ở chế độ khách (`POST /api/test-attempts`) chỉ gửi 24 số nguyên `1–5` để tính điểm và **không ghi vào cơ sở dữ liệu** khi chưa có tài khoản (`persistentHandlers.ts` dòng 95–126).
+> - Khi người dùng sử dụng **chế độ khách (không đăng nhập)**, dữ liệu chỉ lưu cục bộ trong `localStorage` trên thiết bị (`cham_viec_student_profile_v2`, `cham_viec_riasec_answers`, `cham_viec_lang`, `cham_lab_quality`, `cham_viec_ai_reports`) **KHÔNG** bị tính là "collected" vì không rời khỏi thiết bị; `POST /api/test-attempts` ở chế độ khách cũng chỉ tính điểm tức thời và không ghi vào cơ sở dữ liệu (`persistentHandlers.ts` dòng 95–126).
+> - Khi người dùng **tùy chọn đăng ký/đăng nhập**, hệ thống tạo `User ID` (UUID của Supabase Auth) và đồng bộ hồ sơ hướng nghiệp, kết quả khảo sát RIASEC, cùng các phiếu đăng ký Enterprise/EIE lên Supabase (`api/account.ts`, `persistentHandlers.ts`).
 > - Theo định nghĩa của Google Play, việc chuyển tiếp prompt cho **Google Gemini API** để xử lý sinh câu trả lời dưới vai trò **Service Provider** (nhà cung cấp hạ tầng xử lý theo ủy quyền của ứng dụng, không bán hay dùng cho quảng cáo) **không** được tính là "Shared with third parties", nhưng vẫn cần công bố rõ ràng trong Chính sách Quyền riêng tư (đã có sẵn trong `public/privacy.html`).
 
 Hãy đánh dấu **CHỈ** các mục sau trong bảng **Data types**:
@@ -40,10 +41,11 @@ Hãy đánh dấu **CHỈ** các mục sau trong bảng **Data types**:
 | Mục con | Chọn? | Collected / Shared | Processed ephemerally? | Required or Optional? | Purpose (Mục đích) | Nguồn trong mã nguồn |
 | :--- | :---: | :--- | :---: | :--- | :--- | :--- |
 | **Name** | **Có** | **Collected** *(không Shared)* | **No** *(lưu khi đăng ký)* | **Users can choose** (Optional) | **App functionality** | `studentName`, `guardianName` trong `EnterpriseExperienceView.tsx`; `fullName` trong `Admission2026Center.tsx` (EIE). |
-| **Email address** | **Có** | **Collected** *(không Shared)* | **No** | **Users can choose** (Optional) | **App functionality** | `studentEmail` trong `EnterpriseExperienceView.tsx`; `contactEmail` trong `Admission2026Center.tsx` (EIE). |
+| **Email address** | **Có** | **Collected** *(không Shared)* | **No** | **Users can choose** (Optional) | **App functionality, Account management** | Email đăng ký/đăng nhập tùy chọn qua Supabase Auth (`AuthContext.tsx`, `api/account.ts`); `studentEmail` (`EnterpriseExperienceView.tsx`); `contactEmail` (`Admission2026Center.tsx`). |
+| **User IDs** *(Mã người dùng)* | **Có** | **Collected** *(không Shared)* | **No** | **Users can choose** (Optional — chế độ khách vẫn khả dụng) | **App functionality, Account management** | Supabase Auth UUID (`user.id`) gắn với hồ sơ đồng bộ (`profiles`), lịch sử khảo sát (`survey_attempts`), phiếu đăng ký (`enterprise_registrations`, `eie_registrations`) trong `api/account.ts` và `persistentHandlers.ts`. |
 | **Phone number** | **Có** | **Collected** *(không Shared)* | **No** | **Users can choose** (Optional) | **App functionality** | `studentPhone`, `guardianPhone` trong `EnterpriseExperienceView.tsx`. |
-| **Other info** | **Có** | **Collected** *(không Shared)* | **No** | **Users can choose** (Optional) | **App functionality** | `schoolName`, `grade`, `isInternationalStudent`, `specialRequests` (`EnterpriseExperienceView.tsx`); `gradeLevel` (`Admission2026Center.tsx`). |
-| User IDs / Address / Race / Political / Sexual orientation | **Không** | — | — | — | — | Không thu thập. |
+| **Other info** | **Có** | **Collected** *(không Shared)* | **No** | **Users can choose** (Optional) | **App functionality** | `schoolName`, `grade`, `isInternationalStudent`, `specialRequests` (`EnterpriseExperienceView.tsx`); `gradeLevel` (`Admission2026Center.tsx`); hồ sơ sở thích/môn học/RIASEC khi người dùng chọn đăng nhập đồng bộ (`profiles` trong `api/account.ts`). |
+| Address / Race / Political / Sexual orientation | **Không** | — | — | — | — | Không thu thập. |
 
 #### Nhóm 2: **Messages** hoặc **App activity** (cho tính năng hỏi đáp CHẠM AI)
 | Mục con | Chọn? | Collected / Shared | Processed ephemerally? | Required or Optional? | Purpose (Mục đích) | Nguồn trong mã nguồn |
@@ -65,14 +67,16 @@ Hãy đánh dấu **CHỈ** các mục sau trong bảng **Data types**:
 
 ## PHẦN 2: CÁC KHAI BÁO APP CONTENT BẮT BUỘC KHÁC
 
-### 2.1. Privacy Policy (Chính sách quyền riêng tư)
-- **URL điền vào Play Console:** `https://chamviec2026.vercel.app/privacy`
-- Đã kiểm tra: trả về trang HTML tĩnh độc lập (`public/privacy.html` qua rewrite `/privacy -> /privacy.html` trong `vercel.json`), không cần JavaScript nên bot kiểm duyệt Google Play đọc trực tiếp được 100%, song ngữ Việt/Anh, có hướng dẫn xóa dữ liệu.
+### 2.1. Privacy Policy & Delete Account URL (Chính sách quyền riêng tư & Xóa tài khoản)
+- **Privacy Policy URL điền vào Play Console:** `https://chamviec2026.vercel.app/privacy`
+  - Trang HTML tĩnh độc lập (`public/privacy.html` qua rewrite `/privacy -> /privacy.html` trong `vercel.json`), zero `<script>`, song ngữ Việt/Anh, cập nhật đầy đủ về tài khoản tùy chọn Supabase Auth và liên kết tới trang xóa tài khoản.
+- **Delete Account URL điền vào mục Data Safety → Account deletion:** `https://chamviec2026.vercel.app/delete-account`
+  - Trang HTML tĩnh độc lập (`public/delete-account.html` qua rewrite `/delete-account -> /delete-account.html` trong `vercel.json`), zero `<script>`, song ngữ Việt/Anh, hướng dẫn cả cách tự xóa tức thời trong ứng dụng và gửi yêu cầu qua `jenniferha311@gmail.com`, nêu rõ danh sách dữ liệu bị xóa vĩnh viễn và cam kết không lưu giữ dữ liệu cá nhân.
 
 ### 2.2. App Access (Quyền truy cập ứng dụng cho đội ngũ kiểm duyệt)
-- Chọn: **All functionality in my app is available without any access restrictions** *(Toàn bộ tính năng đều truy cập được mà không cần đăng nhập hay quyền đặc biệt)*.
-- Nếu cần để lại ghi chú cho reviewer (khi có ô ghi chú):
-  > *v1.0.0 runs in pure guest mode with no login or account required. All career assessments, 200+ careers, simulation tasks, university cutoffs, and CHẠM AI are accessible immediately. Enterprise Experience programs listed in the app are real-world, offline in-person educational site visits organized outside the app (not digital goods or in-app purchases).*
+- Chọn: **All functionality in my app is available without any access restrictions** *(Toàn bộ tính năng chính đều truy cập được ngay mà không cần đăng nhập; tạo tài khoản Email/Mật khẩu là hoàn toàn tùy chọn để đồng bộ hồ sơ & phiếu đăng ký giữa Web và Android)*.
+- Nếu cần để lại ghi chú cho reviewer (hoặc nếu Play Console hỏi về tài khoản tùy chọn):
+  > *All core features of CHẠM VIỆC (24-question RIASEC assessment, 200+ careers, 11 simulation tasks & 3D labs, 17 career stories, 3,304 university admission cutoffs, 2026 Admissions Center, and CHẠM AI) are immediately accessible in guest mode with zero login wall. Optional Email/Password sign-up/sign-in (Supabase Auth) is provided solely for users who wish to sync their career profile and registrations across Web and Android, and includes instant in-app permanent account deletion as well as web deletion at https://chamviec2026.vercel.app/delete-account. Enterprise Experience programs listed in the app are real-world, offline in-person educational site visits organized outside the app (not digital goods or in-app purchases).*
 
 ### 2.3. Ads (Quảng cáo)
 - **Does your app contain ads?** → **No, my app does not contain ads.**
@@ -86,7 +90,7 @@ Hãy đánh dấu **CHỈ** các mục sau trong bảng **Data types**:
   - Does the app allow users to interact or exchange content with other users (user-to-user chat, forums, social sharing)? → **No** *(chỉ có chatbot AI 1-1 với học sinh, không có diễn đàn công khai hay nhắn tin giữa người dùng với nhau)*.
   - Does the app share user's current physical location with other users? → **No**.
   - Does the app allow users to purchase digital goods? → **No**.
-  - Is the app a web browser or search engine? → **No** *(là ứng dụng hướng nghiệp chuyên biệt chạy trong Android WebView native bằng Capacitor 7, chỉ kết nối API tới backend `https://chamviec2026.vercel.app`)*
+  - Is the app a web browser or search engine? → **No** *(là ứng dụng hướng nghiệp chuyên biệt chạy trong Android WebView native bằng Capacitor 7, chỉ kết nối API tới backend `https://chamviec2026.vercel.app`)*.
 - **Kết quả dự kiến:** **PEGI 3 / ESRB Everyone (E) / IARC 3+**.
 
 ### 2.5. Target Audience and Content (Đối tượng mục tiêu)

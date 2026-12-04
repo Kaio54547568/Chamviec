@@ -14,6 +14,7 @@ import {
   UserRound,
   ShieldCheck,
   Bot,
+  LogOut,
   type LucideIcon,
 } from "lucide-react";
 import { StudentProfile } from "../types";
@@ -47,7 +48,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   setIsMoreOpen,
 }) => {
   const { language, setLanguage } = useLanguage();
-  const { user } = useAuth();
+  const { user, logout, openAuthModal, openAccountModal } = useAuth();
+  const userInitial = (user?.email?.trim?.()[0] || "U").toUpperCase();
+  const userShortName = user?.email ? String(user.email).split("@")[0] : "";
   const menu = useRef<HTMLDetailsElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const moreButtonRef = useRef<HTMLButtonElement>(null);
@@ -255,14 +258,46 @@ export const Navbar: React.FC<NavbarProps> = ({
             </span>
           </button>
 
-          <button
-            className="language-switch md-sl"
-            onClick={() => setLanguage(vi ? "en" : "vi")}
-            aria-label={vi ? "Switch to English" : "Chuyển sang tiếng Việt"}
-          >
-            <Globe size={16} aria-hidden="true" />
-            {vi ? "VI" : "EN"}
-          </button>
+          <div className="nav-actions">
+            {user ? (
+              <button
+                type="button"
+                className="account-switch account-switch--signed-in md-sl"
+                onClick={openAccountModal}
+                aria-label={vi ? `Tài khoản ${user.email}` : `Account ${user.email}`}
+                title={user.email}
+              >
+                <span className="account-switch__avatar" aria-hidden="true">
+                  {userInitial}
+                  <span className="account-switch__dot" />
+                </span>
+                <span className="account-switch__label">{userShortName}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="account-switch md-sl"
+                onClick={() => openAuthModal("login")}
+                aria-label={vi ? "Đăng nhập" : "Sign in"}
+                title={vi ? "Đăng nhập / Đăng ký" : "Sign in / Sign up"}
+              >
+                <UserRound size={17} aria-hidden="true" />
+                <span className="account-switch__label">
+                  {vi ? "Đăng nhập" : "Sign in"}
+                </span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              className="language-switch md-sl"
+              onClick={() => setLanguage(vi ? "en" : "vi")}
+              aria-label={vi ? "Switch to English" : "Chuyển sang tiếng Việt"}
+            >
+              <Globe size={16} aria-hidden="true" />
+              {vi ? "VI" : "EN"}
+            </button>
+          </div>
 
           {/* Desktop top navigation */}
           <nav className="primary-nav" aria-label={vi ? "Điều hướng chính" : "Main navigation"}>
@@ -371,6 +406,67 @@ export const Navbar: React.FC<NavbarProps> = ({
             <h2 id="more-sheet-title" className="more-sheet__title">
               {vi ? "Thêm" : "More"}
             </h2>
+            {user ? (
+              <div className="more-sheet__account-card">
+                <div className="more-sheet__account-head">
+                  <span className="more-sheet__avatar" aria-hidden="true">
+                    {userInitial}
+                  </span>
+                  <div className="more-sheet__text">
+                    <strong className="truncate">{user.email}</strong>
+                    <small>
+                      {vi ? "Đang đồng bộ trên Supabase" : "Syncing via Supabase"}
+                    </small>
+                  </div>
+                </div>
+                <div className="more-sheet__account-actions">
+                  <button
+                    type="button"
+                    className="more-sheet__pill more-sheet__pill--primary"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      openAccountModal();
+                    }}
+                  >
+                    <UserRound size={16} aria-hidden="true" />
+                    <span>{vi ? "Quản lý / Xóa tài khoản" : "Manage / Delete"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="more-sheet__pill"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      logout();
+                    }}
+                  >
+                    <LogOut size={16} aria-hidden="true" />
+                    <span>{vi ? "Đăng xuất" : "Sign out"}</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="more-sheet__item more-sheet__item--account"
+                onClick={() => {
+                  setMoreOpen(false);
+                  openAuthModal("login");
+                }}
+              >
+                <span className="more-sheet__badge" aria-hidden="true">
+                  <UserRound size={20} />
+                </span>
+                <span className="more-sheet__text">
+                  <strong>{vi ? "Đăng nhập / Đăng ký" : "Sign in / Sign up"}</strong>
+                  <small>
+                    {vi
+                      ? "Đồng bộ hồ sơ & phiếu đăng ký Web ↔ Android"
+                      : "Sync your profile & registrations across devices"}
+                  </small>
+                </span>
+              </button>
+            )}
+            <hr className="more-sheet__divider" />
             <ul className="more-sheet__list">
               {sheetItems.map((item) => (
                 <li key={item.id}>

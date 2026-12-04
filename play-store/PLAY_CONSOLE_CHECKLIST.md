@@ -16,30 +16,38 @@ Hướng dẫn từng bước bằng tiếng Việt từ lúc hoàn tất thông
 | **WebView Origin (nội bộ trên máy)** | `https://localhost` (`androidScheme: "https"`) — không hiện thanh URL |
 | **Production Backend & Web URL** | `https://chamviec2026.vercel.app/` (nạp từ `.env.capacitor` qua `VITE_API_BASE_URL`) |
 | **Privacy Policy URL** | `https://chamviec2026.vercel.app/privacy` |
+| **Delete Account URL** | `https://chamviec2026.vercel.app/delete-account` |
+| **Tài khoản người dùng** | Đăng nhập/Đăng ký Email & Mật khẩu **tùy chọn** (Supabase Auth) + tự xóa tài khoản trong app; chế độ khách miễn phí không cần đăng nhập |
 | **Nhà phát triển (Play Console)** | `Kaio Works` *(Tài khoản cá nhân, phối hợp cùng Nhóm dự án CHẠM VIỆC)* |
 | **Email hỗ trợ** | `jenniferha311@gmail.com` |
 | **Upload Keystore cục bộ** | `C:\Users\ADMIN\Documents\Pixelbound-Signing\pixelbound-upload.jks` |
 
 ---
 
-## GIAI ĐOẠN 0: Rà soát thông tin nhà phát triển và deploy Backend/Web lên Vercel
+## GIAI ĐOẠN 0: Rà soát thông tin, cấu hình Supabase Auth và deploy Backend/Web lên Vercel
 
 > **Quan trọng:** Các thay đổi hiện đang giữ cục bộ để bạn rà soát (chưa `git commit` / `git push`).
 
 - [x] **0.1. Thông tin nhà phát triển & email hỗ trợ chính thức đã được điền sẵn** (`Kaio Works (phối hợp cùng Nhóm dự án CHẠM VIỆC)` và `jenniferha311@gmail.com`) đồng bộ tại:
-  - `public/privacy.html` (cả phần Tiếng Việt và Tiếng Anh)
+  - `public/privacy.html` & `public/delete-account.html` (cả Tiếng Việt và Tiếng Anh)
   - `src/components/PrivacyPolicyView.tsx`
   - `play-store/STORE_LISTING_VI.md`
   - `play-store/DATA_SAFETY_GUIDE.md`
-- [ ] **0.2. Kiểm tra trước khi push:**
+- [ ] **0.2. Cấu hình Supabase Auth email rate limit TRƯỚC khi mời 12+ Closed Testers:**
+  - **Cảnh báo quan trọng:** Dịch vụ gửi email xác nhận mặc định của Supabase Free Plan bị giới hạn rất thấp (chỉ khoảng **2–4 email/giờ**). Nếu nhiều tester đăng ký tài khoản cùng lúc trong giai đoạn Closed Testing sẽ gặp lỗi giới hạn gửi email.
+  - Khuyến nghị chọn **1 trong 2 cách** trong **Supabase Dashboard → Authentication**:
+    1. **Nhanh nhất cho giai đoạn Closed Testing:** Vào **Providers → Email** → tắt tạm **Confirm email** (`OFF`) để học sinh/tester đăng ký xong đăng nhập và đồng bộ ngay lập tức.
+    2. **Chuẩn production lâu dài:** Vào **Project Settings → Auth → SMTP Settings** và cấu hình **Custom SMTP** (ví dụ Resend, Brevo hoặc Postmark) để gửi email xác nhận ổn định không bị giới hạn 2–4 email/giờ.
+- [ ] **0.3. Kiểm tra trước khi push:**
   - Chạy `npm run lint` và `npm run build` để đảm bảo web & TypeScript build sạch.
   - Chạy `git status` để chắc chắn **KHÔNG** có file bí mật hoặc artifact build (`*.jks`, `android/keystore.properties`, `android/local.properties`, `android/app/src/main/assets/public/`, `*.aab`, `*.apk`) bị theo dõi bởi Git.
-- [ ] **0.3. Commit & Push lên GitHub để Vercel deploy production:**
-  - Bản deploy Vercel cần có sẵn **CORS cho origin `https://localhost`** (`src/server/database.ts`, `api/cham-ai.ts`, `api/cham-ai-stream.ts`, `vercel.json`) để ứng dụng Android Capacitor gọi API CHẠM AI, Trải nghiệm doanh nghiệp và EIE mượt mà!
-  - Sau khi Vercel deploy xong, mở trình duyệt kiểm tra HTTP 200 tại:
+- [ ] **0.4. Commit & Push lên GitHub để Vercel deploy production:**
+  - Bản deploy Vercel cần có sẵn **CORS cho origin `https://localhost`** (`src/server/database.ts`, `api/cham-ai.ts`, `api/cham-ai-stream.ts`, `vercel.json`) và endpoint xóa tài khoản `POST /api/account?action=delete` để ứng dụng Android Capacitor hoạt động đầy đủ!
+  - Sau khi Vercel deploy xong, mở trình duyệt kiểm tra HTTP 200 tại 4 URL:
     1. `https://chamviec2026.vercel.app/`
-    2. `https://chamviec2026.vercel.app/privacy` *(hiện trang Chính sách Quyền riêng tư tĩnh — bắt buộc cho Play Console)*
-    3. `https://chamviec2026.vercel.app/manifest.webmanifest` *(cho bản PWA web)*
+    2. `https://chamviec2026.vercel.app/privacy` *(trang Chính sách Quyền riêng tư tĩnh — bắt buộc cho Play Console)*
+    3. `https://chamviec2026.vercel.app/delete-account` *(trang Xóa tài khoản tĩnh — bắt buộc cho chính sách Account Deletion của Google Play)*
+    4. `https://chamviec2026.vercel.app/manifest.webmanifest` *(cho bản PWA web)*
 
 ---
 
@@ -71,12 +79,15 @@ Hướng dẫn từng bước bằng tiếng Việt từ lúc hoàn tất thông
 - [ ] **2.2. Hoàn thành phần App Content (Nội dung ứng dụng):**
   - Mở tài liệu [`play-store/DATA_SAFETY_GUIDE.md`](./DATA_SAFETY_GUIDE.md) và điền từng mục theo đúng hướng dẫn:
     - Privacy policy: `https://chamviec2026.vercel.app/privacy`
-    - App access: **All functionality is available without special access** (chế độ khách v1, không cần tài khoản đăng nhập)
+    - App access: **All functionality is available without special access** *(toàn bộ tính năng chính mở ngay ở chế độ khách; tài khoản Email/Mật khẩu là tùy chọn để đồng bộ đám mây)*
     - Ads: **No**
     - Content ratings (IARC): trả lời bảng hỏi → nhận chứng nhận 3+ / Everyone
     - Target audience: **13–15, 16–17, 18+** (hoặc **16–17, 18+**; **KHÔNG chọn dưới 13 tuổi**)
     - News apps / Health apps / Government apps / Financial features: **No**
-    - Data safety: điền chính xác bảng trong mục 1.1 & 1.2 của `DATA_SAFETY_GUIDE.md`
+    - Data safety:
+      - Account creation: **Username, password, and other authentication** (Optional)
+      - Account & data deletion URL: **`https://chamviec2026.vercel.app/delete-account`**
+      - Data types: điền chính xác bảng trong mục 1.2 của `DATA_SAFETY_GUIDE.md` (gồm `Personal info → Name, Email address, User IDs, Phone number, Other info` và `Messages → Other in-app messages` xử lý tức thời cho CHẠM AI)
     - AI-generated content: khai báo sử dụng Generative AI (CHẠM AI) kèm banner chú thích AI & nút "Báo cáo" tích hợp sẵn.
 - [ ] **2.3. Hoàn thành Main Store Listing (Trang cửa hàng):**
   - Sao chép tên, mô tả ngắn, mô tả đầy đủ, danh mục (`Education`), thẻ và email hỗ trợ từ [`play-store/STORE_LISTING_VI.md`](./STORE_LISTING_VI.md).
@@ -102,27 +113,29 @@ Hướng dẫn từng bước bằng tiếng Việt từ lúc hoàn tất thông
   - Mở ứng dụng **CHẠM VIỆC** và kiểm tra:
     - [ ] Splash screen hiển thị gọn gàng trên nền kem ấm `#FFF8F1`, chuyển vào giao diện mượt mà.
     - [ ] Thanh điều hướng dưới cùng (5 tab Material 3 + nút **Thêm** mở bottom sheet) và nút nổi **CHẠM AI** không chồng lấn, không tràn ngang.
-    - [ ] Nút **Back** phần cứng/vuốt cạnh Android hoạt động tự nhiên (đóng CHẠM AI / bottom sheet → quay lại tab trước → về Trang chủ → thoát app).
+    - [ ] Nút **Back** phần cứng/vuốt cạnh Android hoạt động tự nhiên (đóng hộp thoại Đăng nhập/Tài khoản, CHẠM AI, bottom sheet → quay lại tab trước → về Trang chủ → thoát app).
+    - [ ] Kiểm thử **Chế độ khách** (dùng ngay không cần đăng nhập) VÀ **Tài khoản tùy chọn** (tạo tài khoản test → làm RIASEC → đồng bộ Web ↔ Android → mở **Tài khoản → Xóa tài khoản** 2 bước → xác nhận tài khoản bị xóa vĩnh viễn và cache cục bộ được dọn sạch).
     - [ ] Các chức năng gọi API online (CHẠM AI hỏi đáp, nút **Báo cáo** phản hồi AI, danh sách đợt Trải nghiệm doanh nghiệp, đăng ký EIE) hoạt động bình thường với backend `https://chamviec2026.vercel.app`.
     - [ ] Mở liên kết ngoài (website trường đại học, YouTube) mở gọn trong trình duyệt ngoài (`@capacitor/browser`) và quay lại app trơn tru.
-    - [ ] Mở mục **Quyền riêng tư** trong app và xác nhận hiển thị đúng thông tin `Kaio Works` và email `jenniferha311@gmail.com`.
+    - [ ] Mở mục **Quyền riêng tư** trong app và xác nhận hiển thị đúng thông tin `Kaio Works`, email `jenniferha311@gmail.com` và liên kết `/delete-account`.
 
 ---
 
 ## GIAI ĐOẠN 4: Closed Testing (Bắt buộc với tài khoản cá nhân tạo sau 11/2023)
 
 Nếu tài khoản Google Play của bạn là **tài khoản cá nhân (Personal account)** mới:
-- [ ] **4.1. Tạo bản phát hành Closed testing:**
+- [ ] **4.1. Xác nhận lại cấu hình Supabase Auth email rate limit (bước 0.2)** trước khi gửi link mời tester, để tránh tester đăng ký tài khoản cùng lúc gặp lỗi giới hạn email xác nhận.
+- [ ] **4.2. Tạo bản phát hành Closed testing:**
   - Vào **Testing → Closed testing → Manage track → Create new release**.
   - Chọn **Add from library** để dùng lại đúng file `.aab` (v1.0.0) đã kiểm thử ở Internal Testing, rồi gửi xét duyệt (Review release).
-- [ ] **4.2. Tuyển tối thiểu 12 người thử nghiệm (Testers) trong 14 ngày liên tục:**
+- [ ] **4.3. Tuyển tối thiểu 12 người thử nghiệm (Testers) trong 14 ngày liên tục:**
   - Tạo Email list (tối thiểu 12–15 Gmail để dự phòng người rời sớm), gửi link opt-in cho người thử nghiệm (bạn bè, giáo viên, học sinh, người thân dùng Android).
   - Nhắc mọi người:
     1. Bấm **Become a tester** trên link opt-in.
     2. Tải cài ứng dụng từ Play Store.
     3. Giữ ứng dụng trên máy và mở trải nghiệm định kỳ trong **ít nhất 14 ngày liên tục**.
-- [ ] **4.3. Ghi nhận phản hồi & cải thiện (nếu có):**
-  - Thu thập góp ý thực tế từ tester (tốc độ tải, hiển thị trên màn hình nhỏ, gợi ý ngành nghề) — bạn sẽ cần tóm tắt các góp ý này khi gửi đơn xin lên Production.
+- [ ] **4.4. Ghi nhận phản hồi & cải thiện (nếu có):**
+  - Thu thập góp ý thực tế từ tester (tốc độ tải, hiển thị trên màn hình nhỏ, đồng bộ tài khoản, gợi ý ngành nghề) — bạn sẽ cần tóm tắt các góp ý này khi gửi đơn xin lên Production.
 
 ---
 
@@ -143,7 +156,7 @@ Khi bạn mua tên miền riêng (ví dụ `https://chamviec.vn`), thực hiện
 1. **Bước 1 — Cấu hình tên miền mới trên Vercel (chạy song song domain cũ):**
    - Gắn `chamviec.vn` vào project Vercel hiện tại.
    - **Giữ nguyên** `chamviec2026.vercel.app` hoạt động bình thường (KHÔNG xóa ngay) để người dùng bản v1.0.0 chưa kịp cập nhật vẫn gọi API thành công.
-   - Xác minh `https://chamviec.vn/privacy` trả HTTP 200 và thêm `https://chamviec.vn` vào danh sách origin CORS trong `src/server/database.ts`.
+   - Xác minh cả `https://chamviec.vn/privacy` và `https://chamviec.vn/delete-account` trả HTTP 200, và thêm `https://chamviec.vn` vào danh sách origin CORS trong `src/server/database.ts`.
 2. **Bước 2 — Cập nhật API Base URL & tăng phiên bản Android:**
    - Đổi `VITE_API_BASE_URL=https://chamviec.vn` trong file `.env.capacitor`.
    - Tăng phiên bản trong `android/app/build.gradle`: `versionCode 2`, `versionName "1.1.0"`.
@@ -151,4 +164,4 @@ Khi bạn mua tên miền riêng (ví dụ `https://chamviec.vn`), thực hiện
    - Chạy lại `.\scripts\build-android.ps1 -Mode release` bằng **đúng cùng Upload Keystore cũ** (`pixelbound-upload.jks`).
    - Upload lên Play Console → kiểm thử trên Internal Testing → phát hành Production.
 4. **Bước 4 — Cập nhật URL trên Google Play Console:**
-   - Đổi **Website** thành `https://chamviec.vn/` và **Privacy Policy URL** thành `https://chamviec.vn/privacy` trong Play Console.
+   - Đổi **Website** thành `https://chamviec.vn/`, **Privacy Policy URL** thành `https://chamviec.vn/privacy`, và **Delete account URL** thành `https://chamviec.vn/delete-account` trong Play Console.
