@@ -14,7 +14,7 @@ import { ENTERPRISE_BATCHES } from '../src/server/enterpriseAndQuotaService.ts';
 import { ENTERPRISE_PARTNERS } from '../src/data/enterprisePartners.ts';
 import { getDatabaseConfig, endpoint } from '../src/server/database.ts';
 import registerEnterprise from '../api/enterprise-register.ts';
-import accountHandler from '../api/account.ts';
+import accountHandler, { normalizeSignupGrade, validateRegistrationProfile } from '../api/account.ts';
 import chamAiHandler from '../api/cham-ai.ts';
 import chamAiStreamHandler from '../api/cham-ai-stream.ts';
 import { enterpriseAdminHandler, grantCreditHandler, eieHandler } from '../src/server/supplementalApi.ts';
@@ -229,4 +229,113 @@ test('account deletion endpoint requires authentication, supports CORS preflight
   const accountSource = readFileSync(new URL('../api/account.ts', import.meta.url), 'utf8');
   assert.match(accountSource, /db\.auth\.admin\.deleteUser\(user\.id\)/);
   assert.match(accountSource, /from\('credit_grants'\)\.delete\(\)\.eq\('user_id',\s*user\.id\)/);
+});
+
+test('signup profile validation requires school for grades 10-12 and allows empty school for Thí sinh tự do', async () => {
+  assert.equal(normalizeSignupGrade('10'), '10');
+  assert.equal(normalizeSignupGrade('Lớp 11'), '11');
+  assert.equal(normalizeSignupGrade('lop_12'), '12');
+  assert.equal(normalizeSignupGrade('Thí sinh tự do'), 'tu_do');
+  assert.equal(normalizeSignupGrade('thi_sinh_tu_do'), 'tu_do');
+  assert.equal(normalizeSignupGrade('unknown'), null);
+
+  // Grades 10-12 require schoolName
+  const missingSchool = validateRegistrationProfile({ fullName: 'Nguyễn Minh Anh', grade: '11', schoolName: '' });
+  assert.ok(missingSchool.error);
+  const signupMissingSchoolRes = response();
+  await accountHandler(
+    {
+      method: 'POST',
+      query: { action: 'signup' },
+      headers: {},
+      body: {
+        email: 'student@example.com',
+        password: 'password123',
+        profile: { fullName: 'Nguyễn Minh Anh', grade: '11', schoolName: '' },
+      },
+    },
+    signupMissingSchoolRes,
+  );
+  assert.equal(signupMissingSchoolRes.statusCode, 400);
+  assert.equal(signupMissingSchoolRes.body.success, false);
+
+  // Thí sinh tự do allows empty schoolName and optional phone
+  const tuDoValid = validateRegistrationProfile({
+    fullName: 'Trần Gia Bảo',
+    grade: 'Thí sinh tự do',
+    schoolName: '',
+    phone: '',
+  });
+  assert.equal(tuDoValid.error, undefined);
+  assert.deepEqual(tuDoValid.profile, {
+    fullName: 'Trần Gia Bảo',
+    grade: 'tu_do',
+    schoolName: '',
+    phone: '',
+  });
+
+  // Invalid phone rejected, valid phone accepted
+  const badPhone = validateRegistrationProfile({
+    fullName: 'Trần Gia Bảo',
+    grade: 'tu_do',
+    schoolName: '',
+    phone: 'abc123',
+  });
+  assert.ok(badPhone.error);
+  const goodPhone = validateRegistrationProfile({
+    fullName: 'Lê Hà Vy',
+    grade: 'Lớp 12',
+    schoolName: 'THPT Chu Văn An',
+    phone: '0912 345 678',
+  });
+  assert.equal(goodPhone.error, undefined);
+  assert.equal(goodPhone.profile?.phone, '0912 345 678');
+});
+
+test('verify-otp and resend-otp validate payloads cleanly and support CORS preflight', async () => {
+  for (const action of ['verify-otp', 'resend-otp'] as const) {
+    const preflight = response();
+    await accountHandler({ method: 'OPTIONS', query: { action }, headers: { origin: 'https://localhost' } }, preflight);
+    assert.equal(preflight.statusCode, 204);
+    assert.equal(preflight.headers['Access-Control-Allow-Origin'], 'https://localhost');
+
+    const wrongMethod = response();
+    await accountHandler({ method: 'GET', query: { action }, headers: {} }, wrongMethod);
+    assert.equal(wrongMethod.statusCode, 405);
+  }
+
+  const badOtp = response();
+  await accountHandler(
+    { method: 'POST', query: { action: 'verify-otp' }, headers: {}, body: { email: 'hocsinh@example.com', token: '12ab' } },
+    badOtp,
+  );
+  assert.equal(badOtp.statusCode, 400);
+  assert.equal(badOtp.body.success, false);
+
+  const badResendEmail = response();
+  await accountHandler(
+    { method: 'POST', query: { action: 'resend-otp' }, headers: {}, body: { email: 'not-an-email' } },
+    badResendEmail,
+  );
+  assert.equal(badResendEmail.statusCode, 400);
+  assert.equal(badResendEmail.body.success, false);
+});
+
+test('eieHandler accepts thi_sinh_tu_do alongside lop_10..lop_12', async () => {
+  const res = response();
+  await eieHandler(
+    {
+      method: 'POST',
+      headers: {},
+      body: {
+        fullName: 'Nguyễn Tự Do',
+        gradeLevel: 'thi_sinh_tu_do',
+        contactEmail: 'tudo@example.com',
+      },
+    },
+    res,
+  );
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.success, true);
+  assert.equal(res.body.data.gradeLevel, 'thi_sinh_tu_do');
 });

@@ -1,11 +1,57 @@
-import { StudentProfile } from '../types';
+import { CanonicalGrade, StudentProfile } from '../types';
 
 const STORAGE_KEY = 'cham_viec_student_profile_v2';
+
+export function normalizeGrade(grade?: string | null): CanonicalGrade {
+  const g = String(grade || '').trim().toLowerCase();
+  if (g === '10' || g === 'lop_10' || g === 'lớp 10') return '10';
+  if (g === '11' || g === 'lop_11' || g === 'lớp 11') return '11';
+  if (g === '12' || g === 'lop_12' || g === 'lớp 12') return '12';
+  if (
+    g === 'tu_do' ||
+    g === 'da_tot_nghiep' ||
+    g === 'thi_sinh_tu_do' ||
+    g === 'thí sinh tự do' ||
+    g === 'sinh viên / tự do' ||
+    g === 'chua_biet'
+  ) {
+    return 'tu_do';
+  }
+  return '11';
+}
+
+export function formatGradeLabel(grade?: string | null, language: 'vi' | 'en' = 'vi'): string {
+  const norm = normalizeGrade(grade);
+  if (norm === '10') return language === 'vi' ? 'Lớp 10' : 'Grade 10';
+  if (norm === '11') return language === 'vi' ? 'Lớp 11' : 'Grade 11';
+  if (norm === '12') return language === 'vi' ? 'Lớp 12' : 'Grade 12';
+  return language === 'vi' ? 'Thí sinh tự do' : 'Independent candidate';
+}
+
+export function gradeToEieLevel(grade?: string | null): 'lop_10' | 'lop_11' | 'lop_12' | 'thi_sinh_tu_do' {
+  const norm = normalizeGrade(grade);
+  if (norm === '10') return 'lop_10';
+  if (norm === '11') return 'lop_11';
+  if (norm === '12') return 'lop_12';
+  return 'thi_sinh_tu_do';
+}
+
+export function gradeToEnterpriseLabel(grade?: string | null): string {
+  const norm = normalizeGrade(grade);
+  if (norm === '10') return 'Lớp 10';
+  if (norm === '11') return 'Lớp 11';
+  if (norm === '12') return 'Lớp 12';
+  return 'Thí sinh tự do';
+}
 
 export const DEFAULT_PROFILE: StudentProfile = {
   id: 'guest_' + Math.random().toString(36).substring(2, 9),
   updatedAt: new Date().toISOString(),
-  grade: 'lop_11',
+  name: '',
+  email: '',
+  schoolName: '',
+  phone: '',
+  grade: '11',
   favoriteSubjects: [],
   academicStrengths: [],
   activities: [],
@@ -39,6 +85,7 @@ export function loadStudentProfile(): StudentProfile {
     return {
       ...DEFAULT_PROFILE,
       ...parsed,
+      grade: normalizeGrade(parsed.grade),
       savedMajors: parsed.savedMajors || [],
       savedUniversities: parsed.savedUniversities || [],
       targetCombinations: parsed.targetCombinations || [],

@@ -1,5 +1,7 @@
 import { authFetch } from '../utils/authSession';
-import React, { useState, useEffect, useMemo } from 'react';
+import { useAuth } from './AuthContext';
+import { gradeToEieLevel, loadStudentProfile } from '../utils/storage';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   GraduationCap, 
   BookOpen, 
@@ -49,6 +51,8 @@ interface Admission2026CenterProps {
 
 export const Admission2026Center: React.FC<Admission2026CenterProps> = ({ onOpenChamAi }) => {
   const { t, language } = useLanguage();
+  const { user } = useAuth();
+  const eieGradeTouchedRef = useRef(false);
   // Navigation inside Admission 2026 Center
   const [activeSubTab, setActiveSubTab] = useState<'regulations' | 'exam_repo' | 'eie_gift' | 'practice_arena'>('regulations');
 
@@ -75,12 +79,29 @@ export const Admission2026Center: React.FC<Admission2026CenterProps> = ({ onOpen
   const [examScore, setExamScore] = useState<{ correct: number; total: number; percentage: number } | null>(null);
 
   // EIE Education English Account Registration State
-  const [eieFullName, setEieFullName] = useState('');
-  const [eieGradeLevel, setEieGradeLevel] = useState<'lop_10' | 'lop_11' | 'lop_12'>('lop_12');
-  const [eieEmail, setEieEmail] = useState('');
+  const [eieFullName, setEieFullName] = useState(() => loadStudentProfile().name?.trim() || '');
+  const [eieGradeLevel, setEieGradeLevel] = useState<'lop_10' | 'lop_11' | 'lop_12' | 'thi_sinh_tu_do'>(() =>
+    gradeToEieLevel(loadStudentProfile().grade)
+  );
+  const [eieEmail, setEieEmail] = useState(() => loadStudentProfile().email?.trim() || '');
   const [eieSubmitting, setEieSubmitting] = useState(false);
   const [eieSuccessData, setEieSuccessData] = useState<{ registrationCode: string; message: string } | null>(null);
   const [eieErrorMessage, setEieErrorMessage] = useState<string | null>(null);
+
+  // Keep EIE form prefilled from saved profile / signed-in user
+  useEffect(() => {
+    const syncEiePrefill = () => {
+      const saved = loadStudentProfile();
+      setEieFullName((prev) => prev || saved.name?.trim() || '');
+      setEieEmail((prev) => prev || user?.email || saved.email?.trim() || '');
+      if (!eieGradeTouchedRef.current && saved.grade) {
+        setEieGradeLevel(gradeToEieLevel(saved.grade));
+      }
+    };
+    syncEiePrefill();
+    window.addEventListener('chamviec:profile-updated', syncEiePrefill);
+    return () => window.removeEventListener('chamviec:profile-updated', syncEiePrefill);
+  }, [user]);
 
   // Ticker timer
   useEffect(() => {
@@ -928,16 +949,20 @@ export const Admission2026Center: React.FC<Admission2026CenterProps> = ({ onOpen
 
               <div>
                 <label className="text-sm font-semibold text-[var(--md-sys-color-ink)] block mb-1">
-                  {language === 'vi' ? '2. Khối lớp hiện tại:' : '2. Current Grade Level:'}
+                  {language === 'vi' ? '2. Khối lớp / Đối tượng hiện tại:' : '2. Current Grade Level / Status:'}
                 </label>
                 <select
                   value={eieGradeLevel}
-                  onChange={(e) => setEieGradeLevel(e.target.value as any)}
+                  onChange={(e) => {
+                    eieGradeTouchedRef.current = true;
+                    setEieGradeLevel(e.target.value as 'lop_10' | 'lop_11' | 'lop_12' | 'thi_sinh_tu_do');
+                  }}
                   className="w-full min-h-[48px] px-3 rounded-2xl border border-[var(--md-sys-color-outline)] bg-[var(--md-sys-color-surface-container-lowest)] text-base sm:text-sm"
                 >
                   <option value="lop_12">{language === 'vi' ? 'Lớp 12 (Thi tuyển sinh 2026)' : 'Grade 12 (2026 University Applicant)'}</option>
                   <option value="lop_11">{language === 'vi' ? 'Lớp 11 (Chuẩn bị sớm)' : 'Grade 11 (Early Preparation)'}</option>
                   <option value="lop_10">{language === 'vi' ? 'Lớp 10 (Làm quen)' : 'Grade 10 (Foundation Exploration)'}</option>
+                  <option value="thi_sinh_tu_do">{language === 'vi' ? 'Thí sinh tự do' : 'Independent candidate'}</option>
                 </select>
               </div>
 

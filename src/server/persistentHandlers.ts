@@ -129,10 +129,23 @@ export const attemptsHandler = endpoint(async (req, res) => {
 export const registerHandler = endpoint(async (req, res) => {
   if (req.method !== 'POST') return res.status(405).end();
   const b = req.body || {};
+  const isIndependentCandidate =
+    typeof b.grade === 'string' &&
+    ['tu_do', 'thi_sinh_tu_do', 'thí sinh tự do', 'independent candidate'].includes(
+      b.grade.trim().toLowerCase()
+    );
+  const resolvedSchoolName =
+    typeof b.schoolName === 'string' && b.schoolName.trim()
+      ? b.schoolName.trim()
+      : isIndependentCandidate
+        ? 'Thí sinh tự do'
+        : '';
   if (
-    !['batchId', 'studentName', 'schoolName'].every(
-      (k) => typeof b[k] === 'string' && b[k].trim()
-    )
+    typeof b.batchId !== 'string' ||
+    !b.batchId.trim() ||
+    typeof b.studentName !== 'string' ||
+    !b.studentName.trim() ||
+    !resolvedSchoolName
   ) {
     return res
       .status(400)
@@ -154,6 +167,7 @@ export const registerHandler = endpoint(async (req, res) => {
   const payload = Object.fromEntries(
     allowed.filter((k) => b[k] !== undefined).map((k) => [k, b[k]])
   );
+  payload.schoolName = resolvedSchoolName;
   payload.studentEmail = payload.studentEmail || u?.email || 'hocsinh@chamviec.vn';
 
   if (u) {
@@ -190,7 +204,7 @@ export const registerHandler = endpoint(async (req, res) => {
     batchName: batch.programName,
     enterpriseName: batch.enterpriseName,
     studentName: String(b.studentName).trim(),
-    schoolName: String(b.schoolName).trim(),
+    schoolName: resolvedSchoolName,
     grade: String(b.grade || 'Lớp 11'),
     studentEmail: String(payload.studentEmail),
     studentPhone: String(b.studentPhone || ''),
@@ -283,7 +297,7 @@ export const eieHandler = endpoint(async (req, res) => {
   if (
     typeof b.fullName !== 'string' ||
     !b.fullName.trim() ||
-    !['lop_10', 'lop_11', 'lop_12'].includes(b.gradeLevel)
+    !['lop_10', 'lop_11', 'lop_12', 'thi_sinh_tu_do'].includes(b.gradeLevel)
   ) {
     return res
       .status(400)

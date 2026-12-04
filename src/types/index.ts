@@ -2,7 +2,15 @@
  * Data models for CHẠM VIỆC - Hướng Nghiệp & Tuyển Sinh
  */
 
-export type GradeLevel = 'lop_10' | 'lop_11' | 'lop_12' | 'da_tot_nghiep' | 'chua_biet';
+export type CanonicalGrade = '10' | '11' | '12' | 'tu_do';
+
+export type GradeLevel =
+  | CanonicalGrade
+  | 'lop_10'
+  | 'lop_11'
+  | 'lop_12'
+  | 'da_tot_nghiep'
+  | 'chua_biet';
 
 export type RiasecCode = 'R' | 'I' | 'A' | 'S' | 'E' | 'C';
 
@@ -35,6 +43,10 @@ export interface StudentProfile {
   riasecAnswerCount?: number;
   id: string;
   updatedAt: string;
+  name?: string;
+  email?: string;
+  schoolName?: string;
+  phone?: string;
   grade: GradeLevel;
   favoriteSubjects: string[];
   academicStrengths: string[];

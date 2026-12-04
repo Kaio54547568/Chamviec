@@ -26,6 +26,7 @@ import {
 import { EnterpriseBatch, EnterpriseRegistration } from '../types';
 import { useLanguage } from '../i18n/LanguageContext';
 import { localizeEnterpriseBatch } from '../utils/i18nData';
+import { gradeToEnterpriseLabel, loadStudentProfile } from '../utils/storage';
 
 export const EnterpriseExperienceView: React.FC = () => {
   const { t, language } = useLanguage();
@@ -107,6 +108,23 @@ export const EnterpriseExperienceView: React.FC = () => {
   };
 
   const handleOpenRegisterModal = (batch: EnterpriseBatch) => {
+    const saved = loadStudentProfile();
+    if (!studentName.trim() && saved.name?.trim()) {
+      setStudentName(saved.name.trim());
+    }
+    if (!schoolName.trim() && saved.schoolName?.trim()) {
+      setSchoolName(saved.schoolName.trim());
+    }
+    if (!studentEmail.trim()) {
+      const prefillEmail = user?.email || saved.email || '';
+      if (prefillEmail) setStudentEmail(prefillEmail);
+    }
+    if (!studentPhone.trim() && saved.phone?.trim()) {
+      setStudentPhone(saved.phone.trim());
+    }
+    if (saved.grade) {
+      setGrade(gradeToEnterpriseLabel(saved.grade));
+    }
     setSelectedBatch(batch);
     setSubmitError(null);
     setConfirmedRegistration(null);
@@ -135,6 +153,9 @@ export const EnterpriseExperienceView: React.FC = () => {
     setIsSubmitting(true);
     setSubmitError(null);
 
+    const isIndependentCandidate = grade === 'Thí sinh tự do' || grade === 'Sinh viên / Tự do';
+    const submittedSchool = schoolName.trim() || (isIndependentCandidate ? 'Thí sinh tự do' : '');
+
     try {
       const response = await authFetch('/api/enterprise/register', {
         method: 'POST',
@@ -142,7 +163,7 @@ export const EnterpriseExperienceView: React.FC = () => {
         body: JSON.stringify({
           batchId: selectedBatch.id,
           studentName,
-          schoolName,
+          schoolName: submittedSchool,
           grade,
           studentEmail,
           studentPhone,
@@ -709,7 +730,7 @@ export const EnterpriseExperienceView: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block font-semibold text-[var(--md-sys-color-ink)] mb-1">{language === 'vi' ? 'Khối lớp *' : 'Grade Level *'}</label>
+                    <label className="block font-semibold text-[var(--md-sys-color-ink)] mb-1">{language === 'vi' ? 'Khối lớp / Đối tượng *' : 'Grade Level / Status *'}</label>
                     <select
                       value={grade}
                       onChange={(e) => setGrade(e.target.value)}
@@ -718,19 +739,35 @@ export const EnterpriseExperienceView: React.FC = () => {
                       <option value="Lớp 10">{language === "vi" ? "Lớp 10 (THPT)" : "Grade 10"}</option>
                       <option value="Lớp 11">{language === "vi" ? "Lớp 11 (THPT)" : "Grade 11"}</option>
                       <option value="Lớp 12">{language === "vi" ? "Lớp 12 (THPT)" : "Grade 12"}</option>
-                      <option value="Sinh viên / Tự do">{language === "vi" ? "Khác" : "Other / Independent"}</option>
+                      <option value="Thí sinh tự do">{language === "vi" ? "Thí sinh tự do" : "Independent candidate"}</option>
                     </select>
                   </div>
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-[var(--md-sys-color-ink)] mb-1">{language === 'vi' ? 'Trường THPT đang theo học *' : 'Current High School *'}</label>
+                  <label className="block font-semibold text-[var(--md-sys-color-ink)] mb-1">
+                    {grade === 'Thí sinh tự do'
+                      ? language === 'vi'
+                        ? 'Trường THPT cũ / Đang học hoặc làm việc (tùy chọn)'
+                        : 'Former High School / Study or Work (optional)'
+                      : language === 'vi'
+                        ? 'Trường THPT đang theo học *'
+                        : 'Current High School *'}
+                  </label>
                   <input
-                    required
+                    required={grade !== 'Thí sinh tự do'}
                     type="text"
                     value={schoolName}
                     onChange={(e) => setSchoolName(e.target.value)}
-                    placeholder={language === "vi" ? "THPT Chuyên Chu Văn An, THPT Dân tộc nội trú..." : "High School name..."}
+                    placeholder={
+                      grade === 'Thí sinh tự do'
+                        ? language === 'vi'
+                          ? 'Có thể bỏ trống nếu là thí sinh tự do'
+                          : 'Optional for independent candidates'
+                        : language === 'vi'
+                          ? 'THPT Chuyên Chu Văn An, THPT Dân tộc nội trú...'
+                          : 'High School name...'
+                    }
                     className="w-full min-h-[46px] px-3 rounded-xl border border-[var(--md-sys-color-outline)] bg-[var(--md-sys-color-surface-container-lowest)] text-base sm:text-sm"
                   />
                 </div>

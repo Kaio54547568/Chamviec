@@ -11,9 +11,9 @@ import {
   Check,
   Cloud
 } from 'lucide-react';
-import { GradeLevel, RiasecCode, StudentProfile, TestQuotaInfo } from '../types';
+import { CanonicalGrade, GradeLevel, RiasecCode, StudentProfile, TestQuotaInfo } from '../types';
 import { RIASEC_INFO, RIASEC_QUESTIONS } from '../data/riasecQuestions';
-import { exportProfileToJson, saveStudentProfile } from '../utils/storage';
+import { exportProfileToJson, loadStudentProfile, normalizeGrade, saveStudentProfile } from '../utils/storage';
 import { getTestAttemptKey } from '../utils/testAttempt';
 import { useLanguage } from '../i18n/LanguageContext';
 import { useAuth } from './AuthContext';
@@ -57,9 +57,41 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [quotaNotice, setQuotaNotice] = useState<string | null>(null);
 
 
-  // Fetch quota from server on mount
+  // Fetch quota from server on mount & keep basic profile synced with Auth signup
   useEffect(() => {
     fetchQuota();
+    try {
+      const stored = loadStudentProfile();
+      if (stored.updatedAt && profile.updatedAt && stored.updatedAt > profile.updatedAt) {
+        setProfile((prev) => ({
+          ...prev,
+          name: stored.name ?? prev.name,
+          email: stored.email ?? prev.email,
+          grade: normalizeGrade(stored.grade),
+          schoolName: stored.schoolName ?? prev.schoolName,
+          phone: stored.phone ?? prev.phone,
+          updatedAt: stored.updatedAt,
+        }));
+      }
+    } catch {
+      // ignore
+    }
+
+    const onProfileUpdated = (event: Event) => {
+      const detail = (event as CustomEvent<StudentProfile>).detail;
+      const latest = detail || loadStudentProfile();
+      setProfile((prev) => ({
+        ...prev,
+        name: latest.name ?? prev.name,
+        email: latest.email ?? prev.email,
+        grade: normalizeGrade(latest.grade),
+        schoolName: latest.schoolName ?? prev.schoolName,
+        phone: latest.phone ?? prev.phone,
+        updatedAt: latest.updatedAt || prev.updatedAt,
+      }));
+    };
+    window.addEventListener('chamviec:profile-updated', onProfileUpdated);
+    return () => window.removeEventListener('chamviec:profile-updated', onProfileUpdated);
   }, []);
 
   const fetchQuota = async () => {
@@ -603,27 +635,31 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       )}
 
       {/* TAB 2: ACADEMIC PROFILE & CONDITIONS */}
-      {activeTab === 'profile' && (
-        <div className="cv-surface-card p-5 sm:p-8 space-y-7">
+      {activeTab === 'profile' && (() => {
+        const currentGrade = normalizeGrade(profile.grade);
+        const isIndependent = currentGrade === 'tu_do';
+        const gradeChoices: Array<{ id: CanonicalGrade; label: string }> = [
+          { id: '10', label: vi ? 'Lớp 10 (Mới bắt đầu)' : 'Grade 10 (Foundation)' },
+          { id: '11', label: vi ? 'Lớp 11 (Xây dựng năng lực)' : 'Grade 11 (Skill Building)' },
+          { id: '12', label: vi ? 'Lớp 12 (Chuẩn bị tuyển sinh)' : 'Grade 12 (College Prep)' },
+          { id: 'tu_do', label: vi ? 'Thí sinh tự do' : 'Independent candidate' },
+        ];
+        return (
+        <div className="cv-surface-card p-5 sm:p-8 space-y-6">
           {/* Grade selection */}
           <fieldset className="space-y-3 min-w-0">
             <legend className="cv-heading text-base">
-              {vi ? '1. Em đang là học sinh khối lớp mấy?' : '1. Which high school grade are you currently in?'}
+              {vi ? '1. Khối lớp / Đối tượng hiện tại của em?' : '1. Current grade level or candidate status?'}
             </legend>
             <div className="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-4 gap-2.5">
-              {[
-                { id: 'lop_10', label: vi ? 'Lớp 10 (Mới bắt đầu)' : 'Grade 10 (Foundation)' },
-                { id: 'lop_11', label: vi ? 'Lớp 11 (Xây dựng năng lực)' : 'Grade 11 (Skill Building)' },
-                { id: 'lop_12', label: vi ? 'Lớp 12 (Chuẩn bị tuyển sinh)' : 'Grade 12 (College Prep)' },
-                { id: 'da_tot_nghiep', label: vi ? 'Đã tốt nghiệp / Thí sinh tự do' : 'Graduated / Independent' }
-              ].map((g) => (
+              {gradeChoices.map((g) => (
                 <button
                   type="button"
                   key={g.id}
-                  aria-pressed={profile.grade === g.id}
+                  aria-pressed={currentGrade === g.id}
                   onClick={() => handleUpdateField('grade', g.id as GradeLevel)}
-                  className={`min-h-[56px] p-3 rounded-2xl text-sm text-left border transition-colors ${
-                    profile.grade === g.id
+                  className={`min-h-[52px] p-3 rounded-2xl text-sm text-left border transition-colors ${
+                    currentGrade === g.id
                       ? 'bg-[var(--md-sys-color-primary-container)] border-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary-container)] font-bold'
                       : 'bg-[var(--md-sys-color-surface-container-low)] border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] font-semibold hover:bg-[var(--md-sys-color-surface-container)]'
                   }`}
@@ -633,6 +669,69 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               ))}
             </div>
           </fieldset>
+
+          {/* Compact basic info: Full name, School (optional for tu_do), Phone (optional) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <label htmlFor="profile-fullname" className="block text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                {vi ? 'Họ và tên' : 'Full name'}
+              </label>
+              <input
+                id="profile-fullname"
+                type="text"
+                autoComplete="name"
+                value={profile.name || ''}
+                onChange={(e) => handleUpdateField('name', e.target.value)}
+                placeholder={vi ? 'VD: Nguyễn Minh Anh' : 'e.g. Nguyen Minh Anh'}
+                className={FIELD_CLASS}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="profile-phone" className="block text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                {vi ? 'Số điện thoại (tùy chọn)' : 'Phone number (optional)'}
+              </label>
+              <input
+                id="profile-phone"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                value={profile.phone || ''}
+                onChange={(e) => handleUpdateField('phone', e.target.value)}
+                placeholder={vi ? 'Không bắt buộc' : 'Optional'}
+                className={FIELD_CLASS}
+              />
+            </div>
+
+            <div className="space-y-1.5 sm:col-span-2">
+              <label htmlFor="profile-school" className="block text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                {isIndependent
+                  ? vi
+                    ? 'Trường THPT cũ / Đang học hoặc làm việc (tùy chọn)'
+                    : 'Former high school / Current study or work (optional)'
+                  : vi
+                    ? 'Trường THPT đang theo học'
+                    : 'Current high school'}
+              </label>
+              <input
+                id="profile-school"
+                type="text"
+                autoComplete="organization"
+                value={profile.schoolName || ''}
+                onChange={(e) => handleUpdateField('schoolName', e.target.value)}
+                placeholder={
+                  isIndependent
+                    ? vi
+                      ? 'Có thể bỏ trống nếu không còn học THPT'
+                      : 'Optional if no longer in high school'
+                    : vi
+                      ? 'VD: THPT Chuyên Hà Nội - Amsterdam'
+                      : 'e.g. Hanoi - Amsterdam High School'
+                }
+                className={FIELD_CLASS}
+              />
+            </div>
+          </div>
 
           {/* Favorite Subjects */}
           <fieldset className="space-y-3 min-w-0">
@@ -756,7 +855,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </button>
           </div>
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 };

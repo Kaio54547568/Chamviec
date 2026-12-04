@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { StudentProfile } from '../types';
 import { generateRecommendations, generateActionPlan } from '../utils/recommendation';
-import { exportProfileToJson } from '../utils/storage';
+import { exportProfileToJson, formatGradeLabel, loadStudentProfile, normalizeGrade } from '../utils/storage';
 import { ADMISSION_RECORDS } from '../data/admissions';
 import { useCatalogVersion } from '../utils/catalog';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -174,20 +174,46 @@ export const ReportView: React.FC<ReportViewProps> = ({ profile }) => {
     );
   }, [profile.budgetRange, language]);
 
-  const gradeDisplay =
-    profile.grade === 'lop_10'
-      ? language === 'vi' ? 'Lớp 10' : 'Grade 10'
-      : profile.grade === 'lop_11'
-      ? language === 'vi' ? 'Lớp 11' : 'Grade 11'
-      : profile.grade === 'lop_12'
-      ? language === 'vi' ? 'Lớp 12' : 'Grade 12'
-      : language === 'vi' ? 'Tự do' : 'Independent';
+  const [profileSyncTick, setProfileSyncTick] = useState(0);
+  useEffect(() => {
+    const onUpdated = () => setProfileSyncTick((t) => t + 1);
+    window.addEventListener('chamviec:profile-updated', onUpdated);
+    return () => window.removeEventListener('chamviec:profile-updated', onUpdated);
+  }, []);
 
-  const buildSummaryText = () =>
-    language === 'vi'
+  const effectiveProfile = useMemo(() => {
+    try {
+      const stored = loadStudentProfile();
+      if (stored.updatedAt && profile.updatedAt && stored.updatedAt > profile.updatedAt) {
+        return {
+          ...profile,
+          name: stored.name ?? profile.name,
+          email: stored.email ?? profile.email,
+          grade: stored.grade ?? profile.grade,
+          schoolName: stored.schoolName ?? profile.schoolName,
+          phone: stored.phone ?? profile.phone,
+        };
+      }
+    } catch {
+      // ignore
+    }
+    return profile;
+  }, [profile, profileSyncTick]);
+
+  const normalizedGrade = normalizeGrade(effectiveProfile.grade);
+  const gradeDisplay = formatGradeLabel(normalizedGrade, language);
+
+  const buildSummaryText = () => {
+    const studentNameLine = effectiveProfile.name?.trim()
+      ? (language === 'vi' ? `Họ và tên: ${effectiveProfile.name.trim()}\n` : `Full Name: ${effectiveProfile.name.trim()}\n`)
+      : '';
+    const schoolLine = effectiveProfile.schoolName?.trim()
+      ? (language === 'vi' ? `Trường THPT / Đơn vị: ${effectiveProfile.schoolName.trim()}\n` : `School / Affiliation: ${effectiveProfile.schoolName.trim()}\n`)
+      : '';
+    return language === 'vi'
       ? `BÁO CÁO HƯỚNG NGHIỆP & TUYỂN SINH - CHẠM VIỆC
 Ngày lập: ${new Date().toLocaleDateString('vi-VN')}
-Khối lớp: ${gradeDisplay}
+${studentNameLine}${schoolLine}Khối lớp / Đối tượng: ${gradeDisplay}
 Môn học yêu thích: ${localizedSubjects.join(', ') || 'Chưa ghi'}
 Điểm sở thích RIASEC: R(${profile.riasecScores.R}), I(${profile.riasecScores.I}), A(${profile.riasecScores.A}), S(${profile.riasecScores.S}), E(${profile.riasecScores.E}), C(${profile.riasecScores.C})
 Hướng nghề gợi ý: ${snapshot.recommendations.map(r => r.career.title).join('; ')}
@@ -195,12 +221,13 @@ Ngành & trường đã lưu: ${savedAdmissionsRecords.map(a => `${a.universityN
 Kế hoạch 30 ngày: Khám phá 2 nghề và phỏng vấn người làm nghề.`
       : `VOCATIONAL GUIDANCE & ADMISSIONS DOSSIER - CHẠM VIỆC
 Generated Date: ${new Date().toLocaleDateString('en-US')}
-Grade Level: ${gradeDisplay}
+${studentNameLine}${schoolLine}Grade / Status: ${gradeDisplay}
 Favorite Subjects: ${localizedSubjects.join(', ') || 'Not specified'}
 RIASEC Scores: R(${profile.riasecScores.R}), I(${profile.riasecScores.I}), A(${profile.riasecScores.A}), S(${profile.riasecScores.S}), E(${profile.riasecScores.E}), C(${profile.riasecScores.C})
 Suggested Careers: ${snapshot.recommendations.map(r => r.career.title).join('; ')}
 Saved Majors & Universities: ${savedAdmissionsRecords.map(a => `${a.universityName} - ${a.majorName} (Cutoff: ${a.cutoffScore})`).join('; ') || 'None saved'}
 30-Day Plan: Explore 2 simulation tasks and conduct informational interviews.`;
+  };
 
   const handleCopySummary = async () => {
     const ok = await copyTextToClipboard(buildSummaryText());
@@ -307,12 +334,18 @@ Saved Majors & Universities: ${savedAdmissionsRecords.map(a => `${a.universityNa
                 {vi ? 'Bản Tổng hợp Hồ sơ Khám phá & Lựa chọn Tuyển sinh' : 'Career Discovery & College Admissions Dossier'}
               </h2>
               <p className="text-[13px] text-[var(--md-sys-color-on-surface-variant)] mt-1 break-words">
+                {effectiveProfile.name?.trim() && (
+                  <>
+                    <strong className="text-[var(--md-sys-color-on-surface)]">{effectiveProfile.name.trim()}</strong>
+                    {effectiveProfile.schoolName?.trim() ? ` • ${effectiveProfile.schoolName.trim()}` : ''} •{' '}
+                  </>
+                )}
                 {vi ? 'Cập nhật lần cuối:' : 'Last updated:'} {new Date(profile.updatedAt).toLocaleDateString(vi ? 'vi-VN' : 'en-US')} • {vi ? 'Mã hồ sơ:' : 'Dossier ID:'} {profile.id}
               </p>
             </div>
           </div>
           <span className="self-start sm:self-auto shrink-0 px-3.5 min-h-[32px] inline-flex items-center rounded-full bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
-            {vi ? 'Khối:' : 'Level:'} {gradeDisplay}
+            {normalizedGrade === 'tu_do' ? gradeDisplay : `${vi ? 'Khối:' : 'Level:'} ${gradeDisplay}`}
           </span>
         </div>
 
