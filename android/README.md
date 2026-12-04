@@ -9,10 +9,10 @@ Dự án ứng dụng Android native bọc bằng **Capacitor 7** cho **CHẠM V
 | **Application ID** | `com.chamviec.app` |
 | **Tên trên Play Store** | `CHẠM VIỆC - Hướng Nghiệp` |
 | **Tên hiển thị trên Launcher** | `CHẠM VIỆC` |
-| **Version** | `1.0.0` (`versionCode = 1`) |
+| **Version** | `1.0.0` (`versionCode = 2`) |
 | **WebView Origin** | `https://localhost` (`androidScheme: "https"`) |
 | **Production API Base URL** | `https://chamviec2026.vercel.app` (nạp từ `.env.capacitor` khi build `vite build --mode capacitor`) |
-| **SDK Targets** | `minSdk = 24`, `compileSdk = 35`, `targetSdk = 35` (Android 15+) |
+| **SDK Targets** | `minSdk = 24`, `compileSdk = 36`, `targetSdk = 36` (Android 16) |
 | **Permissions** | Chỉ `android.permission.INTERNET` (`usesCleartextTraffic="false"`) |
 | **Capacitor Plugins** | `@capacitor/app`, `@capacitor/browser`, `@capacitor/splash-screen`, `@capacitor/status-bar` |
 | **Config File** | `capacitor.config.json` (dùng JSON để tương thích hoàn toàn với TypeScript 7.0.2 của dự án) |
@@ -23,7 +23,7 @@ Dự án ứng dụng Android native bọc bằng **Capacitor 7** cho **CHẠM V
 - **JDK 21** (bắt buộc bởi Capacitor 7 / Gradle 8.11.1 / `JavaVersion.VERSION_21`):
   - Đường dẫn mặc định trên máy: `C:\Users\ADMIN\.jdks\jbr-21.0.11`
   - **Lưu ý quan trọng**: `JAVA_HOME` mặc định hệ thống là JDK 23 (gây lỗi tương thích với Gradle 8.11.1), còn JDK 17 không biên dịch được target Java 21 của Capacitor 7. Luôn dùng script `scripts/build-android.ps1` (tự động chọn JDK 21) hoặc đặt `CHAMVIEC_JDK_HOME` / `JAVA_HOME` trỏ tới JDK 21 trước khi chạy `gradlew.bat`.
-- **Android SDK**: `C:\Users\ADMIN\AppData\Local\Android\Sdk` (cần `platforms/android-35` và `build-tools/35.0.0+`).
+- **Android SDK**: `C:\Users\ADMIN\AppData\Local\Android\Sdk` (cần `platforms/android-36` và `build-tools/36.0.0+`).
 - **Upload Keystore** (đã xác nhận tồn tại trên máy):
   `C:\Users\ADMIN\Documents\Pixelbound-Signing\pixelbound-upload.jks`
 
