@@ -67,10 +67,47 @@ export function checked<T extends { error: any; data: any }>(result: T): any {
   }
   return result.data;
 }
+const ALLOWED_CORS_ORIGINS = new Set([
+  "https://localhost",
+  "http://localhost",
+  "capacitor://localhost",
+  "https://chamviec2026.vercel.app",
+]);
+
+export function isAllowedCorsOrigin(origin: string): boolean {
+  if (ALLOWED_CORS_ORIGINS.has(origin)) return true;
+  return /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d{1,5})?$/i.test(origin);
+}
+
+export function applyApiCors(req: any, res: any): boolean {
+  const originHeader = req?.headers?.origin ?? req?.headers?.Origin;
+  const origin = Array.isArray(originHeader) ? originHeader[0] : originHeader;
+
+  res.setHeader("Vary", "Origin");
+  if (typeof origin === "string" && isAllowedCorsOrigin(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+  }
+  res.setHeader(
+    "Access-Control-Allow-Methods",
+    "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+  );
+  res.setHeader(
+    "Access-Control-Allow-Headers",
+    "Content-Type, Authorization, X-Admin-Token",
+  );
+  res.setHeader("Access-Control-Max-Age", "86400");
+
+  if (req?.method === "OPTIONS") {
+    res.status(204).end();
+    return true;
+  }
+  return false;
+}
+
 export function endpoint(fn: (req: any, res: any) => Promise<any>) {
   return async (req: any, res: any) => {
     res.setHeader("Cache-Control", "no-store");
-    if (req.method === "OPTIONS") return res.status(204).end();
+    if (applyApiCors(req, res)) return;
     try {
       return await fn(req, res);
     } catch (e: any) {

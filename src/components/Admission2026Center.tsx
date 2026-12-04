@@ -23,7 +23,8 @@ import {
   X,
   Target,
   BarChart,
-  Award
+  Award,
+  ChevronDown
 } from 'lucide-react';
 import { 
   ADMISSION_TICKER_2026, 
@@ -187,52 +188,55 @@ export const Admission2026Center: React.FC<Admission2026CenterProps> = ({ onOpen
   const currentTicker = localizedTickers[tickerIndex] || localizedTickers[0];
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-300">
+    <div className="space-y-5 sm:space-y-6 animate-in fade-in duration-300 min-w-0 overflow-x-clip">
       {/* 1. DẢI CẬP NHẬT TUYỂN SINH 2026 (Live Ticker with Pause/Resume) */}
-      <div className="bg-gradient-to-r from-teal-900 via-slate-900 to-indigo-950 text-white rounded-2xl p-3 sm:p-4 border border-teal-500/40 shadow-md">
+      <div className="bg-[var(--md-sys-color-ink)] text-white rounded-3xl p-3 sm:p-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 shrink-0">
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse" />
-            <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-teal-200 text-[11px] font-extrabold uppercase tracking-wider border border-white/20">
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#fbbf24] animate-pulse" />
+            <span className="px-2.5 py-1 rounded-full bg-white/10 text-white text-xs font-bold">
               {language === 'vi' ? 'Tin Tuyển Sinh 2026' : '2026 Admissions Live'}
             </span>
             <div className="flex items-center gap-1">
               <button
                 onClick={() => setIsTickerPlaying(!isTickerPlaying)}
-                className="p-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white transition-all"
+                className="grid h-11 w-11 place-items-center rounded-full bg-white/10 text-white"
+                aria-label={isTickerPlaying ? (language === 'vi' ? 'Tạm dừng chạy tin' : 'Pause ticker') : (language === 'vi' ? 'Tiếp tục chạy tin' : 'Resume ticker')}
                 title={isTickerPlaying ? (language === 'vi' ? 'Tạm dừng chạy tin' : 'Pause ticker') : (language === 'vi' ? 'Tiếp tục chạy tin' : 'Resume ticker')}
               >
-                {isTickerPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                {isTickerPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
               </button>
               <button
                 onClick={() => setTickerIndex((prev) => (prev - 1 + localizedTickers.length) % localizedTickers.length)}
-                className="p-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white transition-all"
+                className="grid h-11 w-11 place-items-center rounded-full bg-white/10 text-white"
+                aria-label={language === 'vi' ? 'Tin trước' : 'Previous update'}
                 title={language === 'vi' ? 'Tin trước' : 'Previous update'}
               >
-                <ChevronLeft className="w-3.5 h-3.5" />
+                <ChevronLeft className="w-4 h-4" />
               </button>
               <button
                 onClick={() => setTickerIndex((prev) => (prev + 1) % localizedTickers.length)}
-                className="p-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white transition-all"
+                className="grid h-11 w-11 place-items-center rounded-full bg-white/10 text-white"
+                aria-label={language === 'vi' ? 'Tin tiếp theo' : 'Next update'}
                 title={language === 'vi' ? 'Tin tiếp theo' : 'Next update'}
               >
-                <ChevronRight className="w-3.5 h-3.5" />
+                <ChevronRight className="w-4 h-4" />
               </button>
             </div>
           </div>
 
-          <div className="flex-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-200">
-            <div className="font-medium line-clamp-2 sm:line-clamp-1">
+          <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm text-white">
+            <div className="font-medium line-clamp-2 min-w-0">
               {currentTicker.text}
             </div>
-            <div className="flex items-center gap-3 shrink-0 text-[11px] text-teal-300">
+            <div className="flex flex-wrap items-center gap-x-3 shrink-0 text-xs text-white/80">
               <span>{language === 'vi' ? 'Kiểm tra:' : 'Verified:'} {currentTicker.verifiedDate}</span>
               {currentTicker.sourceUrl.startsWith('http') && (
                 <a
                   href={currentTicker.sourceUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center gap-1 hover:underline text-amber-300 font-bold"
+                  className="inline-flex min-h-[44px] items-center gap-1 underline text-[#fcd34d] font-bold"
                 >
                   <span>{currentTicker.sourceLabel}</span>
                   <ExternalLink className="w-3 h-3" />
@@ -244,83 +248,89 @@ export const Admission2026Center: React.FC<Admission2026CenterProps> = ({ onOpen
       </div>
 
       {/* 2. HEADER BANNER & GIFT TEASER */}
-      <div className="bg-gradient-to-br from-slate-900 via-teal-950 to-emerald-950 text-white rounded-3xl p-6 sm:p-8 border border-teal-500/30 shadow-xl space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="space-y-3 max-w-3xl">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-teal-500/20 text-teal-300 text-xs font-bold border border-teal-400/30">
-              <Sparkles className="w-4 h-4 text-amber-300" />
+      <div className="cv-float-card p-4 sm:p-8 space-y-3 sm:space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-5">
+          <div className="space-y-2 sm:space-y-3 max-w-3xl min-w-0">
+            <div className="cv-eyebrow hidden md:inline-flex">
+              <Sparkles className="w-4 h-4 shrink-0" />
               <span>{language === 'vi' ? 'Chính sách đồng hành miễn phí 100% cho học sinh THPT' : '100% Free Support Policy for High School Students'}</span>
             </div>
-            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+            <h2 className="cv-heading text-xl sm:text-3xl">
               {language === 'vi' ? 'Tuyển sinh 2026 — Quy chế, Thư viện đề ĐGNL & Quà tặng EIE Education' : 'Admissions 2026 — Regulations, Exam Library & EIE Education Gift'}
             </h2>
-            <p className="text-xs sm:text-sm text-teal-100/90 leading-relaxed">
+            <p className="hidden md:block text-sm text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
               {language === 'vi' ? 'CHẠM VIỆC tặng học sinh cẩm nang tuyển sinh, thư viện đề tham khảo chính thức và các bài luyện tư duy miễn phí, giúp các em chủ động chuẩn bị cho lựa chọn tương lai.' : 'CHẠM VIỆC provides students with enrollment handbooks, verified standardized exam libraries, and free thinking skills practice to prepare proactively for their future.'}
             </p>
           </div>
 
           <button
             onClick={() => setActiveSubTab('eie_gift')}
-            className="flex items-center gap-3 p-4 rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-extrabold text-sm shadow-xl hover:scale-105 transition-all shrink-0"
+            className="cv-btn cv-btn--filled !h-auto !py-3 !justify-start !text-left shrink-0 w-full lg:w-auto"
           >
-            <div className="w-10 h-10 rounded-xl bg-white/25 flex items-center justify-center">
-              <Gift className="w-6 h-6 text-slate-950" />
-            </div>
-            <div className="text-left">
-              <div className="text-[11px] uppercase tracking-wider text-slate-900 font-bold">{language === 'vi' ? 'Đồng hành bởi EIE Education' : 'Partnered with EIE Education'}</div>
-              <div className="text-sm font-black">{language === 'vi' ? 'Nhận Tài Khoản Tiếng Anh Miễn Phí' : 'Get Free English Prep Account'}</div>
-            </div>
+            <Gift className="w-6 h-6 shrink-0" />
+            <span className="text-left">
+              <span className="block text-xs font-medium opacity-90">{language === 'vi' ? 'Đồng hành bởi EIE Education' : 'Partnered with EIE Education'}</span>
+              <span className="block text-sm font-bold">{language === 'vi' ? 'Nhận Tài Khoản Tiếng Anh Miễn Phí' : 'Get Free English Prep Account'}</span>
+            </span>
           </button>
         </div>
 
         {/* SUB NAVIGATION TABS */}
-        <div className="flex flex-wrap items-center gap-2 pt-4 border-t border-slate-800">
+        <div className="cv-chip-scroll cv-chip-scroll--wrap pt-4 border-t border-[var(--md-sys-color-outline-variant)]" role="tablist">
           <button
+            role="tab"
+            aria-selected={activeSubTab === 'regulations'}
             onClick={() => setActiveSubTab('regulations')}
-            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all ${
+            className={`inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-full px-4 text-sm font-semibold transition-colors ${
               activeSubTab === 'regulations'
-                ? 'bg-teal-500 text-slate-950 shadow-md'
-                : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800 hover:text-white'
+                ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
+                : 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)]'
             }`}
           >
-            <FileText className="w-4 h-4" />
+            <FileText className="w-4 h-4 shrink-0" />
             <span>{language === 'vi' ? 'Quy chế & Kế hoạch Bộ GD&ĐT 2026' : 'MOET 2026 Regulations & Timeline'}</span>
           </button>
 
           <button
+            role="tab"
+            aria-selected={activeSubTab === 'exam_repo'}
             onClick={() => setActiveSubTab('exam_repo')}
-            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all ${
+            className={`inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-full px-4 text-sm font-semibold transition-colors ${
               activeSubTab === 'exam_repo'
-                ? 'bg-teal-500 text-slate-950 shadow-md'
-                : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800 hover:text-white'
+                ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
+                : 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)]'
             }`}
           >
-            <Layers className="w-4 h-4" />
+            <Layers className="w-4 h-4 shrink-0" />
             <span>{language === 'vi' ? 'Kho Đề ĐGNL / TSA (Mục tiêu 100 đề)' : 'HSA / TSA Exam Repo (100-Exam Target)'}</span>
           </button>
 
           <button
+            role="tab"
+            aria-selected={activeSubTab === 'eie_gift'}
             onClick={() => setActiveSubTab('eie_gift')}
-            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all ${
+            className={`inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-full px-4 text-sm font-semibold transition-colors ${
               activeSubTab === 'eie_gift'
-                ? 'bg-amber-400 text-slate-950 shadow-md'
-                : 'bg-slate-800/80 text-amber-300 hover:bg-slate-800'
+                ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
+                : 'bg-[var(--cv-amber-container)] text-[var(--cv-on-amber-container)]'
             }`}
           >
-            <Gift className="w-4 h-4" />
+            <Gift className="w-4 h-4 shrink-0" />
             <span>{language === 'vi' ? 'Quà tặng EIE Education' : 'EIE Education Free Prep Grant'}</span>
           </button>
 
           {selectedExamSet && (
             <button
+              role="tab"
+              aria-selected={activeSubTab === 'practice_arena'}
               onClick={() => setActiveSubTab('practice_arena')}
-              className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all ${
+              className={`inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-full px-4 text-sm font-semibold transition-colors ${
                 activeSubTab === 'practice_arena'
-                  ? 'bg-indigo-500 text-white shadow-md'
-                  : 'bg-slate-800/80 text-indigo-300 hover:bg-slate-800'
+                  ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
+                  : 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)]'
               }`}
             >
-              <Play className="w-4 h-4" />
+              <Play className="w-4 h-4 shrink-0" />
               <span>{language === 'vi' ? 'Phòng luyện đề đang mở' : 'Active Practice Room'}</span>
             </button>
           )}
@@ -331,9 +341,9 @@ export const Admission2026Center: React.FC<Admission2026CenterProps> = ({ onOpen
       {activeSubTab === 'regulations' && (
         <div className="space-y-6">
           {/* Transparency & Ethical Principle */}
-          <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 text-xs sm:text-sm space-y-2">
-            <div className="flex items-center gap-2 font-bold text-amber-900">
-              <ShieldCheck className="w-5 h-5 text-amber-700 shrink-0" />
+          <div className="p-4 rounded-2xl bg-[var(--cv-amber-container)] text-[var(--cv-on-amber-container)] text-sm space-y-2">
+            <div className="flex items-center gap-2 font-bold">
+              <ShieldCheck className="w-5 h-5 text-[var(--cv-amber)] shrink-0" />
               <span>
                 {language === 'vi'
                   ? 'NGUYÊN TẮC ĐỐI CHIẾU QUY CHẾ TUYỂN SINH NĂM 2026:'
@@ -348,28 +358,50 @@ export const Admission2026Center: React.FC<Admission2026CenterProps> = ({ onOpen
           </div>
 
           {/* List of MOET Documents */}
-          <div className="grid grid-cols-1 gap-6">
-            {localizedRegulations.map((doc) => (
+          <div className="grid grid-cols-1 gap-4 sm:gap-6">
+            {localizedRegulations.map((doc) => {
+              const ruleCards = doc.keyRules.map((rule, idx) => (
+                <div
+                  key={idx}
+                  className="cv-tonal-card min-w-0 p-4 space-y-2"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="cv-heading text-sm break-words">
+                      {rule.ruleTitle}
+                    </span>
+                    <span className="text-xs font-mono font-bold text-[var(--md-sys-color-on-primary-container)] bg-[var(--md-sys-color-primary-container)] px-2 py-0.5 rounded-md shrink-0">
+                      {rule.articleRef}
+                    </span>
+                  </div>
+                  <p className="text-sm text-[var(--md-sys-color-on-surface)] leading-relaxed">
+                    {rule.description}
+                  </p>
+                  <div className="p-3 rounded-xl bg-white border border-[var(--md-sys-color-outline-variant)] text-xs text-[var(--md-sys-color-on-surface-variant)] italic">
+                    <strong>{language === 'vi' ? 'Lưu ý & Ngoại lệ: ' : 'Notes & Exceptions: '}</strong> {rule.exceptionsAndNotes}
+                  </div>
+                </div>
+              ));
+              return (
               <div
                 key={doc.id}
-                className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/90 shadow-xs space-y-5"
+                className="cv-surface-card min-w-0 p-4 sm:p-8 space-y-5"
               >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
-                  <div className="space-y-1">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[var(--md-sys-color-outline-variant)]">
+                  <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="px-3 py-1 rounded-full bg-teal-50 text-teal-800 font-extrabold">
+                      <span className="cv-eyebrow !min-h-[24px] break-all">
                         {doc.documentNumber}
                       </span>
-                      <span className="text-slate-500">{language === 'vi' ? 'Ban hành:' : 'Issued:'} {doc.issueDate}</span>
+                      <span className="text-[var(--md-sys-color-on-surface-variant)]">{language === 'vi' ? 'Ban hành:' : 'Issued:'} {doc.issueDate}</span>
                       <span>•</span>
-                      <span className="text-slate-500">{language === 'vi' ? 'Hiệu lực:' : 'Effective:'} {doc.effectiveDate}</span>
+                      <span className="text-[var(--md-sys-color-on-surface-variant)]">{language === 'vi' ? 'Hiệu lực:' : 'Effective:'} {doc.effectiveDate}</span>
                       <span>•</span>
-                      <span className="text-emerald-700 font-semibold">{language === 'vi' ? 'Áp dụng tuyển sinh:' : 'Admission Cycle:'} {doc.applicableYear}</span>
+                      <span className="text-[var(--md-sys-color-primary)] font-semibold">{language === 'vi' ? 'Áp dụng tuyển sinh:' : 'Admission Cycle:'} {doc.applicableYear}</span>
                     </div>
-                    <h3 className="text-lg sm:text-xl font-extrabold text-slate-900">
+                    <h3 className="cv-heading text-lg sm:text-xl break-words">
                       {doc.title}
                     </h3>
-                    <p className="text-xs text-slate-600">
+                    <p className="text-sm text-[var(--md-sys-color-on-surface-variant)]">
                       <strong>{language === 'vi' ? 'Phạm vi áp dụng: ' : 'Scope of Application: '}</strong> {doc.scope}
                     </p>
                   </div>
@@ -378,39 +410,27 @@ export const Admission2026Center: React.FC<Admission2026CenterProps> = ({ onOpen
                     href={doc.sourceUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 hover:bg-teal-50 text-teal-800 text-xs font-bold transition-all shrink-0 border border-slate-200"
+                    className="cv-btn cv-btn--outlined !px-4 !text-[13px] shrink-0"
                   >
                     <span>{language === 'vi' ? 'Xem toàn văn gốc' : 'View Official Document'}</span>
-                    <ExternalLink className="w-3.5 h-3.5" />
+                    <ExternalLink className="w-4 h-4" />
                   </a>
                 </div>
 
                 {/* Key Rules Accordion/Cards */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {doc.keyRules.map((rule, idx) => (
-                    <div
-                      key={idx}
-                      className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2 hover:border-teal-300 transition-all"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-extrabold text-sm text-slate-900">
-                          {rule.ruleTitle}
-                        </span>
-                        <span className="text-[11px] font-mono font-bold text-teal-700 bg-teal-100/60 px-2 py-0.5 rounded-md">
-                          {rule.articleRef}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-700 leading-relaxed">
-                        {rule.description}
-                      </p>
-                      <div className="p-2 rounded-xl bg-white border border-slate-200 text-[11px] text-slate-600 italic">
-                        <strong>{language === 'vi' ? 'Lưu ý & Ngoại lệ: ' : 'Notes & Exceptions: '}</strong> {rule.exceptionsAndNotes}
-                      </div>
-                    </div>
-                  ))}
+                <details className="md:hidden group">
+                  <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 rounded-full bg-[var(--md-sys-color-surface-container)] px-4 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+                    <span>{language === 'vi' ? `Xem ${doc.keyRules.length} quy định chính` : `View ${doc.keyRules.length} key rules`}</span>
+                    <ChevronDown className="w-4 h-4 shrink-0 transition-transform group-open:rotate-180" />
+                  </summary>
+                  <div className="grid grid-cols-1 gap-3 pt-3">{ruleCards}</div>
+                </details>
+                <div className="hidden md:grid grid-cols-2 gap-4">
+                  {ruleCards}
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
@@ -419,34 +439,34 @@ export const Admission2026Center: React.FC<Admission2026CenterProps> = ({ onOpen
       {activeSubTab === 'exam_repo' && (
         <div className="space-y-6">
           {/* Target 100 Dashboard */}
-          <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/90 shadow-xs space-y-6">
+          <div className="cv-surface-card p-4 sm:p-8 space-y-6 min-w-0">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-teal-50 text-teal-800 text-xs font-bold mb-1">
-                  <Target className="w-3.5 h-3.5 text-teal-600" />
+                <div className="cv-eyebrow mb-1">
+                  <Target className="w-3.5 h-3.5 shrink-0" />
                   <span>
                     {language === 'vi'
                       ? 'Mục Tiêu Xây Dựng 100 Đề ĐGNL / Đánh Giá Tư Duy Hoàn Chỉnh'
                       : 'Target: 100 Complete Aptitude & Thinking Skills Exam Sets'}
                   </span>
                 </div>
-                <h3 className="text-xl sm:text-2xl font-extrabold text-slate-900">
+                <h3 className="cv-heading text-xl sm:text-2xl">
                   {language === 'vi'
                     ? 'Dashboard Kiểm Kê Kho Đề & Phân Loại Minh Bạch'
                     : 'Exam Repository Inventory & Transparent Classification'}
                 </h3>
-                <p className="text-xs sm:text-sm text-slate-600 mt-1 max-w-3xl">
+                <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] mt-1 max-w-3xl">
                   {language === 'vi'
                     ? 'Hệ thống phân tách rạch ròi giữa đề chính thức dẫn nguồn gốc, đề tự biên soạn luyện kỹ năng làm trực tiếp trên app và hàng chờ duyệt học thuật. Tuyệt đối không đếm giả hoặc chia vụn câu hỏi demo để thổi phồng số lượng.'
                     : 'Our platform strictly separates official source-linked reference exams, in-app curated skill practice sets, and academic review queues. We never inflate numbers or fragment demo questions.'}
                 </p>
               </div>
 
-              <div className="p-3 rounded-2xl bg-teal-50 border border-teal-200 text-center shrink-0">
-                <div className="text-2xl font-black text-teal-900">
+              <div className="p-3 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] text-center shrink-0">
+                <div className="cv-font-display text-2xl font-bold">
                   {EXAM_TARGET_STATS.totalTarget} {language === 'vi' ? 'Đề' : 'Sets'}
                 </div>
-                <div className="text-[11px] font-bold text-teal-700 uppercase tracking-wider">
+                <div className="text-xs font-bold">
                   {language === 'vi' ? 'Mục tiêu toàn kho' : 'Repository Target'}
                 </div>
               </div>
@@ -454,73 +474,73 @@ export const Admission2026Center: React.FC<Admission2026CenterProps> = ({ onOpen
 
             {/* 4 Organizers Breakdown Cards */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-center space-y-1">
-                <div className="text-xs font-bold text-slate-500">{language === 'vi' ? 'HSA — ĐHQG Hà Nội' : 'HSA — VNU Hanoi'}</div>
-                <div className="text-xl font-extrabold text-slate-900">{EXAM_TARGET_STATS.hsaTarget} {language === 'vi' ? 'đề' : 'sets'}</div>
-                <div className="text-[11px] text-teal-600 font-semibold">{language === 'vi' ? 'Mục tiêu phân bổ' : 'Allocated Target'}</div>
+              <div className="cv-tonal-card p-4 text-center space-y-1 min-w-0">
+                <div className="text-xs font-bold text-[var(--md-sys-color-on-surface-variant)]">{language === 'vi' ? 'HSA — ĐHQG Hà Nội' : 'HSA — VNU Hanoi'}</div>
+                <div className="cv-font-display text-xl font-bold text-[var(--md-sys-color-ink)]">{EXAM_TARGET_STATS.hsaTarget} {language === 'vi' ? 'đề' : 'sets'}</div>
+                <div className="text-xs text-[var(--md-sys-color-primary)] font-semibold">{language === 'vi' ? 'Mục tiêu phân bổ' : 'Allocated Target'}</div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-center space-y-1">
-                <div className="text-xs font-bold text-slate-500">{language === 'vi' ? 'ĐGNL — ĐHQG TP.HCM' : 'V-ACT — VNU-HCM'}</div>
-                <div className="text-xl font-extrabold text-slate-900">{EXAM_TARGET_STATS.dgnlHcmTarget} {language === 'vi' ? 'đề' : 'sets'}</div>
-                <div className="text-[11px] text-teal-600 font-semibold">{language === 'vi' ? 'Mục tiêu phân bổ' : 'Allocated Target'}</div>
+              <div className="cv-tonal-card p-4 text-center space-y-1 min-w-0">
+                <div className="text-xs font-bold text-[var(--md-sys-color-on-surface-variant)]">{language === 'vi' ? 'ĐGNL — ĐHQG TP.HCM' : 'V-ACT — VNU-HCM'}</div>
+                <div className="cv-font-display text-xl font-bold text-[var(--md-sys-color-ink)]">{EXAM_TARGET_STATS.dgnlHcmTarget} {language === 'vi' ? 'đề' : 'sets'}</div>
+                <div className="text-xs text-[var(--md-sys-color-primary)] font-semibold">{language === 'vi' ? 'Mục tiêu phân bổ' : 'Allocated Target'}</div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-center space-y-1">
-                <div className="text-xs font-bold text-slate-500">{language === 'vi' ? 'TSA — ĐH Bách khoa' : 'TSA — HUST'}</div>
-                <div className="text-xl font-extrabold text-slate-900">{EXAM_TARGET_STATS.tsaTarget} {language === 'vi' ? 'đề' : 'sets'}</div>
-                <div className="text-[11px] text-teal-600 font-semibold">{language === 'vi' ? 'Mục tiêu phân bổ' : 'Allocated Target'}</div>
+              <div className="cv-tonal-card p-4 text-center space-y-1 min-w-0">
+                <div className="text-xs font-bold text-[var(--md-sys-color-on-surface-variant)]">{language === 'vi' ? 'TSA — ĐH Bách khoa' : 'TSA — HUST'}</div>
+                <div className="cv-font-display text-xl font-bold text-[var(--md-sys-color-ink)]">{EXAM_TARGET_STATS.tsaTarget} {language === 'vi' ? 'đề' : 'sets'}</div>
+                <div className="text-xs text-[var(--md-sys-color-primary)] font-semibold">{language === 'vi' ? 'Mục tiêu phân bổ' : 'Allocated Target'}</div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-center space-y-1">
-                <div className="text-xs font-bold text-slate-500">{language === 'vi' ? 'SPT — ĐH Sư phạm' : 'SPT — HNUE'}</div>
-                <div className="text-xl font-extrabold text-slate-900">{EXAM_TARGET_STATS.sptTarget} {language === 'vi' ? 'đề' : 'sets'}</div>
-                <div className="text-[11px] text-teal-600 font-semibold">{language === 'vi' ? 'Theo từng môn' : 'By Subject'}</div>
+              <div className="cv-tonal-card p-4 text-center space-y-1 min-w-0">
+                <div className="text-xs font-bold text-[var(--md-sys-color-on-surface-variant)]">{language === 'vi' ? 'SPT — ĐH Sư phạm' : 'SPT — HNUE'}</div>
+                <div className="cv-font-display text-xl font-bold text-[var(--md-sys-color-ink)]">{EXAM_TARGET_STATS.sptTarget} {language === 'vi' ? 'đề' : 'sets'}</div>
+                <div className="text-xs text-[var(--md-sys-color-primary)] font-semibold">{language === 'vi' ? 'Theo từng môn' : 'By Subject'}</div>
               </div>
             </div>
 
             {/* Realistic Status Counts */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-100">
-              <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-[var(--md-sys-color-outline-variant)]">
+              <div className="p-4 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-xs font-bold text-emerald-900">{language === 'vi' ? 'Làm trực tiếp trên app' : 'Interactive In-App Sets'}</div>
-                  <div className="text-[11px] text-emerald-700">{language === 'vi' ? 'Tự biên soạn & giáo viên duyệt' : 'Curated & faculty-reviewed'}</div>
+                  <div className="text-sm font-bold">{language === 'vi' ? 'Làm trực tiếp trên app' : 'Interactive In-App Sets'}</div>
+                  <div className="text-xs">{language === 'vi' ? 'Tự biên soạn & giáo viên duyệt' : 'Curated & faculty-reviewed'}</div>
                 </div>
-                <div className="text-xl font-black text-emerald-800">{EXAM_TARGET_STATS.currentAppSets} {language === 'vi' ? 'bộ' : 'sets'}</div>
+                <div className="cv-font-display text-xl font-bold shrink-0">{EXAM_TARGET_STATS.currentAppSets} {language === 'vi' ? 'bộ' : 'sets'}</div>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-sky-50 border border-sky-200 flex items-center justify-between">
+              <div className="cv-tonal-card p-4 flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-xs font-bold text-sky-900">{language === 'vi' ? 'Nguồn chính thức (Website gốc)' : 'Official Sources (Direct Links)'}</div>
-                  <div className="text-[11px] text-sky-700">{language === 'vi' ? 'Đề tham khảo & hướng dẫn gốc' : 'Official sample papers & guides'}</div>
+                  <div className="text-sm font-bold text-[var(--md-sys-color-ink)]">{language === 'vi' ? 'Nguồn chính thức (Website gốc)' : 'Official Sources (Direct Links)'}</div>
+                  <div className="text-xs text-[var(--md-sys-color-on-surface-variant)]">{language === 'vi' ? 'Đề tham khảo & hướng dẫn gốc' : 'Official sample papers & guides'}</div>
                 </div>
-                <div className="text-xl font-black text-sky-800">{EXAM_TARGET_STATS.currentOfficialSources} {language === 'vi' ? 'mục' : 'items'}</div>
+                <div className="cv-font-display text-xl font-bold text-[var(--md-sys-color-ink)] shrink-0">{EXAM_TARGET_STATS.currentOfficialSources} {language === 'vi' ? 'mục' : 'items'}</div>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-between">
+              <div className="p-4 rounded-2xl bg-[var(--cv-amber-container)] text-[var(--cv-on-amber-container)] flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-xs font-bold text-amber-900">{language === 'vi' ? 'Hàng chờ thẩm định học thuật' : 'Academic Review Queue'}</div>
-                  <div className="text-[11px] text-amber-700">{language === 'vi' ? 'Đang rà soát ma trận & đáp án' : 'Verifying blueprints & solutions'}</div>
+                  <div className="text-sm font-bold">{language === 'vi' ? 'Hàng chờ thẩm định học thuật' : 'Academic Review Queue'}</div>
+                  <div className="text-xs">{language === 'vi' ? 'Đang rà soát ma trận & đáp án' : 'Verifying blueprints & solutions'}</div>
                 </div>
-                <div className="text-xl font-black text-amber-800">{EXAM_TARGET_STATS.currentPendingReview} {language === 'vi' ? 'bộ' : 'sets'}</div>
+                <div className="cv-font-display text-xl font-bold shrink-0">{EXAM_TARGET_STATS.currentPendingReview} {language === 'vi' ? 'bộ' : 'sets'}</div>
               </div>
             </div>
           </div>
 
           {/* Section: Bài luyện kỹ năng tự biên soạn miễn phí (Làm trực tiếp trên app) */}
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h4 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+              <h4 className="cv-heading text-lg flex flex-wrap items-center gap-2">
                 <span>
                   {language === 'vi'
                     ? 'Bộ Đề Tự Luyện Kỹ Năng Miễn Phí (Làm Trực Tiếp Trên App)'
                     : 'Free Interactive Skill Practice Sets (Take Directly In-App)'}
                 </span>
-                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-black">
+                <span className="cv-eyebrow !min-h-[24px]">
                   {language === 'vi' ? 'MIỄN PHÍ 100%' : '100% FREE'}
                 </span>
               </h4>
-              <span className="text-xs text-slate-500 font-medium">
+              <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] font-medium">
                 {language === 'vi' ? 'Chấm điểm mã nguồn • Có giải thích chi tiết' : 'Deterministic Grading • Detailed Explanations'}
               </span>
             </div>
@@ -529,37 +549,47 @@ export const Admission2026Center: React.FC<Admission2026CenterProps> = ({ onOpen
               {localizedPracticeSets.map((set) => (
                 <div
                   key={set.id}
-                  className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-xs hover:border-teal-400 transition-all space-y-4 flex flex-col justify-between"
+                  className="cv-surface-card min-w-0 p-4 sm:p-6 space-y-4 flex flex-col justify-between"
                 >
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-800 text-xs font-bold">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="cv-eyebrow">
                         {language === 'vi' ? `Chuẩn cấu trúc ${set.examCode}` : `${set.examCode} Standard Format`}
                       </span>
-                      <span className="text-xs text-slate-500 flex items-center gap-1">
+                      <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] flex items-center gap-1">
                         <Clock className="w-3.5 h-3.5" />
                         <span>{set.durationMinutes} {language === 'vi' ? 'phút' : 'mins'}</span>
                       </span>
                     </div>
 
-                    <h5 className="font-extrabold text-base text-slate-900">
+                    <h5 className="cv-heading text-base">
                       {set.title}
                     </h5>
-                    <p className="text-xs text-slate-600 leading-relaxed">
+                    <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] leading-relaxed line-clamp-2 md:line-clamp-none">
                       {set.subtitle}
                     </p>
 
-                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] text-slate-600 space-y-1">
+                    <details className="md:hidden group">
+                      <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-1 text-xs font-semibold text-[var(--md-sys-color-primary)] [&::-webkit-details-marker]:hidden">
+                        <span>{language === 'vi' ? 'Chi tiết bộ đề' : 'Set details'}</span>
+                        <ChevronDown className="w-3.5 h-3.5 transition-transform group-open:rotate-180" />
+                      </summary>
+                      <div className="cv-tonal-card p-3 text-xs text-[var(--md-sys-color-on-surface-variant)] space-y-1">
+                        <div><strong>{language === 'vi' ? 'Biên soạn:' : 'Compiled by:'}</strong> {set.organizer}</div>
+                        <div><strong>{language === 'vi' ? 'Ma trận chấm:' : 'Scoring Matrix:'}</strong> {set.scoringMatrix}</div>
+                      </div>
+                    </details>
+                    <div className="hidden md:block cv-tonal-card p-3 text-xs text-[var(--md-sys-color-on-surface-variant)] space-y-1">
                       <div><strong>{language === 'vi' ? 'Biên soạn:' : 'Compiled by:'}</strong> {set.organizer}</div>
                       <div><strong>{language === 'vi' ? 'Ma trận chấm:' : 'Scoring Matrix:'}</strong> {set.scoringMatrix}</div>
                     </div>
                   </div>
 
                   {/* 2 Buttons: Luyện tập (Study mode) vs Thi thử (Timed mode) */}
-                  <div className="grid grid-cols-2 gap-2 pt-2">
+                  <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2 pt-2">
                     <button
                       onClick={() => handleStartExam(set, 'study')}
-                      className="py-2.5 px-3 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 font-bold text-xs flex items-center justify-center gap-1.5 transition-all"
+                      className="cv-btn cv-btn--tonal !px-3 !text-[13px]"
                     >
                       <BookOpen className="w-4 h-4" />
                       <span>{language === 'vi' ? 'Chế độ Luyện tập' : 'Study Mode'}</span>
@@ -567,7 +597,7 @@ export const Admission2026Center: React.FC<Admission2026CenterProps> = ({ onOpen
 
                     <button
                       onClick={() => handleStartExam(set, 'timed')}
-                      className="py-2.5 px-3 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 transition-all shadow-md"
+                      className="cv-btn cv-btn--filled !px-3 !text-[13px]"
                     >
                       <Play className="w-4 h-4" />
                       <span>{language === 'vi' ? 'Làm bài tính giờ' : 'Timed Exam Mode'}</span>
@@ -580,13 +610,13 @@ export const Admission2026Center: React.FC<Admission2026CenterProps> = ({ onOpen
 
           {/* Section: Thư viện nguồn chính thức (Mở website gốc) */}
           <div className="space-y-4 pt-4">
-            <div className="flex items-center justify-between">
-              <h4 className="text-lg font-extrabold text-slate-900">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+              <h4 className="cv-heading text-lg">
                 {language === 'vi'
                   ? 'Thư Viện Tài Liệu Tham Khảo Chính Thức Từ Các Trường & Trung Tâm Khảo Thí'
                   : 'Official Reference Library From Universities & Testing Centers'}
               </h4>
-              <span className="text-xs text-slate-500 font-medium">
+              <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] font-medium">
                 {language === 'vi' ? 'Bảo hộ bản quyền • Dẫn nguồn gốc' : 'Copyright Compliant • Direct Official Links'}
               </span>
             </div>
@@ -595,25 +625,25 @@ export const Admission2026Center: React.FC<Admission2026CenterProps> = ({ onOpen
               {localizedLibraries.map((lib) => (
                 <div
                   key={lib.id}
-                  className="bg-white rounded-3xl p-5 border border-slate-200 shadow-xs flex flex-col justify-between space-y-3"
+                  className="cv-surface-card min-w-0 p-4 sm:p-5 flex flex-col justify-between space-y-3"
                 >
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-bold">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="rounded-full bg-[var(--md-sys-color-surface-container)] px-2.5 py-1 text-xs font-bold text-[var(--md-sys-color-on-surface)]">
                         {lib.documentType} ({lib.actualYear})
                       </span>
-                      <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
+                      <span className="text-xs font-semibold text-[var(--md-sys-color-on-primary-container)] bg-[var(--md-sys-color-primary-container)] px-2 py-1 rounded-md">
                         {lib.accessCondition}
                       </span>
                     </div>
 
-                    <h5 className="font-extrabold text-sm sm:text-base text-slate-900">
+                    <h5 className="cv-heading text-base">
                       {lib.examName}
                     </h5>
-                    <div className="text-xs font-semibold text-teal-800">
+                    <div className="text-sm font-semibold text-[var(--md-sys-color-primary)]">
                       {lib.organizer}
                     </div>
-                    <p className="text-xs text-slate-600 leading-relaxed">
+                    <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] leading-relaxed line-clamp-2 md:line-clamp-none">
                       {lib.description}
                     </p>
                   </div>
@@ -622,10 +652,10 @@ export const Admission2026Center: React.FC<Admission2026CenterProps> = ({ onOpen
                     href={lib.officialSourceUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-teal-700 text-white text-xs font-bold flex items-center justify-center gap-2 transition-all"
+                    className="cv-btn cv-btn--outlined w-full"
                   >
                     <span>{language === 'vi' ? 'Mở nguồn chính thức' : 'Open Official Source'}</span>
-                    <ExternalLink className="w-3.5 h-3.5" />
+                    <ExternalLink className="w-4 h-4" />
                   </a>
                 </div>
               ))}
@@ -636,32 +666,32 @@ export const Admission2026Center: React.FC<Admission2026CenterProps> = ({ onOpen
 
       {/* 5. PHÒNG LUYỆN ĐỀ ĐANG MỞ (PRACTICE ARENA) */}
       {activeSubTab === 'practice_arena' && selectedExamSet && (
-        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/90 shadow-md space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
-            <div>
-              <div className="flex items-center gap-2 text-xs">
-                <span className="px-2.5 py-0.5 rounded-full bg-teal-100 text-teal-800 font-bold">
+        <div className="cv-surface-card p-4 sm:p-8 space-y-6 min-w-0">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[var(--md-sys-color-outline-variant)]">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="cv-eyebrow">
                   {selectedExamSet.examCode}
                 </span>
-                <span className="text-slate-500">
+                <span className="text-[var(--md-sys-color-on-surface-variant)]">
                   {practiceMode === 'study'
                     ? (language === 'vi' ? 'Chế độ luyện tập (Xem giải thích ngay)' : 'Study Mode (Instant Explanations)')
                     : (language === 'vi' ? 'Chế độ làm bài tính giờ' : 'Timed Exam Mode')}
                 </span>
               </div>
-              <h3 className="text-xl font-extrabold text-slate-900 mt-1">
+              <h3 className="cv-heading text-xl mt-1 break-words">
                 {selectedExamSet.title}
               </h3>
             </div>
 
             {practiceMode === 'timed' && (
-              <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-slate-900 text-white px-4 shrink-0">
-                <Clock className="w-5 h-5 text-amber-400" />
+              <div className="sticky top-2 z-10 flex items-center gap-3 p-2.5 rounded-2xl bg-[var(--md-sys-color-ink)] text-white px-4 shrink-0">
+                <Clock className="w-5 h-5 text-[#fcd34d]" />
                 <div>
-                  <div className="text-[10px] text-slate-400 uppercase tracking-wider font-bold">
+                  <div className="text-xs text-white/80 font-bold">
                     {language === 'vi' ? 'Thời gian còn lại' : 'Time Remaining'}
                   </div>
-                  <div className="text-lg font-mono font-black text-amber-300">
+                  <div className="text-lg font-mono font-black text-[#fcd34d]">
                     {Math.floor(timeRemainingSeconds / 60)}:{(timeRemainingSeconds % 60).toString().padStart(2, '0')}
                   </div>
                 </div>
@@ -679,27 +709,27 @@ export const Admission2026Center: React.FC<Admission2026CenterProps> = ({ onOpen
               return (
                 <div
                   key={q.id}
-                  className="p-5 sm:p-6 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-4"
+                  className="cv-tonal-card min-w-0 p-4 sm:p-6 space-y-4"
                 >
-                  <div className="flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-2 font-bold text-slate-700">
-                      <span className="w-6 h-6 rounded-full bg-teal-600 text-white flex items-center justify-center font-bold">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2 font-bold text-[var(--md-sys-color-ink)]">
+                      <span className="w-7 h-7 rounded-full bg-[var(--md-sys-color-primary)] text-white flex items-center justify-center font-bold shrink-0">
                         {index + 1}
                       </span>
                       <span>{language === 'vi' ? 'Kỹ năng:' : 'Skill:'} {q.skillDomainLabel}</span>
                     </div>
-                    <span className="px-2 py-0.5 rounded-md bg-slate-200 text-slate-700 font-medium">
+                    <span className="px-2 py-1 rounded-md bg-[var(--md-sys-color-surface-container)] font-medium">
                       {language === 'vi' ? 'Mức độ:' : 'Difficulty:'} {q.difficulty}
                     </span>
                   </div>
 
                   {q.stimulusText && (
-                    <div className="p-3.5 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm text-slate-700 leading-relaxed italic">
+                    <div className="p-3.5 rounded-xl bg-white border border-[var(--md-sys-color-outline-variant)] text-sm text-[var(--md-sys-color-on-surface)] leading-relaxed italic">
                       {q.stimulusText}
                     </div>
                   )}
 
-                  <div className="font-bold text-sm sm:text-base text-slate-900 whitespace-pre-line">
+                  <div className="font-bold text-base text-[var(--md-sys-color-ink)] whitespace-pre-line break-words">
                     {q.questionText}
                   </div>
 
@@ -707,25 +737,25 @@ export const Admission2026Center: React.FC<Admission2026CenterProps> = ({ onOpen
                   <div className="grid grid-cols-1 gap-2">
                     {q.options.map((opt) => {
                       const isChosen = selectedOption === opt.id;
-                      let optionStyle = 'bg-white border-slate-200 hover:border-teal-400 text-slate-800';
+                      let optionStyle = 'bg-white border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)]';
 
                       if (showExplanation) {
                         if (opt.id === q.correctOptionId) {
-                          optionStyle = 'bg-emerald-50 border-emerald-500 text-emerald-950 font-bold';
+                          optionStyle = 'bg-[var(--md-sys-color-primary-container)] border-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary-container)] font-bold';
                         } else if (isChosen && !isCorrect) {
-                          optionStyle = 'bg-rose-50 border-rose-400 text-rose-950';
+                          optionStyle = 'bg-[var(--md-sys-color-error-container)] border-[var(--md-sys-color-error)] text-[var(--md-sys-color-on-error-container)]';
                         }
                       } else if (isChosen) {
-                        optionStyle = 'bg-teal-50 border-teal-600 text-teal-950 font-bold';
+                        optionStyle = 'bg-[var(--md-sys-color-primary-container)] border-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary-container)] font-bold';
                       }
 
                       return (
                         <button
                           key={opt.id}
                           onClick={() => handleSelectOption(q.id, opt.id)}
-                          className={`flex items-start gap-3 p-3 rounded-xl border text-left text-xs sm:text-sm transition-all ${optionStyle}`}
+                          className={`flex items-start gap-3 min-h-[48px] p-3 rounded-2xl border text-left text-sm transition-colors ${optionStyle}`}
                         >
-                          <span className="w-5 h-5 rounded-full border flex items-center justify-center shrink-0 text-xs font-bold font-mono">
+                          <span className="w-6 h-6 rounded-full border flex items-center justify-center shrink-0 text-xs font-bold font-mono">
                             {opt.id}
                           </span>
                           <span>{opt.text}</span>
@@ -736,15 +766,15 @@ export const Admission2026Center: React.FC<Admission2026CenterProps> = ({ onOpen
 
                   {/* Detailed Explanation */}
                   {showExplanation && (
-                    <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-950 space-y-1 animate-in fade-in">
-                      <div className="font-extrabold flex items-center gap-1.5 text-emerald-900">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                    <div className="p-4 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] text-sm space-y-1 animate-in fade-in">
+                      <div className="font-bold flex items-start gap-1.5">
+                        <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" />
                         <span>{language === 'vi' ? `Lời giải chi tiết & Đáp án đúng: ${q.correctOptionId}` : `Detailed Solution & Correct Answer: ${q.correctOptionId}`}</span>
                       </div>
-                      <p className="leading-relaxed whitespace-pre-line text-slate-700">
+                      <p className="leading-relaxed whitespace-pre-line">
                         {q.detailedExplanation}
                       </p>
-                      <div className="text-[11px] text-slate-500 pt-1">
+                      <div className="text-xs opacity-80 pt-1">
                         {language === 'vi' ? `Biên soạn: ${q.authorLabel} • Thẩm định: ${q.reviewedBy}` : `Authored by: ${q.authorLabel} • Reviewed by: ${q.reviewedBy}`}
                       </div>
                     </div>
@@ -755,10 +785,10 @@ export const Admission2026Center: React.FC<Admission2026CenterProps> = ({ onOpen
           </div>
 
           {/* Action Footer */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-4 border-t border-slate-100">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-4 border-t border-[var(--md-sys-color-outline-variant)]">
             <button
               onClick={() => setActiveSubTab('exam_repo')}
-              className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
+              className="cv-btn cv-btn--outlined"
             >
               {language === 'vi' ? 'Quay lại danh mục đề' : 'Back to Exam Catalog'}
             </button>
@@ -766,23 +796,23 @@ export const Admission2026Center: React.FC<Admission2026CenterProps> = ({ onOpen
             {!isSubmitted && practiceMode === 'timed' && (
               <button
                 onClick={handleSubmitExam}
-                className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-md cursor-pointer"
+                className="cv-btn cv-btn--filled"
               >
                 {language === 'vi' ? 'Nộp bài & Chấm điểm tự động' : 'Submit & Grade Exam'}
               </button>
             )}
 
             {isSubmitted && examScore && (
-              <div className="flex items-center gap-3">
-                <div className="text-right">
-                  <div className="text-xs text-slate-500">{language === 'vi' ? 'Kết quả bài làm:' : 'Exam Result:'}</div>
-                  <div className="text-sm font-extrabold text-emerald-800">
+              <div className="flex flex-wrap items-center gap-3">
+                <div>
+                  <div className="text-xs text-[var(--md-sys-color-on-surface-variant)]">{language === 'vi' ? 'Kết quả bài làm:' : 'Exam Result:'}</div>
+                  <div className="cv-heading text-sm text-[var(--md-sys-color-primary)]">
                     {language === 'vi' ? `Đúng ${examScore.correct}/${examScore.total} câu (${examScore.percentage}%)` : `${examScore.correct}/${examScore.total} correct (${examScore.percentage}%)`}
                   </div>
                 </div>
                 <button
                   onClick={() => handleStartExam(selectedExamSet, practiceMode)}
-                  className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs cursor-pointer"
+                  className="cv-btn cv-btn--tonal"
                 >
                   {language === 'vi' ? 'Làm lại bài này' : 'Retake Exam'}
                 </button>
@@ -794,37 +824,56 @@ export const Admission2026Center: React.FC<Admission2026CenterProps> = ({ onOpen
 
       {/* 6. ĐĂNG KÝ NHẬN TÀI KHOẢN TIẾNG ANH MIỄN PHÍ — EIE EDUCATION */}
       {activeSubTab === 'eie_gift' && (
-        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-amber-200/90 shadow-md space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-slate-100">
-            <div className="space-y-1">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 text-amber-900 text-xs font-bold">
-                <Gift className="w-3.5 h-3.5 text-amber-600" />
+        <div className="cv-surface-card p-4 sm:p-8 space-y-6 min-w-0">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-[var(--md-sys-color-outline-variant)]">
+            <div className="space-y-1 min-w-0">
+              <div className="cv-eyebrow cv-eyebrow--amber">
+                <Gift className="w-3.5 h-3.5 shrink-0" />
                 <span>
                   {language === 'vi'
                     ? 'Chương trình đồng hành vì cộng đồng học sinh THPT'
                     : 'Community Academic Grant for High School Students'}
                 </span>
               </div>
-              <h3 className="text-xl sm:text-2xl font-extrabold text-slate-900">
+              <h3 className="cv-heading text-xl sm:text-2xl">
                 {language === 'vi'
                   ? 'Đăng ký nhận tài khoản tiếng Anh miễn phí — Đồng hành bởi EIE Education'
                   : 'Register for a Free Academic English Prep Account — Partnered with EIE Education'}
               </h3>
-              <p className="text-xs sm:text-sm text-slate-600 max-w-3xl leading-relaxed">
+              <p className="hidden md:block text-sm text-[var(--md-sys-color-on-surface-variant)] max-w-3xl leading-relaxed">
                 {language === 'vi'
                   ? 'EIE Education đồng hành cùng CHẠM VIỆC tài trợ gói học và luyện kỹ năng tiếng Anh học thuật cho học sinh chuẩn bị xét tuyển đại học và thi ĐGNL/TSA 2026.'
                   : 'EIE Education partners with CHẠM VIỆC to sponsor academic English learning and test-prep accounts for students preparing for 2026 university admissions and HSA/TSA exams.'}
               </p>
             </div>
-            <div className="px-3 py-2 rounded-2xl bg-amber-50 border border-amber-200 text-center shrink-0">
-              <span className="text-xs font-bold text-amber-900">{language === 'vi' ? '100% Miễn phí' : '100% Free'}</span>
+            <div className="px-3 py-2 rounded-2xl bg-[var(--cv-amber-container)] text-[var(--cv-on-amber-container)] text-center shrink-0 self-start">
+              <span className="text-sm font-bold">{language === 'vi' ? '100% Miễn phí' : '100% Free'}</span>
             </div>
           </div>
 
           {/* Privacy & Safety commitments */}
-          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-1.5">
-            <div className="font-bold text-slate-800 flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-emerald-600" />
+          <details className="md:hidden cv-tonal-card text-sm text-[var(--md-sys-color-on-surface)]">
+            <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 px-4 font-semibold [&::-webkit-details-marker]:hidden">
+              <ShieldCheck className="w-4 h-4 shrink-0 text-[var(--md-sys-color-primary)]" />
+              <span className="min-w-0 flex-1">{language === 'vi' ? 'Quyền lợi & cam kết bảo vệ dữ liệu' : 'Benefits & privacy commitment'}</span>
+              <ChevronDown className="w-4 h-4 shrink-0" />
+            </summary>
+            <div className="space-y-2 px-4 pb-4 leading-relaxed">
+              <p>
+                {language === 'vi'
+                  ? 'EIE Education đồng hành cùng CHẠM VIỆC tài trợ gói học và luyện kỹ năng tiếng Anh học thuật cho học sinh chuẩn bị xét tuyển đại học và thi ĐGNL/TSA 2026.'
+                  : 'EIE Education partners with CHẠM VIỆC to sponsor academic English learning and test-prep accounts for students preparing for 2026 university admissions and HSA/TSA exams.'}
+              </p>
+              <p>
+                {language === 'vi'
+                  ? 'Hệ thống chỉ thu thập họ tên hiển thị, khối lớp và 01 email liên hệ (có thể dùng email phụ huynh). Tuyệt đối không thu số CCCD, địa chỉ nhà riêng hay ngày sinh đầy đủ. Dữ liệu chỉ dùng để tiếp nhận và gửi mã tài khoản từ đối tác đồng hành EIE Education.'
+                  : 'We only collect your display name, grade level, and a single contact email (parent email is accepted). We never collect national ID numbers, home addresses, or full dates of birth. Data is strictly used to issue your EIE Education scholarship account.'}
+              </p>
+            </div>
+          </details>
+          <div className="hidden md:block cv-tonal-card p-4 text-sm text-[var(--md-sys-color-on-surface)] space-y-1.5">
+            <div className="font-bold text-[var(--md-sys-color-ink)] flex items-start gap-2">
+              <ShieldCheck className="w-4 h-4 mt-0.5 shrink-0 text-[var(--md-sys-color-primary)]" />
               <span>
                 {language === 'vi'
                   ? 'Chính sách dữ liệu tối thiểu & Bảo vệ học sinh:'
@@ -840,23 +889,23 @@ export const Admission2026Center: React.FC<Admission2026CenterProps> = ({ onOpen
 
           {/* Registration Form */}
           {eieSuccessData ? (
-            <div className="p-6 rounded-2xl bg-emerald-50 border border-emerald-300 text-emerald-950 space-y-3">
-              <div className="flex items-center gap-2 font-extrabold text-base text-emerald-900">
-                <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+            <div className="p-5 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] space-y-3">
+              <div className="flex items-center gap-2 font-bold text-base">
+                <CheckCircle2 className="w-5 h-5 shrink-0" />
                 <span>{language === 'vi' ? 'ĐÃ TIẾP NHẬN ĐĂNG KÝ THÀNH CÔNG!' : 'REGISTRATION RECEIVED SUCCESSFULLY!'}</span>
               </div>
-              <p className="text-xs leading-relaxed">
+              <p className="text-sm leading-relaxed">
                 {language === 'vi' ? 'Mã tiếp nhận của em là:' : 'Your confirmation code is:'}{' '}
-                <strong className="font-mono text-sm px-2 py-0.5 rounded-md bg-white border border-emerald-400">{eieSuccessData.registrationCode}</strong>.
+                <strong className="font-mono text-sm px-2 py-0.5 rounded-md bg-white border border-[var(--md-sys-color-primary)] break-all">{eieSuccessData.registrationCode}</strong>.
               </p>
-              <p className="text-xs leading-relaxed text-emerald-900">
+              <p className="text-sm leading-relaxed">
                 {language === 'vi'
                   ? 'Thông tin đã được ghi nhận trên máy chủ CHẠM VIỆC và chuyển tới ban hỗ trợ học thuật EIE Education để xử lý kích hoạt tài khoản theo đợt.'
                   : 'Your request has been logged by CHẠM VIỆC and forwarded to the EIE Education Academic Support team for batch account activation.'}
               </p>
               <button
                 onClick={() => setEieSuccessData(null)}
-                className="px-4 py-2 rounded-xl bg-white border border-emerald-400 text-emerald-900 font-bold text-xs"
+                className="cv-btn cv-btn--outlined !bg-white"
               >
                 {language === 'vi' ? 'Đăng ký cho học sinh khác' : 'Register another student'}
               </button>
@@ -864,7 +913,7 @@ export const Admission2026Center: React.FC<Admission2026CenterProps> = ({ onOpen
           ) : (
             <form onSubmit={handleRegisterEie} className="space-y-4 max-w-xl">
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
+                <label className="text-sm font-semibold text-[var(--md-sys-color-ink)] block mb-1">
                   {language === 'vi' ? '1. Họ và tên hiển thị của học sinh:' : '1. Student Display Name:'}
                 </label>
                 <input
@@ -872,19 +921,19 @@ export const Admission2026Center: React.FC<Admission2026CenterProps> = ({ onOpen
                   value={eieFullName}
                   onChange={(e) => setEieFullName(e.target.value)}
                   placeholder={language === 'vi' ? 'Ví dụ: Nguyễn Minh Châu' : 'e.g., Nguyen Minh Chau'}
-                  className="w-full p-3 rounded-xl border border-slate-300 text-xs sm:text-sm focus:outline-none focus:border-teal-500"
+                  className="w-full min-h-[48px] px-3 rounded-2xl border border-[var(--md-sys-color-outline)] bg-[var(--md-sys-color-surface-container-lowest)] text-base sm:text-sm"
                   required
                 />
               </div>
 
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
+                <label className="text-sm font-semibold text-[var(--md-sys-color-ink)] block mb-1">
                   {language === 'vi' ? '2. Khối lớp hiện tại:' : '2. Current Grade Level:'}
                 </label>
                 <select
                   value={eieGradeLevel}
                   onChange={(e) => setEieGradeLevel(e.target.value as any)}
-                  className="w-full p-3 rounded-xl border border-slate-300 text-xs sm:text-sm focus:outline-none focus:border-teal-500 bg-white"
+                  className="w-full min-h-[48px] px-3 rounded-2xl border border-[var(--md-sys-color-outline)] bg-[var(--md-sys-color-surface-container-lowest)] text-base sm:text-sm"
                 >
                   <option value="lop_12">{language === 'vi' ? 'Lớp 12 (Thi tuyển sinh 2026)' : 'Grade 12 (2026 University Applicant)'}</option>
                   <option value="lop_11">{language === 'vi' ? 'Lớp 11 (Chuẩn bị sớm)' : 'Grade 11 (Early Preparation)'}</option>
@@ -893,7 +942,7 @@ export const Admission2026Center: React.FC<Admission2026CenterProps> = ({ onOpen
               </div>
 
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
+                <label className="text-sm font-semibold text-[var(--md-sys-color-ink)] block mb-1">
                   {language === 'vi'
                     ? '3. Email liên hệ nhận tài khoản (Email học sinh hoặc phụ huynh):'
                     : '3. Contact Email for Account Delivery (Student or Parent Email):'}
@@ -903,13 +952,13 @@ export const Admission2026Center: React.FC<Admission2026CenterProps> = ({ onOpen
                   value={eieEmail}
                   onChange={(e) => setEieEmail(e.target.value)}
                   placeholder={language === 'vi' ? 'hocsinh@example.com' : 'student@example.com'}
-                  className="w-full p-3 rounded-xl border border-slate-300 text-xs sm:text-sm focus:outline-none focus:border-teal-500"
+                  className="w-full min-h-[48px] px-3 rounded-2xl border border-[var(--md-sys-color-outline)] bg-[var(--md-sys-color-surface-container-lowest)] text-base sm:text-sm"
                   required
                 />
               </div>
 
               {eieErrorMessage && (
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-300 text-rose-800 text-xs">
+                <div className="p-3 rounded-xl bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] text-sm" role="alert">
                   {eieErrorMessage}
                 </div>
               )}
@@ -917,7 +966,7 @@ export const Admission2026Center: React.FC<Admission2026CenterProps> = ({ onOpen
               <button
                 type="submit"
                 disabled={eieSubmitting}
-                className="w-full py-3 px-6 rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-extrabold text-sm shadow-md transition-all flex items-center justify-center gap-2"
+                className="cv-btn cv-btn--filled w-full disabled:opacity-60"
               >
                 <Send className="w-4 h-4" />
                 <span>

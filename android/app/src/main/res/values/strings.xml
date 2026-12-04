@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">CHẠM VIỆC</string>
+    <string name="title_activity_main">CHẠM VIỆC</string>
+    <string name="package_name">com.chamviec.app</string>
+    <string name="custom_url_scheme">com.chamviec.app</string>
+</resources>

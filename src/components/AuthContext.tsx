@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { resolveApiUrl } from "../utils/apiBase";
 import { authFetch, currentSession, setSession } from "../utils/authSession";
 import { useLanguage } from "../i18n/LanguageContext";
 
@@ -68,7 +69,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setMessage("");
     try {
       const response = await fetch(
-        `/api/account?action=${signup ? "signup" : "login"}`,
+        resolveApiUrl(`/api/account?action=${signup ? "signup" : "login"}`),
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },

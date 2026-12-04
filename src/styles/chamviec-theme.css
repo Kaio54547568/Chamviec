@@ -1,0 +1,245 @@
+/* CHẠM VIỆC — brand harmony on top of the Kaio warm M3 system.
+   Loaded AFTER kaio/tokens.css, so these :root values win the cascade.
+   Teal #0f766e matches the logo leaf + Android status bar. */
+
+:root {
+  /* Primary = CHẠM VIỆC education teal (5.4:1 on white, 5.1:1 on #fff8f1) */
+  --md-sys-color-primary: #0f766e;
+  --md-sys-color-primary-rgb: 15 118 110;
+  --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-primary-container: #cceee6;
+  --md-sys-color-primary-container-rgb: 204 238 230;
+  --md-sys-color-on-primary-container: #04322e;
+  --md-sys-color-surface-tint: #0f766e;
+
+  /* Warm amber = the sun in the logo */
+  --cv-amber: #b45309;
+  --cv-amber-container: #fdecc8;
+  --cv-on-amber-container: #451a03;
+
+  /* Legacy interface.css tokens -> Kaio M3 tokens */
+  --ink: var(--md-sys-color-on-surface);
+  --ink-secondary: var(--md-sys-color-on-surface-variant);
+  --paper: var(--md-sys-color-surface);
+  --line: var(--md-sys-color-outline-variant);
+  --brand: var(--md-sys-color-primary);
+
+  /* Layout helpers shared by shell + views */
+  --cv-bottom-nav-h: 72px;
+  --cv-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --cv-safe-top: env(safe-area-inset-top, 0px);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    color-scheme: light;
+  }
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+  body {
+    line-height: 1.55;
+    overscroll-behavior-y: none;
+  }
+  ::selection {
+    background: var(--md-sys-color-primary-container);
+    color: var(--md-sys-color-on-primary-container);
+  }
+}
+
+/* Override index.html's utility body classes (bg-slate-50, text-slate-900, font-sans) without altering margins */
+body {
+  background-color: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  font-family: var(--font-body);
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@layer components {
+  .cv-font-display {
+    font-family: var(--font-display);
+  }
+  .cv-surface-card {
+    background: var(--md-sys-color-surface-container-lowest);
+    border: 1px solid var(--md-sys-color-outline-variant);
+    border-radius: var(--md-comp-card-shape);
+  }
+  .cv-tonal-card {
+    background: var(--md-sys-color-surface-container-low);
+    border: 1px solid var(--md-sys-color-outline-variant);
+    border-radius: var(--md-comp-card-shape);
+  }
+  .cv-float-card {
+    background: var(--md-sys-elevation-float-surface);
+    box-shadow: var(--md-sys-elevation-float);
+    border: 1px solid rgb(var(--md-sys-color-outline-variant-rgb) / 0.65);
+    border-radius: 24px;
+  }
+  .cv-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 28px;
+    padding: 4px 12px;
+    border-radius: 9999px;
+    background: var(--md-sys-color-primary-container);
+    color: var(--md-sys-color-on-primary-container);
+    font-family: var(--font-body);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.4;
+    letter-spacing: 0.01em;
+  }
+  .cv-eyebrow--amber {
+    background: var(--cv-amber-container);
+    color: var(--cv-on-amber-container);
+  }
+  .cv-heading {
+    font-family: var(--font-display);
+    color: var(--md-sys-color-ink);
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+  }
+  .cv-chip-scroll {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    max-width: 100%;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+  }
+  .cv-chip-scroll::-webkit-scrollbar {
+    display: none;
+  }
+  .cv-chip-scroll > * {
+    flex: none;
+    scroll-snap-align: start;
+  }
+  @media (min-width: 768px) {
+    .cv-chip-scroll--wrap {
+      flex-wrap: wrap;
+      overflow: visible;
+    }
+  }
+
+  /* CHẠM AI floating launcher (App.tsx + ChamAiChatbot.tsx) */
+  .cv-ai-fab {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 52px;
+    padding: 0 18px 0 10px;
+    border-radius: 16px;
+    background: var(--md-sys-color-primary);
+    color: var(--md-sys-color-on-primary);
+    box-shadow: var(--md-sys-elevation-level3);
+    font-family: var(--font-body);
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 150ms var(--md-sys-motion-easing-standard, ease);
+  }
+  .cv-ai-fab:active {
+    transform: scale(0.96);
+  }
+  .cv-ai-fab__logo {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 12px;
+    background: #fff;
+  }
+  .cv-ai-fab__logo img {
+    width: 28px;
+    height: 28px;
+    object-fit: contain;
+  }
+  .cv-ai-fab__dot {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    width: 11px;
+    height: 11px;
+    border-radius: 9999px;
+    background: #f59e0b;
+    border: 2px solid var(--md-sys-color-primary);
+  }
+  .cv-ai-fab__label {
+    letter-spacing: 0.01em;
+  }
+
+  .footer-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--md-sys-color-primary);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  /* Pill buttons (44–48px targets) */
+  .cv-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 48px;
+    padding: 0 22px;
+    border-radius: 9999px;
+    font-family: var(--font-body);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+    cursor: pointer;
+    transition: transform 150ms var(--md-sys-motion-easing-standard, ease);
+  }
+  .cv-btn:active {
+    transform: scale(0.97);
+  }
+  .cv-btn--filled {
+    background: var(--md-sys-color-primary);
+    color: var(--md-sys-color-on-primary);
+  }
+  .cv-btn--tonal {
+    background: var(--md-sys-color-primary-container);
+    color: var(--md-sys-color-on-primary-container);
+  }
+  .cv-btn--outlined {
+    background: transparent;
+    color: var(--md-sys-color-primary);
+    box-shadow: inset 0 0 0 1px var(--md-sys-color-outline);
+  }
+}
+
+button:focus-visible,
+a:focus-visible,
+summary:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid var(--md-sys-color-secondary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cv-btn {
+    transition: none;
+  }
+}

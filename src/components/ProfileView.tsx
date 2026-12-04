@@ -2,23 +2,17 @@ import { authFetch } from '../utils/authSession';
 import React, { useState, useEffect } from 'react';
 import {
   Sparkles,
-  User,
-  HelpCircle,
   RefreshCw,
   Download,
-  CheckCircle2,
-  Info,
   AlertCircle,
   BarChart3,
-  Bookmark,
   ArrowRight,
   ShieldCheck,
-  CreditCard,
-  Lock
+  Check
 } from 'lucide-react';
 import { GradeLevel, RiasecCode, StudentProfile, TestQuotaInfo } from '../types';
-import { RIASEC_INFO, RIASEC_QUESTIONS, CAREER_VALUES_LIST } from '../data/riasecQuestions';
-import { exportProfileToJson, resetProfile, saveStudentProfile } from '../utils/storage';
+import { RIASEC_INFO, RIASEC_QUESTIONS } from '../data/riasecQuestions';
+import { exportProfileToJson, saveStudentProfile } from '../utils/storage';
 import { getTestAttemptKey } from '../utils/testAttempt';
 import { useLanguage } from '../i18n/LanguageContext';
 
@@ -28,12 +22,16 @@ interface ProfileViewProps {
   onGoToRecommendations: () => void;
 }
 
+const FIELD_CLASS =
+  'w-full min-h-[48px] px-4 rounded-2xl border border-[var(--md-sys-color-outline)] bg-[var(--md-sys-color-surface-container-lowest)] text-base text-[var(--md-sys-color-on-surface)] font-medium placeholder:text-[var(--md-sys-color-on-surface-variant)]';
+
 export const ProfileView: React.FC<ProfileViewProps> = ({
   profile,
   setProfile,
   onGoToRecommendations
 }) => {
   const { t, language } = useLanguage();
+  const vi = language === 'vi';
   const [activeTab, setActiveTab] = useState<'riasec' | 'profile'>('riasec');
   const [questionAnswers, setQuestionAnswers] = useState<Record<string, { rating: number; hasTried: boolean }>>(() => {
     // Restore past answers if saved
@@ -46,6 +44,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     return {};
   });
   const [saveToast, setSaveToast] = useState(false);
+  const GROUP_ORDER: RiasecCode[] = ['R', 'I', 'A', 'S', 'E', 'C'];
+  const [activeGroup, setActiveGroup] = useState<RiasecCode>('R');
+  const [showAllQuestions, setShowAllQuestions] = useState(false);
 
   // Quota & Retake Policy State
   const [quotaInfo, setQuotaInfo] = useState<TestQuotaInfo | null>(null);
@@ -98,17 +99,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const showSavedIndicator = () => {
     setSaveToast(true);
     setTimeout(() => setSaveToast(false), 2000);
-  };
-
-  const toggleArrayItem = (key: 'favoriteSubjects' | 'priorityValues' | 'preferredRegions', item: string) => {
-    const current = [...(profile[key] as string[])];
-    const index = current.indexOf(item);
-    if (index > -1) {
-      current.splice(index, 1);
-    } else {
-      current.push(item);
-    }
-    handleUpdateField(key, current);
   };
 
   const handleAnswerQuestion = (qId: string, code: RiasecCode, rating: number, hasTried: boolean) => {
@@ -202,122 +192,171 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     (a, b) => (profile.riasecScores[b] || 0) - (profile.riasecScores[a] || 0)
   );
 
-  return (
-    <div className="space-y-8 pb-16">
-      {/* Header & Tabs */}
-      <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-teal-50 text-teal-900 text-xs font-bold border border-teal-200">
-              <Sparkles className="w-3.5 h-3.5 text-teal-600" />
-              <span>{language === "vi" ? "Cơ sở khoa học: RIASEC (John Holland) & SCCT" : "Scientific Framework: RIASEC (John Holland) & SCCT"}</span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight mt-1">
-              {t.riasec.title}
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-600 max-w-3xl leading-relaxed mt-1">
-              {t.riasec.subtitle}
-            </p>
-          </div>
+  const tabBtn = (active: boolean) =>
+    `flex-1 min-h-[44px] px-3 sm:px-5 rounded-full text-[13px] sm:text-sm font-semibold leading-tight transition-colors ${
+      active
+        ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
+        : 'text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)]'
+    }`;
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setActiveTab('riasec')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
-                activeTab === 'riasec'
-                  ? 'bg-teal-600 text-white shadow-xs'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-              }`}
-            >
-              {language === "vi" ? "1. Khảo sát câu hỏi (RIASEC)" : "1. RIASEC Assessment"}
-            </button>
-            <button
-              onClick={() => setActiveTab('profile')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
-                activeTab === 'profile'
-                  ? 'bg-teal-600 text-white shadow-xs'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-              }`}
-            >
-              {language === "vi" ? "2. Hồ sơ học tập & Nguyện vọng" : "2. Academic Profile & Goals"}
-            </button>
-          </div>
+  const chipBtn = (active: boolean) =>
+    `min-h-[40px] px-4 rounded-full text-sm font-semibold transition-colors inline-flex items-center justify-center gap-1.5 ${
+      active
+        ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
+        : 'bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)] border border-[var(--md-sys-color-outline-variant)] hover:bg-[var(--md-sys-color-surface-container)]'
+    }`;
+
+  return (
+    <div className="space-y-5 sm:space-y-6 pb-16 max-w-full">
+      {/* Header & Tabs */}
+      <div className="cv-float-card p-4 sm:p-8 space-y-3 sm:space-y-4">
+        <div className="space-y-2">
+          <span className="cv-eyebrow hidden md:inline-flex">
+            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{vi ? 'Cơ sở khoa học: RIASEC (John Holland) & SCCT' : 'Scientific Framework: RIASEC (John Holland) & SCCT'}</span>
+          </span>
+          <h1 className="cv-heading text-xl sm:text-3xl">
+            {t.riasec.title}
+          </h1>
+          <p className="hidden md:block text-sm text-[var(--md-sys-color-on-surface-variant)] max-w-3xl leading-relaxed">
+            {t.riasec.subtitle}
+          </p>
+        </div>
+
+        {/* Segmented switcher */}
+        <div
+          role="tablist"
+          aria-label={vi ? 'Chọn phần' : 'Choose section'}
+          className="flex gap-1 p-1 rounded-full bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'riasec'}
+            onClick={() => setActiveTab('riasec')}
+            className={tabBtn(activeTab === 'riasec')}
+          >
+            {vi ? 'Trắc nghiệm RIASEC 24 câu' : 'RIASEC 24-question test'}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'profile'}
+            onClick={() => setActiveTab('profile')}
+            className={tabBtn(activeTab === 'profile')}
+          >
+            {vi ? 'Hồ sơ & Nguyện vọng' : 'Profile & Goals'}
+          </button>
         </div>
 
         {/* Retake Policy & Attempt Quota Banner */}
-        <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 text-xs text-amber-950 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <details className="md:hidden rounded-2xl bg-[var(--cv-amber-container)] text-[var(--cv-on-amber-container)] text-sm px-4">
+          <summary className="min-h-[44px] flex items-center gap-2 cursor-pointer font-semibold">
+            <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{vi ? 'Hướng dẫn & Chính sách thi lại (Miễn phí lần 1)' : 'Guide & Retake Policy (1st attempt free)'}</span>
+          </summary>
+          <div className="pb-3 space-y-2">
+            <div className="font-bold">
+              {t.riasec.freeFirstAttempt}{' '}
+              <span className="text-xs font-medium">
+                ({t.riasec.attemptUsed} <strong>{quotaInfo?.totalAttempts ?? 0}</strong> {vi ? 'lần' : 'times'})
+              </span>
+            </div>
+            <p className="text-[13px] leading-relaxed">{t.riasec.retakePrompt}</p>
+            <span className="inline-block text-xs font-bold bg-white/70 px-3 py-1.5 rounded-full">
+              {t.riasec.retakeCreditStatus} {quotaInfo?.retakeCredits ?? 0}
+            </span>
+          </div>
+        </details>
+
+        <div className="hidden md:flex p-4 rounded-2xl bg-[var(--cv-amber-container)] text-[var(--cv-on-amber-container)] text-sm flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div className="flex items-start gap-2.5">
-            <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+            <ShieldCheck className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
             <div className="space-y-0.5">
-              <div className="font-bold flex items-center gap-2">
+              <div className="font-bold flex flex-wrap items-center gap-x-2">
                 <span>{t.riasec.freeFirstAttempt}</span>
-                <span className="text-[11px] font-normal text-amber-800">
-                  ({t.riasec.attemptUsed} <strong>{quotaInfo?.totalAttempts ?? 0}</strong> {language === "vi" ? "lần" : "times"})
+                <span className="text-xs font-medium">
+                  ({t.riasec.attemptUsed} <strong>{quotaInfo?.totalAttempts ?? 0}</strong> {vi ? 'lần' : 'times'})
                 </span>
               </div>
-              <p className="text-amber-800 leading-relaxed">
+              <p className="text-[13px] leading-relaxed">
                 {t.riasec.retakePrompt}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="text-[11px] font-mono font-bold bg-white px-2.5 py-1 rounded-lg border border-amber-200 text-amber-900">
-              {t.riasec.retakeCreditStatus} {quotaInfo?.retakeCredits ?? 0}
-            </span>
-          </div>
+          <span className="shrink-0 text-xs font-bold bg-white/70 px-3 py-1.5 rounded-full">
+            {t.riasec.retakeCreditStatus} {quotaInfo?.retakeCredits ?? 0}
+          </span>
         </div>
 
         {quotaNotice && (
-          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0" />
+          <div role="alert" className="p-3 rounded-2xl bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] text-sm flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>{quotaNotice}</span>
           </div>
         )}
 
         {/* Progress Bar */}
-        <div className="space-y-1.5 pt-2 border-t border-slate-100">
-          <div className="flex items-center justify-between text-xs font-bold text-slate-700">
-            <span>{t.riasec.progress}: {answeredCount} / {RIASEC_QUESTIONS.length} {language === "vi" ? "câu" : "questions"}</span>
-            <span className="font-mono text-teal-700">{progressPercent}%</span>
+        <div className="space-y-2 pt-1">
+          <div className="flex items-center justify-between gap-2 text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+            <span>{t.riasec.progress}: {answeredCount} / {RIASEC_QUESTIONS.length} {vi ? 'câu' : 'questions'}</span>
+            <span className="font-mono text-[var(--md-sys-color-primary)]">{progressPercent}%</span>
           </div>
-          <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+          <div
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={progressPercent}
+            className="w-full h-2.5 rounded-full bg-[var(--md-sys-color-surface-container-high)] overflow-hidden"
+          >
             <div
-              className="h-full bg-teal-600 transition-all duration-300 rounded-full"
+              className="h-full bg-[var(--md-sys-color-primary)] transition-all duration-300 rounded-full"
               style={{ width: `${progressPercent}%` }}
             />
           </div>
         </div>
       </div>
 
+      {/* Saved indicator */}
+      <div role="status" aria-live="polite" className="sr-only">
+        {saveToast ? (vi ? 'Đã lưu' : 'Saved') : ''}
+      </div>
+      {saveToast && (
+        <div className="fixed left-1/2 -translate-x-1/2 bottom-[calc(88px+env(safe-area-inset-bottom))] md:bottom-6 z-40 px-4 min-h-[40px] inline-flex items-center gap-2 rounded-full bg-[var(--md-sys-color-inverse-surface,#322f2a)] text-[var(--md-sys-color-inverse-on-surface,#fff)] text-sm font-semibold shadow-lg" aria-hidden="true">
+          <Check className="w-4 h-4" />
+          <span>{vi ? 'Đã lưu' : 'Saved'}</span>
+        </div>
+      )}
+
       {/* TAB 1: RIASEC QUESTIONNAIRE */}
       {activeTab === 'riasec' && (
-        <div className="space-y-6">
-          {/* Top 3 RIASEC Summary Card (if answered > 0) */}
+        <div className="space-y-5">
+          {/* Top RIASEC Summary Card (when all answered) */}
           {answeredCount === RIASEC_QUESTIONS.length && profile.riasecAnswerCount === RIASEC_QUESTIONS.length && (
-            <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-xs space-y-4">
-              <h3 className="font-extrabold text-slate-900 text-sm flex items-center gap-2">
-                <BarChart3 className="w-4 h-4 text-teal-600" />
+            <div className="cv-tonal-card p-5 sm:p-6 space-y-4">
+              <h2 className="cv-heading text-lg flex items-center gap-2">
+                <BarChart3 className="w-5 h-5 text-[var(--md-sys-color-primary)]" aria-hidden="true" />
                 <span>{t.riasec.resultsTitle}</span>
-              </h3>
+              </h2>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
                 {sortedRiasec.map((code) => {
                   const info = RIASEC_INFO[code];
                   const score = profile.riasecScores[code] || 0;
                   return (
                     <div
                       key={code}
-                      className={`p-3 rounded-2xl border text-center space-y-1 ${info.bgLight}`}
+                      className={`p-3 rounded-2xl border text-center space-y-0.5 ${info.bgLight}`}
                     >
                       <div className="font-extrabold text-lg font-mono text-slate-900">
                         {code}
                       </div>
-                      <div className={`font-bold text-xs ${info.color}`}>
-                        {language === "vi" ? info.title.vi : info.title.en}
+                      <div className={`font-bold text-xs leading-tight ${info.color}`}>
+                        {vi ? info.title.vi : info.title.en}
                       </div>
                       <div className="font-extrabold text-sm text-slate-800">
-                        {score} {language === "vi" ? "đ" : "pts"}
+                        {score} {vi ? 'đ' : 'pts'}
                       </div>
                     </div>
                   );
@@ -326,139 +365,261 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
           )}
 
-          {/* Standard Questions List */}
-          <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-xs space-y-6">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-              <span className="text-xs font-bold text-slate-800">
-                {language === "vi"
-                  ? `Thang đo 5 mức độ: 1 (${t.riasec.scale1}) đến 5 (${t.riasec.scale5})`
-                  : `Rate each activity on a scale from 1 (${t.riasec.scale1}) to 5 (${t.riasec.scale5}).`}
-              </span>
+          {/* Scale legend + reset */}
+          <div className="cv-surface-card p-4 sm:p-5 space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)] leading-snug">
+                {vi
+                  ? 'Chọn mức độ em thích từng hoạt động dưới đây:'
+                  : 'Rate how much you like each activity below:'}
+              </p>
               <button
+                type="button"
                 onClick={handleResetData}
-                className="text-xs text-rose-600 hover:underline flex items-center gap-1 font-semibold cursor-pointer"
+                className="shrink-0 min-h-[44px] px-3 rounded-full text-sm font-semibold text-[var(--md-sys-color-error)] inline-flex items-center gap-1.5 hover:bg-[var(--md-sys-color-error-container)] transition-colors"
               >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>{language === "vi" ? "Làm mới kết quả" : "Reset results"}</span>
+                <RefreshCw className="w-4 h-4" aria-hidden="true" />
+                <span>{vi ? 'Làm mới' : 'Reset'}</span>
               </button>
             </div>
+            <div className="flex items-center justify-between gap-3 text-[13px] font-medium text-[var(--md-sys-color-on-surface-variant)]">
+              <span><strong className="text-[var(--md-sys-color-on-surface)]">1:</strong> {t.riasec.scale1}</span>
+              <span className="text-right"><strong className="text-[var(--md-sys-color-on-surface)]">5:</strong> {t.riasec.scale5}</span>
+            </div>
+          </div>
 
-            <div className="space-y-4">
-              {RIASEC_QUESTIONS.map((q, idx) => {
-                const ans = questionAnswers[q.id] || { rating: 0, hasTried: false };
-                const info = RIASEC_INFO[q.code];
+          {/* Holland methodology (collapsed on mobile) */}
+          <div className="hidden md:grid grid-cols-3 gap-3">
+            {GROUP_ORDER.map((code) => (
+              <div key={code} className={`p-3 rounded-2xl border space-y-1 ${RIASEC_INFO[code].bgLight}`}>
+                <div className={`font-bold text-sm ${RIASEC_INFO[code].color}`}>
+                  {code} – {vi ? RIASEC_INFO[code].title.vi : RIASEC_INFO[code].title.en}
+                </div>
+                <p className="text-xs leading-snug text-slate-800">
+                  {vi ? RIASEC_INFO[code].description.vi : RIASEC_INFO[code].description.en}
+                </p>
+              </div>
+            ))}
+          </div>
+          <details className="md:hidden cv-surface-card px-4">
+            <summary className="min-h-[44px] flex items-center cursor-pointer text-sm font-semibold">
+              {vi ? 'Giải thích 6 nhóm RIASEC' : 'Explain the 6 RIASEC groups'}
+            </summary>
+            <div className="pb-3 space-y-2">
+              {GROUP_ORDER.map((code) => (
+                <div key={code} className={`p-3 rounded-2xl border space-y-1 ${RIASEC_INFO[code].bgLight}`}>
+                  <div className={`font-bold text-sm ${RIASEC_INFO[code].color}`}>
+                    {code} – {vi ? RIASEC_INFO[code].title.vi : RIASEC_INFO[code].title.en}
+                  </div>
+                  <p className="text-xs leading-snug text-slate-800">
+                    {vi ? RIASEC_INFO[code].description.vi : RIASEC_INFO[code].description.en}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </details>
 
-                return (
-                  <div
-                    key={q.id}
-                    className={`p-4 rounded-2xl border transition-all ${
-                      ans.rating > 0
-                        ? 'bg-slate-50/70 border-slate-200'
-                        : 'bg-white border-slate-200 hover:border-teal-300'
-                    }`}
-                  >
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="space-y-1 max-w-2xl">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-xs font-bold text-slate-400">
-                            #{idx + 1}
-                          </span>
-                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${info.bgLight} ${info.color}`}>
-                            {language === "vi" ? `Nhóm ${q.code} - ${info.title.vi}` : `Group ${q.code} – ${info.title.en}`}
-                          </span>
-                        </div>
-                        <p className="text-xs sm:text-sm font-bold text-slate-900 leading-snug">
-                          {q.text[language]}
-                        </p>
-                        <p className="text-[11px] text-slate-500 italic">
-                          {language === "vi" ? `💡 Gợi ý thực tế: ${q.hint.vi}` : `💡 Practical example: ${q.hint.en}`}
-                        </p>
-                      </div>
+          {/* Group stepper */}
+          <div
+            className="flex gap-2 overflow-x-auto scrollbar-none -mx-1 px-1 md:hidden"
+            role="group"
+            aria-label={vi ? 'Chọn nhóm câu hỏi' : 'Choose question group'}
+          >
+            {GROUP_ORDER.map((code) => {
+              const done = RIASEC_QUESTIONS.filter((q) => q.code === code && questionAnswers[q.id]?.rating > 0).length;
+              const total = RIASEC_QUESTIONS.filter((q) => q.code === code).length;
+              const active = !showAllQuestions && activeGroup === code;
+              return (
+                <button
+                  key={code}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setShowAllQuestions(false);
+                    setActiveGroup(code);
+                  }}
+                  className={`shrink-0 min-h-[44px] px-4 rounded-full text-sm font-bold font-mono transition-colors ${
+                    active
+                      ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
+                      : done === total && total > 0
+                        ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
+                        : 'bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)] border border-[var(--md-sys-color-outline-variant)]'
+                  }`}
+                >
+                  {code} {done}/{total}
+                </button>
+              );
+            })}
+          </div>
 
-                      {/* 5-point Likert Scale Buttons */}
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {SCALE_OPTIONS.map((btn) => (
-                          <button
-                            key={btn.val}
-                            type="button"
-                            onClick={() =>
-                              handleAnswerQuestion(q.id, q.code, btn.val, ans.hasTried)
-                            }
-                            className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                              ans.rating === btn.val
-                                ? 'bg-teal-600 text-white shadow-xs scale-105'
-                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200 border border-slate-200'
-                            }`}
-                            title={btn.label}
-                          >
-                            <span className="sm:hidden">{btn.shortLabel}</span>
-                            <span className="hidden sm:inline">{btn.label}</span>
-                          </button>
-                        ))}
-                      </div>
+          {/* Questions */}
+          <div className="space-y-3">
+            {RIASEC_QUESTIONS.map((q, idx) => {
+              const hiddenOnMobile = !showAllQuestions && q.code !== activeGroup;
+              const ans = questionAnswers[q.id] || { rating: 0, hasTried: false };
+              const info = RIASEC_INFO[q.code];
+
+              return (
+                <div
+                  key={q.id}
+                  className={`cv-surface-card p-4 sm:p-5 space-y-3 ${hiddenOnMobile ? 'hidden md:block' : ''} ${
+                    ans.rating > 0 ? 'bg-[var(--md-sys-color-surface-container-low)]' : ''
+                  }`}
+                >
+                  <div className="flex items-start gap-3">
+                    <span className="shrink-0 min-w-9 h-9 px-2 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] text-xs font-bold font-mono inline-flex items-center justify-center">
+                      #{idx + 1}
+                    </span>
+                    <div className="min-w-0 space-y-1.5">
+                      <span className={`inline-block text-xs font-bold px-2.5 py-0.5 rounded-full border ${info.bgLight} ${info.color}`}>
+                        {vi ? `Nhóm ${q.code} - ${info.title.vi}` : `Group ${q.code} – ${info.title.en}`}
+                      </span>
+                      <p className="text-[15px] font-semibold text-[var(--md-sys-color-on-surface)] leading-snug">
+                        {q.text[language]}
+                      </p>
+                      <p className="text-[13px] text-[var(--md-sys-color-on-surface-variant)] leading-snug">
+                        {vi ? `💡 Gợi ý thực tế: ${q.hint.vi}` : `💡 Practical example: ${q.hint.en}`}
+                      </p>
                     </div>
                   </div>
-                );
-              })}
-            </div>
 
-            {/* Bottom Next Step Trigger */}
-            <div className="pt-6 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4">
-              <span className="text-xs text-slate-500">
-                {language === "vi" ? "Lần làm bài đầu tiên miễn phí 100%. Đổi ngôn ngữ giữa chừng không làm mất câu trả lời." : "First assessment is 100% free. Switching languages will not affect your answers."}
-              </span>
+                  {/* 5-point Likert Scale Buttons */}
+                  <div className="grid grid-cols-5 gap-1.5" role="radiogroup" aria-label={q.text[language]}>
+                    {SCALE_OPTIONS.map((btn) => {
+                      const active = ans.rating === btn.val;
+                      return (
+                        <button
+                          key={btn.val}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => handleAnswerQuestion(q.id, q.code, btn.val, ans.hasTried)}
+                          className={`min-h-[48px] rounded-2xl text-base font-bold transition-colors ${
+                            active
+                              ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
+                              : 'bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)] border border-[var(--md-sys-color-outline-variant)] hover:bg-[var(--md-sys-color-surface-container)]'
+                          }`}
+                          title={btn.label}
+                          aria-label={`${btn.shortLabel} – ${btn.label}`}
+                        >
+                          {btn.shortLabel}
+                        </button>
+                      );
+                    })}
+                  </div>
 
-              <button
-                disabled={isSubmittingAttempt || answeredCount !== RIASEC_QUESTIONS.length}
-                onClick={handleSubmitCompleteTest}
-                className="px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs shadow-md transition-all flex items-center gap-2"
-              >
-                <span>{isSubmittingAttempt ? (language === 'vi' ? 'Đang xác nhận kết quả...' : 'Validating results...') : (language === 'vi' ? 'Xem gợi ý nghề có giải thích' : 'View Recommended Careers')}</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
+                  {/* Tried-it checkbox */}
+                  <label
+                    className={`flex items-center gap-3 min-h-[44px] text-sm font-medium text-[var(--md-sys-color-on-surface)] ${
+                      ans.rating === 0 ? 'opacity-60' : 'cursor-pointer'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={ans.hasTried}
+                      disabled={ans.rating === 0}
+                      onChange={() => handleAnswerQuestion(q.id, q.code, ans.rating, !ans.hasTried)}
+                      className="w-5 h-5 shrink-0 accent-[var(--md-sys-color-primary)]"
+                    />
+                    <span>{vi ? 'Đã từng thử qua' : "I've tried this before"}</span>
+                  </label>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Group navigation (mobile) */}
+          <div className="md:hidden space-y-2">
+            {!showAllQuestions && (
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  disabled={activeGroup === GROUP_ORDER[0]}
+                  onClick={() => setActiveGroup(GROUP_ORDER[Math.max(0, GROUP_ORDER.indexOf(activeGroup) - 1)])}
+                  className="cv-btn cv-btn--outlined min-h-[44px] disabled:opacity-40"
+                >
+                  {vi ? 'Nhóm trước' : 'Previous group'}
+                </button>
+                <button
+                  type="button"
+                  disabled={activeGroup === GROUP_ORDER[GROUP_ORDER.length - 1]}
+                  onClick={() => setActiveGroup(GROUP_ORDER[Math.min(GROUP_ORDER.length - 1, GROUP_ORDER.indexOf(activeGroup) + 1)])}
+                  className="cv-btn cv-btn--filled min-h-[44px] disabled:opacity-40"
+                >
+                  <span>{vi ? 'Nhóm tiếp theo' : 'Next group'}</span>
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowAllQuestions((v) => !v)}
+              className="w-full min-h-[44px] text-sm font-medium text-[var(--md-sys-color-on-surface-variant)] underline underline-offset-2"
+            >
+              {showAllQuestions
+                ? (vi ? 'Quay lại từng nhóm' : 'Back to step-by-step')
+                : (vi ? 'Xem tất cả 24 câu' : 'Show all 24 questions')}
+            </button>
+          </div>
+
+          {/* Bottom Next Step Trigger */}
+          <div className="cv-tonal-card p-5 space-y-3">
+            <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+              {vi ? 'Lần làm bài đầu tiên miễn phí 100%. Đổi ngôn ngữ giữa chừng không làm mất câu trả lời.' : 'First assessment is 100% free. Switching languages will not affect your answers.'}
+            </p>
+            <button
+              type="button"
+              disabled={isSubmittingAttempt || answeredCount !== RIASEC_QUESTIONS.length}
+              onClick={handleSubmitCompleteTest}
+              className="cv-btn cv-btn--filled w-full sm:w-auto disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <span>{isSubmittingAttempt ? (vi ? 'Đang xác nhận kết quả...' : 'Validating results...') : (vi ? 'Xem gợi ý nghề có giải thích' : 'View Recommended Careers')}</span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </button>
           </div>
         </div>
       )}
 
       {/* TAB 2: ACADEMIC PROFILE & CONDITIONS */}
       {activeTab === 'profile' && (
-        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-xs space-y-8">
+        <div className="cv-surface-card p-5 sm:p-8 space-y-7">
           {/* Grade selection */}
-          <div className="space-y-3">
-            <label className="block text-sm font-bold text-slate-900">
-              {language === "vi" ? "1. Em đang là học sinh khối lớp mấy?" : "1. Which high school grade are you currently in?"}
-            </label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <fieldset className="space-y-3 min-w-0">
+            <legend className="cv-heading text-base">
+              {vi ? '1. Em đang là học sinh khối lớp mấy?' : '1. Which high school grade are you currently in?'}
+            </legend>
+            <div className="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-4 gap-2.5">
               {[
-                { id: 'lop_10', label: language === 'vi' ? 'Lớp 10 (Mới bắt đầu)' : 'Grade 10 (Foundation)' },
-                { id: 'lop_11', label: language === 'vi' ? 'Lớp 11 (Xây dựng năng lực)' : 'Grade 11 (Skill Building)' },
-                { id: 'lop_12', label: language === 'vi' ? 'Lớp 12 (Chuẩn bị tuyển sinh)' : 'Grade 12 (College Prep)' },
-                { id: 'da_tot_nghiep', label: language === 'vi' ? 'Đã tốt nghiệp / Thí sinh tự do' : 'Graduated / Independent' }
+                { id: 'lop_10', label: vi ? 'Lớp 10 (Mới bắt đầu)' : 'Grade 10 (Foundation)' },
+                { id: 'lop_11', label: vi ? 'Lớp 11 (Xây dựng năng lực)' : 'Grade 11 (Skill Building)' },
+                { id: 'lop_12', label: vi ? 'Lớp 12 (Chuẩn bị tuyển sinh)' : 'Grade 12 (College Prep)' },
+                { id: 'da_tot_nghiep', label: vi ? 'Đã tốt nghiệp / Thí sinh tự do' : 'Graduated / Independent' }
               ].map((g) => (
                 <button
+                  type="button"
                   key={g.id}
+                  aria-pressed={profile.grade === g.id}
                   onClick={() => handleUpdateField('grade', g.id as GradeLevel)}
-                  className={`p-3 rounded-2xl text-xs font-semibold text-left border transition-all ${
+                  className={`min-h-[56px] p-3 rounded-2xl text-sm text-left border transition-colors ${
                     profile.grade === g.id
-                      ? 'bg-teal-50 border-teal-600 text-teal-900 ring-2 ring-teal-200 font-bold'
-                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                      ? 'bg-[var(--md-sys-color-primary-container)] border-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary-container)] font-bold'
+                      : 'bg-[var(--md-sys-color-surface-container-low)] border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] font-semibold hover:bg-[var(--md-sys-color-surface-container)]'
                   }`}
                 >
                   {g.label}
                 </button>
               ))}
             </div>
-          </div>
+          </fieldset>
 
           {/* Favorite Subjects */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <label className="block text-sm font-bold text-slate-900">
-                {language === "vi" ? "2. Các môn học em cảm thấy yêu thích hoặc có hứng thú nhất (Chọn tối đa 4 môn)" : "2. Academic subjects you enjoy or excel at (Select up to 4)"}
-              </label>
-              <span className="text-xs text-slate-400">
-                {profile.favoriteSubjects.length} {language === "vi" ? "môn đã chọn" : "selected"}
+          <fieldset className="space-y-3 min-w-0">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <legend className="cv-heading text-base">
+                {vi ? '2. Các môn học em yêu thích hoặc có hứng thú nhất (Chọn tối đa 4 môn)' : '2. Academic subjects you enjoy or excel at (Select up to 4)'}
+              </legend>
+              <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+                {profile.favoriteSubjects.length} {vi ? 'môn đã chọn' : 'selected'}
               </span>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -477,7 +638,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   profile.favoriteSubjects.includes(enSubjects[idx]);
                 return (
                   <button
+                    type="button"
                     key={sub}
+                    aria-pressed={isSelected}
                     onClick={() => {
                       const current = [...profile.favoriteSubjects];
                       const existingIdx = current.findIndex(
@@ -490,63 +653,84 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       }
                       handleUpdateField('favoriteSubjects', current);
                     }}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
-                      isSelected
-                        ? 'bg-teal-600 text-white shadow-xs'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200'
-                    }`}
+                    className={chipBtn(isSelected)}
                   >
-                    {isSelected ? `✓ ${sub}` : sub}
+                    {isSelected && <Check className="w-4 h-4" aria-hidden="true" />}
+                    <span>{sub}</span>
                   </button>
                 );
               })}
             </div>
-          </div>
+          </fieldset>
 
           {/* Estimated Score & Target Combination */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
             <div className="space-y-2">
-              <label className="block text-sm font-bold text-slate-900">
-                {language === "vi" ? "3. Điểm thi tốt nghiệp THPT dự kiến (Thang 30):" : "3. Estimated Graduation Exam Score (Scale 30):"}
+              <label htmlFor="profile-score" className="block cv-heading text-base">
+                {vi ? '3. Điểm thi tốt nghiệp THPT dự kiến (Thang 30):' : '3. Estimated Graduation Exam Score (Scale 30):'}
               </label>
               <input
+                id="profile-score"
                 type="number"
+                inputMode="decimal"
                 min={10}
                 max={30}
                 step={0.25}
                 value={profile.estimatedScore || 24}
                 onChange={(e) => handleUpdateField('estimatedScore', parseFloat(e.target.value) || 24)}
-                className="w-full p-2.5 rounded-xl border border-slate-300 font-mono font-bold text-slate-900 text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none"
+                className={`${FIELD_CLASS} font-mono font-bold`}
               />
-              <span className="text-[11px] text-slate-500">{language === "vi" ? "Dùng để gợi ý danh sách trường vừa sức năm 2024–2025." : "Used to suggest realistic target universities for 2024–2025."}</span>
+              <p className="text-[13px] text-[var(--md-sys-color-on-surface-variant)]">{vi ? 'Dùng để gợi ý danh sách trường vừa sức năm 2024–2025.' : 'Used to suggest realistic target universities for 2024–2025.'}</p>
             </div>
 
             <div className="space-y-2">
-              <label className="block text-sm font-bold text-slate-900">
-                {language === "vi" ? "4. Tổ hợp môn xét tuyển mục tiêu:" : "4. Target Subject Combinations:"}
+              <label htmlFor="profile-combos" className="block cv-heading text-base">
+                {vi ? '4. Tổ hợp môn xét tuyển mục tiêu:' : '4. Target Subject Combinations:'}
               </label>
               <input
+                id="profile-combos"
                 type="text"
                 value={(profile.targetCombinations || ['A00', 'D01']).join(', ')}
                 onChange={(e) => handleUpdateField('targetCombinations', e.target.value.split(',').map(s => s.trim()))}
-                placeholder={language === "vi" ? "Ví dụ: A00, A01, D01, K01..." : "E.g.: A00, A01, D01, K01..."}
-                className="w-full p-2.5 rounded-xl border border-slate-300 font-mono text-slate-900 text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none"
+                placeholder={vi ? 'Ví dụ: A00, A01, D01, K01...' : 'E.g.: A00, A01, D01, K01...'}
+                className={`${FIELD_CLASS} font-mono`}
               />
-              <span className="text-[11px] text-slate-500">{language === "vi" ? "Bao gồm cả các tổ hợp mới 2025 (K01 Toán-Lý-Tin)." : "Includes new 2025 combinations (K01 Math-Physics-Informatics)."}</span>
+              <p className="text-[13px] text-[var(--md-sys-color-on-surface-variant)]">{vi ? 'Bao gồm cả các tổ hợp mới 2025 (K01 Toán-Lý-Tin).' : 'Includes new 2025 combinations (K01 Math-Physics-Informatics).'}</p>
             </div>
           </div>
 
+          {/* Secondary actions */}
+          <div className="flex flex-wrap gap-2 pt-1">
+            <button
+              type="button"
+              onClick={handleResetData}
+              className="cv-btn cv-btn--outlined min-h-[44px]"
+            >
+              <RefreshCw className="w-4 h-4" aria-hidden="true" />
+              <span>{vi ? 'Làm mới kết quả' : 'Reset results'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => exportProfileToJson(profile)}
+              className="cv-btn cv-btn--tonal min-h-[44px]"
+            >
+              <Download className="w-4 h-4" aria-hidden="true" />
+              <span>{vi ? 'Xuất hồ sơ JSON' : 'Export profile JSON'}</span>
+            </button>
+          </div>
+
           {/* Next Step */}
-          <div className="pt-6 border-t border-slate-200 flex items-center justify-between">
-            <span className="text-xs text-slate-500">
-              {language === "vi" ? "Thông tin học tập được đồng bộ vào tài khoản trên Supabase." : "Academic details are synced to your account in Supabase."}
+          <div className="pt-5 border-t border-[var(--md-sys-color-outline-variant)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <span className="text-[13px] text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+              {vi ? 'Thông tin học tập được đồng bộ vào tài khoản trên Supabase.' : 'Academic details are synced to your account in Supabase.'}
             </span>
             <button
+              type="button"
               onClick={onGoToRecommendations}
-              className="px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs shadow-md flex items-center gap-2"
+              className="cv-btn cv-btn--filled w-full sm:w-auto"
             >
-              <span>{language === "vi" ? "Xem gợi ý ngành & nghề phù hợp" : "View Matching Careers & Majors"}</span>
-              <ArrowRight className="w-4 h-4" />
+              <span>{vi ? 'Xem gợi ý ngành & nghề phù hợp' : 'View Matching Careers & Majors'}</span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
         </div>

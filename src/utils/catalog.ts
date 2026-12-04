@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { EnterpriseBatch } from '../types';
 import { ENTERPRISE_PARTNERS } from '../data/enterprisePartners';
+import { resolveApiUrl } from './apiBase';
 export const enterpriseCatalog:EnterpriseBatch[]=[];
 export const catalogState:{source:'database'|'bundled'|'unavailable'; loading:boolean}={source:'unavailable', loading:false};
 
@@ -32,7 +33,7 @@ export function useCatalogVersion() {
 // Local catalogs are a versioned cache. If the database is available it supplies the current records.
 export async function loadCatalog(){
  const readPage=async(page:number)=>{
-  const response=await fetch(`/api/account?action=catalog&page=${page}`,{signal:AbortSignal.timeout(12000)});
+  const response=await fetch(resolveApiUrl(`/api/account?action=catalog&page=${page}`),{signal:AbortSignal.timeout(12000)});
   if(!response.ok)throw new Error('Không tải được danh mục từ database.');
   const result=await response.json();if(!result.success||!Array.isArray(result.data)||result.page!==page||!Number.isSafeInteger(result.totalRecords)||result.totalRecords<0||result.pageSize!==500)throw new Error('Danh mục không hợp lệ.');return result;
  };

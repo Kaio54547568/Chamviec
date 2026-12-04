@@ -1,4 +1,8 @@
 @import "tailwindcss";
-
+@import "./styles/kaio/fonts.css";
+@import "./styles/kaio/tokens.css";
+@import "./styles/kaio/typescale.css";
+@import "./styles/kaio/components.css" layer(components);
 @import "./interface.css";
+@import "./styles/chamviec-theme.css";
 @import "./components/navbar.css";

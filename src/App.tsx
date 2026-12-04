@@ -6,7 +6,7 @@ import { DEFAULT_PROFILE } from './utils/storage';
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { Navbar } from './components/Navbar';
 import { StudentProfile } from './types';
 import { loadStudentProfile, saveStudentProfile } from './utils/storage';
@@ -24,6 +24,7 @@ const UniversityAdmissionsView = lazy(() => import('./components/UniversityAdmis
 const VideoStoriesView = lazy(() => import('./components/VideoStoriesView').then(m => ({ default: m.VideoStoriesView })));
 const ReportView = lazy(() => import('./components/ReportView').then(m => ({ default: m.ReportView })));
 const AdminView = lazy(() => import('./components/DatabaseAdminView').then(m => ({ default: m.DatabaseAdminView })));
+const PrivacyPolicyView = lazy(() => import('./components/PrivacyPolicyView').then(m => ({ default: m.PrivacyPolicyView })));
 const PhuongAssistantModal = lazy(() => import('./components/PhuongAssistantModal').then(m => ({ default: m.PhuongAssistantModal })));
 
 export default function App() {
@@ -38,6 +39,8 @@ export default function App() {
       const urlParams = new URLSearchParams(window.location.search);
       const tab = urlParams.get('tab');
       if (tab) return tab;
+      const pathname = window.location.pathname.replace(/\/+$/, '');
+      if (pathname === '/privacy') return 'privacy';
     }
     return 'home';
   });
@@ -47,12 +50,36 @@ export default function App() {
   const [isChamAiOpen, setIsChamAiOpen] = useState(false);
   const [hasLoadedChamAi, setHasLoadedChamAi] = useState(false);
   const [chamAiInitialPrompt, setChamAiInitialPrompt] = useState<string | null>(null);
+  const [isMoreOpen, setIsMoreOpen] = useState(false);
+
+  // Visited tabs (no consecutive duplicates, capped) for the Android hardware back button
+  const tabHistoryRef = useRef<string[]>([currentTab]);
+  const pushTabHistory = (tab: string) => {
+    const h = tabHistoryRef.current;
+    if (h[h.length - 1] === tab) return;
+    h.push(tab);
+    if (h.length > 30) h.splice(0, h.length - 30);
+  };
+
+  // Latest UI state for the (once-registered) back-button listener
+  const backStateRef = useRef({ isChamAiOpen, isMoreOpen, isAssistantOpen, currentTab });
+  backStateRef.current = { isChamAiOpen, isMoreOpen, isAssistantOpen, currentTab };
+
+  // Light theme lock: OS dark mode must never clash with light Tailwind utilities
+  useEffect(() => {
+    document.documentElement.dataset.theme = 'light';
+  }, []);
 
   // Synchronize tab state with URL query without losing lang parameter
   const handleNavigateTab = (tab: string) => {
     setCurrentTab(tab);
+    setIsMoreOpen(false);
+    pushTabHistory(tab);
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
+      if (url.pathname.replace(/\/+$/, '') === '/privacy') {
+        url.pathname = '/';
+      }
       url.searchParams.set('tab', tab);
       window.history.pushState({}, '', url.toString());
     }
@@ -63,12 +90,66 @@ export default function App() {
     const handlePopState = () => {
       if (typeof window !== 'undefined') {
         const urlParams = new URLSearchParams(window.location.search);
-        const tab = urlParams.get('tab') || 'home';
-        setCurrentTab(tab);
+        const tabParam = urlParams.get('tab');
+        if (tabParam) {
+          pushTabHistory(tabParam);
+          setCurrentTab(tabParam);
+          return;
+        }
+        const pathname = window.location.pathname.replace(/\/+$/, '');
+        const next = pathname === '/privacy' ? 'privacy' : 'home';
+        pushTabHistory(next);
+        setCurrentTab(next);
       }
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  // Capacitor hardware back button: close overlays first, then walk tab history, then exit
+  useEffect(() => {
+    const switchTab = (tab: string) => {
+      setCurrentTab(tab);
+      const url = new URL(window.location.href);
+      if (url.pathname.replace(/\/+$/, '') === '/privacy') url.pathname = '/';
+      url.searchParams.set('tab', tab);
+      window.history.replaceState({}, '', url.toString());
+      window.scrollTo({ top: 0 });
+    };
+    const handleBack = (event: Event) => {
+      const st = backStateRef.current;
+      if (st.isChamAiOpen) {
+        event.preventDefault();
+        setIsChamAiOpen(false);
+        return;
+      }
+      if (st.isMoreOpen) {
+        event.preventDefault();
+        setIsMoreOpen(false);
+        return;
+      }
+      if (st.isAssistantOpen) {
+        event.preventDefault();
+        setIsAssistantOpen(false);
+        return;
+      }
+      const history = tabHistoryRef.current;
+      if (history.length > 1) {
+        history.pop();
+        const previous = history[history.length - 1];
+        event.preventDefault();
+        switchTab(previous);
+        return;
+      }
+      if (st.currentTab !== 'home') {
+        event.preventDefault();
+        switchTab('home');
+        return;
+      }
+      // Already home with nothing open: leave defaultPrevented false so the app exits.
+    };
+    window.addEventListener('chamviec:back', handleBack);
+    return () => window.removeEventListener('chamviec:back', handleBack);
   }, []);
 
   // Always save profile changes locally so guests have full persistence
@@ -144,19 +225,21 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans selection:bg-teal-500 selection:text-white">
+    <div className="min-h-dvh flex flex-col bg-(--md-sys-color-surface) text-(--md-sys-color-on-surface) font-(family-name:--font-body)">
       {/* Top Navigation */}
       <Navbar
         currentTab={currentTab}
         setCurrentTab={handleNavigateTab}
         profile={profile}
         onOpenAssistant={handleOpenChamAi}
+        isMoreOpen={isMoreOpen}
+        setIsMoreOpen={setIsMoreOpen}
       />
 
       {profileError && <p role="alert" className="p-3 text-rose-700">{profileError}</p>}
       {/* Main Content Area */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8">
-        <Suspense fallback={<p role="status" className="py-10 text-center">{language === 'vi' ? 'Đang tải…' : 'Loading…'}</p>}>
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-8 pb-8">
+        <Suspense fallback={<p role="status" className="py-10 text-center text-(--md-sys-color-on-surface-variant)">{language === 'vi' ? 'Đang tải…' : 'Loading…'}</p>}>
         {currentTab === 'home' && (
           <HomeView
             onStartDiscovery={() => handleNavigateTab('profile')}
@@ -223,6 +306,10 @@ export default function App() {
         {currentTab === 'admin' && (
           <AdminView />
         )}
+
+        {currentTab === 'privacy' && (
+          <PrivacyPolicyView onBack={() => handleNavigateTab('home')} />
+        )}
         </Suspense>
       </main>
 
@@ -243,20 +330,14 @@ export default function App() {
         <button
           onClick={handleOpenChamAi}
           aria-label={language === 'vi' ? 'Mở CHẠM AI Trợ lý hướng nghiệp' : 'Open CHẠM AI Career Assistant'}
-          className="chat-launcher fixed bottom-5 right-5 z-40 flex items-center gap-2.5 px-4 py-3 rounded-full bg-gradient-to-r from-teal-700 via-teal-800 to-emerald-800 text-white shadow-xl hover:shadow-2xl hover:scale-105 active:scale-95 transition-all duration-200 group border border-teal-400/40 cursor-pointer"
+          className="chat-launcher cv-ai-fab fixed bottom-[calc(84px+env(safe-area-inset-bottom))] right-4 md:bottom-6 md:right-6 z-40"
         >
-          <div className="relative w-8 h-8 rounded-full bg-white p-0.5 flex items-center justify-center shadow-xs">
-            <img src="/logo.png" alt="CHẠM AI" width={32} height={32} className="w-full h-full object-contain" />
-            <span className="absolute -top-1 -right-1 w-3 h-3 bg-amber-400 rounded-full animate-ping"></span>
-            <span className="absolute -top-1 -right-1 w-3 h-3 bg-amber-400 rounded-full border-2 border-teal-900"></span>
-          </div>
-          <div className="text-left hidden sm:block">
-            <div className="text-xs font-black tracking-tight text-white flex items-center gap-1">
-              <span>CHẠM AI</span>
-              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-            </div>
-            <div className="text-[10px] text-teal-200 font-medium">{language === 'vi' ? 'Bạn đồng hành hướng nghiệp' : 'Career Companion'}</div>
-          </div>
+          <span className="cv-ai-fab__logo">
+            <img src="/logo.png" alt="" width={32} height={32} />
+            <span className="cv-ai-fab__dot" aria-hidden="true" />
+          </span>
+          <span className="cv-ai-fab__label">CHẠM AI</span>
+          <Sparkles className="w-4 h-4 text-amber-200" aria-hidden="true" />
         </button>
       )}
 
@@ -271,52 +352,80 @@ export default function App() {
       </Suspense>
 
       {/* Footer */}
-      <footer className="bg-white border-t border-slate-200 mt-auto py-8 text-xs text-slate-500">
+      <footer className="mt-auto pt-4 pb-[calc(88px+env(safe-area-inset-bottom))] md:pt-8 md:pb-8 text-xs border-t bg-(--md-sys-color-surface-container-low) border-(--md-sys-color-outline-variant) text-(--md-sys-color-on-surface-variant)">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          {/* Compact mobile footer */}
+          <div className="md:hidden space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold text-sm text-(--md-sys-color-ink) cv-font-display">CHẠM VIỆC</span>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => handleNavigateTab('privacy')}
+                  className="footer-link min-h-[44px] px-2"
+                >
+                  {t.footer.privacyPolicy}
+                </button>
+                {user?.role === 'admin' && <button
+                  onClick={() => handleNavigateTab('admin')}
+                  className="footer-link min-h-[44px] px-2"
+                >
+                  {t.footer.audit}
+                </button>}
+              </div>
+            </div>
+            <p className="text-[11px] leading-snug line-clamp-2">{t.footer.disclaimer}</p>
+          </div>
+
+          <div className="hidden md:flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <div className="flex items-center gap-2.5 font-bold text-slate-800 text-sm">
-                <img 
-                  src="/logo.png" 
-                  alt="CHẠM VIỆC Logo" 
-                  className="w-7 h-7 rounded-lg object-contain bg-white p-0.5 border border-slate-200 shadow-2xs" 
+              <div className="flex items-center gap-2.5 font-bold text-(--md-sys-color-ink) text-sm cv-font-display">
+                <img
+                  src="/logo.png"
+                  alt="CHẠM VIỆC Logo"
+                  className="w-8 h-8 rounded-xl object-contain bg-white p-0.5 border border-(--md-sys-color-outline-variant)"
                 />
                 <span>{t.footer.subtitle}</span>
               </div>
-              <p className="mt-1 text-slate-500">
+              <p className="mt-1 text-(--md-sys-color-on-surface-variant)">
                 {language === 'vi' ? 'Thông điệp: ' : 'Motto: '}
                 <strong>{t.footer.message}</strong>
               </p>
             </div>
 
-            <div className="flex items-center gap-4 text-xs">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
               <button
                 onClick={() => handleNavigateTab('profile')}
-                className="hover:text-teal-700 underline font-medium"
+                className="footer-link"
               >
                 {t.footer.selfExplore}
               </button>
               <button
                 onClick={() => handleNavigateTab('admissions')}
-                className="hover:text-teal-700 underline font-medium"
+                className="footer-link"
               >
                 {t.footer.cutoffs}
               </button>
+              <button
+                onClick={() => handleNavigateTab('privacy')}
+                className="footer-link"
+              >
+                {t.footer.privacyPolicy}
+              </button>
               {user?.role === 'admin' && <button
                 onClick={() => handleNavigateTab('admin')}
-                className="hover:text-teal-700 underline font-medium"
+                className="footer-link"
               >
                 {t.footer.audit}
               </button>}
             </div>
           </div>
 
-          <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-slate-400">
+          <div className="hidden md:flex pt-4 border-t border-(--md-sys-color-outline-variant) flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-(--md-sys-color-on-surface-variant)">
             <div>
               {t.footer.disclaimer}
             </div>
             <div className="flex items-center gap-1 shrink-0">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+              <ShieldCheck className="w-4 h-4 text-(--md-sys-color-primary)" />
               <span>{t.footer.privacyNote}</span>
             </div>
           </div>

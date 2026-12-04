@@ -6,5 +6,18 @@ coverage/
 *.log
 .env*
 !.env.example
+!.env.capacitor
 .admission-source-cache/
 __pycache__/
+
+# Android Capacitor build artifacts, generated web bundle, local config & signing secrets
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/keystore.properties
+android/app/src/main/assets/public/
+*.jks
+*.keystore
+*.aab
+*.apk

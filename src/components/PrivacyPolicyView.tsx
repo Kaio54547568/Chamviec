@@ -1,0 +1,409 @@
+import React from 'react';
+import {
+  ShieldCheck,
+  HardDrive,
+  ClipboardList,
+  Bot,
+  Globe,
+  Users,
+  Trash2,
+  Mail,
+  ArrowLeft,
+  ExternalLink,
+  AlertTriangle,
+  Lock,
+} from 'lucide-react';
+import { useLanguage } from '../i18n/LanguageContext';
+
+interface PrivacyPolicyViewProps {
+  onBack?: () => void;
+}
+
+export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({ onBack }) => {
+  const { language } = useLanguage();
+  const vi = language === 'vi';
+
+  const developerName = vi
+    ? 'Kaio Works (phối hợp cùng Nhóm dự án CHẠM VIỆC)'
+    : 'Kaio Works (in collaboration with CHẠM VIỆC Project Team)';
+  const supportEmail = 'jenniferha311@gmail.com';
+
+  return (
+    <div className="max-w-4xl mx-auto space-y-4 sm:space-y-6 pb-16 overflow-x-clip">
+      {/* Header Banner */}
+      <div className="cv-float-card p-5 sm:p-8 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {onBack ? (
+            <button
+              type="button"
+              onClick={onBack}
+              className="cv-btn cv-btn--tonal !min-h-[44px] !px-4 !text-[13px]"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>{vi ? 'Quay lại trang chủ' : 'Back to Home'}</span>
+            </button>
+          ) : (
+            <span />
+          )}
+
+          <a
+            href="/privacy.html"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="cv-btn cv-btn--outlined !min-h-[44px] !px-4 !text-[13px]"
+          >
+            <span>{vi ? 'Mở bản trang tĩnh (/privacy)' : 'Open Static Page (/privacy)'}</span>
+            <ExternalLink className="w-4 h-4" />
+          </a>
+        </div>
+
+        <div className="space-y-2">
+          <div className="cv-eyebrow">
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              {vi
+                ? 'CHẠM VIỆC - Hướng Nghiệp • Chính sách Bảo mật'
+                : 'CHẠM VIỆC - Career Guidance • Privacy & Safety'}
+            </span>
+          </div>
+          <h1 className="cv-heading text-2xl sm:text-3xl">
+            {vi ? 'Chính sách Quyền riêng tư' : 'Privacy Policy'}
+          </h1>
+          <p className="text-sm leading-relaxed max-w-2xl text-[var(--md-sys-color-on-surface-variant)]">
+            {vi
+              ? 'Minh bạch về cách ứng dụng CHẠM VIỆC xử lý dữ liệu học sinh THPT ở Chế độ Khách (v1), lưu trữ cục bộ, trợ lý CHẠM AI và các biểu mẫu đăng ký tự nguyện.'
+              : 'Transparent overview of how CHẠM VIỆC handles high school student data in Guest Mode (v1), on-device local storage, CHẠM AI, and optional registration forms.'}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-sm">
+          <div className="cv-tonal-card p-4 space-y-1 break-words">
+            <div className="text-xs text-[var(--md-sys-color-on-surface-variant)] font-semibold">
+              {vi ? 'Đơn vị phát triển / Tổ chức:' : 'Developer / Organization:'}
+            </div>
+            <div className="font-bold text-[var(--md-sys-color-ink)] break-words">{developerName}</div>
+          </div>
+          <div className="cv-tonal-card p-4 space-y-1 break-words">
+            <div className="text-xs text-[var(--md-sys-color-on-surface-variant)] font-semibold">
+              {vi ? 'Email hỗ trợ & xóa dữ liệu:' : 'Support & Data Deletion Email:'}
+            </div>
+            <a
+              href={`mailto:${supportEmail}`}
+              className="inline-block font-bold text-[var(--md-sys-color-primary)] underline underline-offset-2 break-all"
+            >
+              {supportEmail}
+            </a>
+          </div>
+        </div>
+      </div>
+
+      {/* Quick Highlights */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="cv-surface-card p-4 sm:p-5 space-y-1.5">
+          <div className="cv-heading flex items-center gap-2 text-sm">
+            <Lock className="w-4 h-4 text-[var(--md-sys-color-primary)] shrink-0" />
+            <span>{vi ? 'Chế độ Khách v1 — Không cần tài khoản' : 'Guest Mode v1 — No Account Required'}</span>
+          </div>
+          <p className="text-sm text-[var(--md-sys-color-on-surface)] leading-relaxed">
+            {vi
+              ? 'Học sinh có thể làm trắc nghiệm RIASEC, thử nghề 3D, tra cứu điểm chuẩn và hỏi CHẠM AI ngay mà không cần đăng ký hay đăng nhập.'
+              : 'Students can take the RIASEC assessment, try 3D career labs, browse cutoffs, and chat with CHẠM AI without creating an account or signing in.'}
+          </p>
+        </div>
+
+        <div className="cv-surface-card p-4 sm:p-5 space-y-1.5">
+          <div className="cv-heading flex items-center gap-2 text-sm">
+            <ShieldCheck className="w-4 h-4 text-[var(--md-sys-color-primary)] shrink-0" />
+            <span>{vi ? 'Không quảng cáo • Không bán dữ liệu' : 'No Ads • No Data Selling'}</span>
+          </div>
+          <p className="text-sm text-[var(--md-sys-color-on-surface)] leading-relaxed">
+            {vi
+              ? 'Ứng dụng không gắn SDK quảng cáo bên thứ ba, không thu thập CCCD, vị trí GPS, danh bạ, camera hay micro và không bán dữ liệu học sinh.'
+              : 'The app contains no third-party advertising SDKs, never collects national IDs, GPS location, contacts, camera or microphone data, and never sells user data.'}
+          </p>
+        </div>
+      </div>
+
+      {/* Section 1: Local Storage */}
+      <section className="cv-surface-card p-5 sm:p-7 space-y-3">
+        <div className="flex items-center gap-2.5">
+          <div className="w-10 h-10 rounded-xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
+            <HardDrive className="w-5 h-5" />
+          </div>
+          <h2 className="cv-heading text-base sm:text-lg">
+            {vi
+              ? '1. Dữ liệu lưu cục bộ trên thiết bị'
+              : '1. On-Device Local Storage'}
+          </h2>
+        </div>
+        <p className="text-sm text-[var(--md-sys-color-on-surface)] leading-relaxed">
+          {vi
+            ? 'Ở phiên bản v1, toàn bộ tiến trình khám phá hướng nghiệp được lưu ngay trên thiết bị của bạn thông qua bộ nhớ cục bộ (localStorage và sessionStorage):'
+            : 'In v1, your career exploration progress is saved directly on your device using local storage (localStorage and sessionStorage):'}
+        </p>
+        <ul className="list-disc pl-5 space-y-2 text-sm text-[var(--md-sys-color-on-surface)] leading-relaxed">
+          <li>
+            <strong className="text-[var(--md-sys-color-ink)]">
+              {vi ? 'Hồ sơ hướng nghiệp học sinh' : 'Student Career Profile'}
+            </strong>{' '}
+            (<code className="bg-[var(--md-sys-color-surface-container)] px-1.5 py-0.5 rounded text-xs break-all">cham_viec_student_profile_v2</code>):{' '}
+            {vi
+              ? 'Khối lớp, môn học yêu thích, thế mạnh học tập, hoạt động ngoại khóa, giá trị nghề nghiệp, khu vực/tỉnh thành mong muốn, mức học phí tham khảo, quan tâm học bổng, điểm thi dự kiến, tổ hợp môn mục tiêu, điểm RIASEC, nghề/ngành/trường/video đã lưu, nhiệm vụ 3D đã làm, ghi chú và bài phản tư.'
+              : 'Grade level, favorite subjects, academic strengths, activities, career values, preferred regions/provinces, tuition budget, scholarship interest, estimated score, target combinations, RIASEC scores, saved careers/majors/universities/videos, completed labs, notes, and reflections.'}
+          </li>
+          <li>
+            <strong className="text-[var(--md-sys-color-ink)]">
+              {vi ? 'Câu trả lời khảo sát RIASEC' : 'RIASEC Assessment Responses'}
+            </strong>{' '}
+            (<code className="bg-[var(--md-sys-color-surface-container)] px-1.5 py-0.5 rounded text-xs break-all">cham_viec_riasec_answers</code>):{' '}
+            {vi
+              ? '24 câu trả lời sở thích nghề nghiệp và khóa phiên tạm thời (cham_viec_test_idem_key) giúp tránh gửi trùng lặp.'
+              : 'Your 24 interest ratings and a temporary session retry key (cham_viec_test_idem_key).'}
+          </li>
+          <li>
+            <strong className="text-[var(--md-sys-color-ink)]">
+              {vi ? 'Tùy chọn & báo cáo nội dung AI' : 'Preferences & AI Content Reports'}
+            </strong>{' '}
+            (<code className="bg-[var(--md-sys-color-surface-container)] px-1.5 py-0.5 rounded text-xs break-all">cham_viec_lang</code>,{' '}
+            <code className="bg-[var(--md-sys-color-surface-container)] px-1.5 py-0.5 rounded text-xs break-all">cham_lab_quality</code>,{' '}
+            <code className="bg-[var(--md-sys-color-surface-container)] px-1.5 py-0.5 rounded text-xs break-all">cham_viec_ai_reports</code>):{' '}
+            {vi
+              ? 'Ngôn ngữ hiển thị, chất lượng đồ họa xưởng 3D và lịch sử các phản hồi CHẠM AI bạn đã báo cáo/ẩn trên thiết bị.'
+              : 'Interface language, 3D lab graphics quality, and local records of CHẠM AI replies you have reported or hidden.'}
+          </li>
+        </ul>
+      </section>
+
+      {/* Section 2: Voluntary Forms */}
+      <section className="cv-surface-card p-5 sm:p-7 space-y-4">
+        <div className="flex items-center gap-2.5">
+          <div className="w-10 h-10 rounded-xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
+            <ClipboardList className="w-5 h-5" />
+          </div>
+          <h2 className="cv-heading text-base sm:text-lg">
+            {vi
+              ? '2. Thông tin tự nguyện qua biểu mẫu đăng ký'
+              : '2. Optional Registration Forms'}
+          </h2>
+        </div>
+
+        <div className="cv-tonal-card space-y-2 p-4">
+          <h3 className="cv-heading text-sm">
+            {vi
+              ? 'A. Đăng ký Trải nghiệm Doanh nghiệp (Sự kiện trực tiếp ngoài đời thực)'
+              : 'A. Enterprise Experience Registration (Offline In-Person Visits)'}
+          </h3>
+          <p className="text-sm text-[var(--md-sys-color-on-surface)] leading-relaxed">
+            {vi
+              ? 'Khi bạn tự nguyện đăng ký tham gia chuyến tham quan doanh nghiệp thực tế, biểu mẫu thu thập: Họ và tên học sinh, Trường THPT, Khối lớp, Email liên hệ, Số điện thoại (không bắt buộc với học sinh quốc tế), Trạng thái học sinh quốc tế, và thông tin tùy chọn gồm Họ tên & Số điện thoại Phụ huynh/Người giám hộ (cho học sinh dưới 18 tuổi) cùng Ghi chú/nguyện vọng đặc biệt.'
+              : 'When you voluntarily enroll in an offline site visit, the form collects: student full name, high school name, grade level, contact email, phone number (optional for international students), international student flag, optional Parent/Guardian name and phone number (for students under 18), and optional special requests/notes.'}
+          </p>
+          <p className="text-[13px] text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+            {vi
+              ? 'Mục đích: Xếp suất tham gia, cấp mã phiếu trải nghiệm, phối hợp tổ chức và bảo đảm an toàn thực địa cùng doanh nghiệp đối tác. Các đợt trải nghiệm là sự kiện giáo dục trực tiếp (offline), không phải sản phẩm số hay giao dịch mua trong ứng dụng.'
+              : 'Purpose: Seat reservation, pass code issuance, safety coordination, and trip communication with students, guardians, and host organizations. Visits are offline educational events, not digital goods or in-app purchases.'}
+          </p>
+        </div>
+
+        <div className="cv-tonal-card space-y-2 p-4">
+          <h3 className="cv-heading text-sm">
+            {vi
+              ? 'B. Đăng ký nhận Tài khoản Tiếng Anh miễn phí (EIE Education)'
+              : 'B. EIE Education Free Academic English Account Registration'}
+          </h3>
+          <p className="text-sm text-[var(--md-sys-color-on-surface)] leading-relaxed">
+            {vi
+              ? 'Khi bạn tự nguyện đăng ký gói tài khoản luyện Tiếng Anh học thuật miễn phí, hệ thống chỉ thu thập tối thiểu 3 trường: Họ và tên hiển thị, Khối lớp (Lớp 10, 11 hoặc 12) và 01 Email liên hệ (có thể dùng email phụ huynh).'
+              : 'When you voluntarily register for the sponsored academic English practice account, we collect only 3 fields: display full name, grade level (Grade 10, 11, or 12), and one contact email (student or parent email accepted).'}
+          </p>
+          <p className="text-[13px] text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+            {vi
+              ? 'Mục đích: Chuyển thông tin đăng ký tới đối tác đồng hành EIE Education để kích hoạt và gửi tài khoản học miễn phí.'
+              : 'Purpose: Forwarded strictly to partner EIE Education to issue and activate your free English prep account.'}
+          </p>
+        </div>
+      </section>
+
+      {/* Section 3: CHẠM AI */}
+      <section className="cv-surface-card p-5 sm:p-7 space-y-3">
+        <div className="flex items-center gap-2.5">
+          <div className="w-10 h-10 rounded-xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
+            <Bot className="w-5 h-5" />
+          </div>
+          <h2 className="cv-heading text-base sm:text-lg">
+            {vi
+              ? '3. Trợ lý CHẠM AI & Google Gemini API'
+              : '3. CHẠM AI Assistant & Google Gemini API'}
+          </h2>
+        </div>
+        <p className="text-sm text-[var(--md-sys-color-on-surface)] leading-relaxed">
+          {vi
+            ? 'Khi bạn gửi câu hỏi trong CHẠM AI, nội dung câu hỏi, lịch sử trò chuyện gần nhất trong phiên (tối đa 6–10 lượt), ngữ cảnh mục đang xem, ngôn ngữ và các thông số hướng nghiệp không định danh (khối lớp, môn yêu thích, điểm RIASEC, mục đã lưu, khu vực/học phí tham khảo — không gửi tên, email, SĐT hay CCCD) được gửi qua HTTPS tới máy chủ CHẠM VIỆC và chuyển tiếp tới Google Gemini API để tạo câu trả lời. Nội dung chat không được lưu trữ vĩnh viễn thành hồ sơ trò chuyện trên máy chủ.'
+            : 'When you ask CHẠM AI a question, your message, recent in-session history (up to 6–10 turns), active screen context, language, and non-identifying career profile data (grade, favorite subjects, RIASEC scores, saved items, preferred region/budget — never name, email, phone, or ID) are sent over HTTPS to CHẠM VIỆC servers and forwarded to the Google Gemini API to generate guidance. Chat logs are not permanently stored in our server database.'}
+        </p>
+        <div className="p-4 rounded-2xl bg-[var(--cv-amber-container)] text-[var(--cv-on-amber-container)] text-sm leading-relaxed flex items-start gap-2.5">
+          <AlertTriangle className="w-4 h-4 text-[var(--cv-amber)] shrink-0 mt-0.5" />
+          <span>
+            {vi
+              ? 'Khuyến cáo: Không nhập thông tin cá nhân nhạy cảm (họ tên đầy đủ, số CCCD, số điện thoại, địa chỉ nhà, mật khẩu) vào CHẠM AI. Phản hồi AI chỉ mang tính tham khảo; bạn có thể dùng nút "Báo cáo" trên mỗi tin nhắn AI để gắn cờ hoặc ẩn nội dung chưa phù hợp.'
+              : 'Advisory: Do not enter sensitive personal information (full name, national ID, phone number, home address, passwords) into CHẠM AI. AI responses are for reference only; use the "Report" button on AI messages to flag or hide inaccurate or inappropriate content.'}
+          </span>
+        </div>
+      </section>
+
+      {/* Section 4: Third-Party Services & Embedded Media */}
+      <section className="cv-surface-card p-5 sm:p-7 space-y-3">
+        <div className="flex items-center gap-2.5">
+          <div className="w-10 h-10 rounded-xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
+            <Globe className="w-5 h-5" />
+          </div>
+          <h2 className="cv-heading text-base sm:text-lg">
+            {vi
+              ? '4. Dịch vụ bên thứ ba, Video YouTube & Liên kết ngoài'
+              : '4. Third-Party Services, YouTube Embeds & External Links'}
+          </h2>
+        </div>
+        <ul className="list-disc pl-5 space-y-2 text-sm text-[var(--md-sys-color-on-surface)] leading-relaxed">
+          <li>
+            <strong className="text-[var(--md-sys-color-ink)]">Google Gemini API (Google LLC):</strong>{' '}
+            {vi
+              ? 'Tạo phản hồi tư vấn cho CHẠM AI từ câu hỏi và ngữ cảnh học tập không định danh.'
+              : 'Generates career guidance replies for CHẠM AI from prompts and non-identifying study context.'}
+          </li>
+          <li>
+            <strong className="text-[var(--md-sys-color-ink)]">Vercel Inc. &amp; Supabase Inc.:</strong>{' '}
+            {vi
+              ? 'Hạ tầng lưu trữ web, API và cơ sở dữ liệu phục vụ danh mục và biểu mẫu đăng ký (áp dụng bảo mật đường truyền HTTPS/TLS).'
+              : 'Cloud hosting, serverless API, and managed database infrastructure for catalog and optional registration storage (protected by HTTPS/TLS in transit).'}
+          </li>
+          <li>
+            <strong className="text-[var(--md-sys-color-ink)]">
+              {vi ? 'Video YouTube nhúng (youtube-nocookie.com):' : 'Embedded YouTube Videos (youtube-nocookie.com):'}
+            </strong>{' '}
+            {vi
+              ? 'Mục "Chuyện nghề thật" dùng tên miền tăng cường quyền riêng tư youtube-nocookie.com và ảnh thu nhỏ img.youtube.com, kèm nút mở trên YouTube. Khi phát video hoặc mở YouTube, chính sách của Google/YouTube sẽ áp dụng.'
+              : 'Career stories embed videos using YouTube’s privacy-enhanced domain (youtube-nocookie.com) and thumbnails from img.youtube.com, plus links to open on YouTube. Playback is subject to Google/YouTube’s Privacy Policy.'}
+          </li>
+          <li>
+            <strong className="text-[var(--md-sys-color-ink)]">
+              {vi ? 'Website chính thức các trường Đại học & Bộ GD&ĐT:' : 'Official University & MOET Websites:'}
+            </strong>{' '}
+            {vi
+              ? 'Ứng dụng dẫn link tới cổng tuyển sinh chính thức của các trường ĐH, văn bản Bộ GD&ĐT và tải ảnh minh họa công khai (như Unsplash). Các website bên ngoài có chính sách quyền riêng tư riêng.'
+              : 'The app links directly to official university admission portals, MOET regulations, and loads public illustrative images (e.g., Unsplash). External sites have their own privacy policies.'}
+          </li>
+        </ul>
+      </section>
+
+      {/* Section 5: Student / Minor Privacy */}
+      <section className="cv-surface-card p-5 sm:p-7 space-y-3">
+        <div className="flex items-center gap-2.5">
+          <div className="w-10 h-10 rounded-xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
+            <Users className="w-5 h-5" />
+          </div>
+          <h2 className="cv-heading text-base sm:text-lg">
+            {vi
+              ? '5. Quyền riêng tư của học sinh THPT'
+              : '5. High School Student & Teen Privacy'}
+          </h2>
+        </div>
+        <p className="text-sm text-[var(--md-sys-color-on-surface)] leading-relaxed">
+          {vi
+            ? 'CHẠM VIỆC dành cho học sinh THPT (lớp 10–12, từ 13 tuổi trở lên) và không hướng tới trẻ em dưới 13 tuổi. Học sinh dưới 18 tuổi được khuyến khích trao đổi cùng phụ huynh/người giám hộ trước khi gửi biểu mẫu đăng ký tham quan doanh nghiệp thực tế hoặc nhận tài khoản đối tác EIE Education.'
+            : 'CHẠM VIỆC is designed for high school students (Grades 10–12, ages 13+) and is not directed to children under 13. Students under 18 are encouraged to involve a parent or guardian before submitting optional enterprise visit or EIE partner registration forms.'}
+        </p>
+      </section>
+
+      {/* Section 6: Retention & Data Deletion */}
+      <section className="cv-surface-card p-5 sm:p-7 space-y-3">
+        <div className="flex items-center gap-2.5">
+          <div className="w-10 h-10 rounded-xl bg-[var(--cv-amber-container)] text-[var(--cv-on-amber-container)] flex items-center justify-center shrink-0">
+            <Trash2 className="w-5 h-5" />
+          </div>
+          <h2 className="cv-heading text-base sm:text-lg">
+            {vi
+              ? '6. Lưu trữ, Quyền người dùng & Yêu cầu Xóa dữ liệu'
+              : '6. Retention, User Rights & Data Deletion'}
+          </h2>
+        </div>
+        <ul className="list-disc pl-5 space-y-2 text-sm text-[var(--md-sys-color-on-surface)] leading-relaxed">
+          <li>
+            <strong className="text-[var(--md-sys-color-ink)]">
+              {vi ? 'Xóa dữ liệu cục bộ ngay lập tức:' : 'Erase on-device data anytime:'}
+            </strong>{' '}
+            {vi
+              ? 'Bạn có thể tự xuất hồ sơ (JSON) hoặc chọn Đặt lại hồ sơ trong mục Khám phá bản thân, hoặc xóa dữ liệu ứng dụng/trình duyệt bất kỳ lúc nào.'
+              : 'You can export your profile (JSON), click Reset Profile in Self-Exploration, or clear browser/app storage at any time.'}
+          </li>
+          <li>
+            <strong className="text-[var(--md-sys-color-ink)]">
+              {vi ? 'Thời gian lưu trữ dữ liệu đăng ký:' : 'Registration record retention:'}
+            </strong>{' '}
+            {vi
+              ? 'Thông tin đăng ký Trải nghiệm Doanh nghiệp và EIE chỉ được lưu trong thời gian cần thiết để tổ chức chương trình hoặc theo yêu cầu pháp luật/an toàn, sau đó được xóa hoặc ẩn danh.'
+              : 'Optional Enterprise Experience and EIE registration records are retained only as long as required to administer the program or satisfy safety/legal obligations, then deleted or anonymized.'}
+          </li>
+          <li className="break-words">
+            <strong className="text-[var(--md-sys-color-ink)]">
+              {vi ? 'Cách yêu cầu xóa dữ liệu đã gửi lên máy chủ:' : 'How to request server data deletion:'}
+            </strong>{' '}
+            {vi ? (
+              <>
+                Gửi email đến{' '}
+                <a
+                  href={`mailto:${supportEmail}`}
+                  className="font-semibold text-[var(--md-sys-color-primary)] underline underline-offset-2 break-all"
+                >
+                  {supportEmail}
+                </a>{' '}
+                với tiêu đề &ldquo;Yêu cầu xóa dữ liệu - CHẠM VIỆC&rdquo;, kèm email liên hệ hoặc mã đăng ký (CV-REG-... / EIE-...). Yêu cầu sẽ được xác nhận và xử lý trong vòng 7–14 ngày làm việc (tối đa 30 ngày).
+              </>
+            ) : (
+              <>
+                Email{' '}
+                <a
+                  href={`mailto:${supportEmail}`}
+                  className="font-semibold text-[var(--md-sys-color-primary)] underline underline-offset-2 break-all"
+                >
+                  {supportEmail}
+                </a>{' '}
+                with subject &ldquo;Data Deletion Request - CHẠM VIỆC&rdquo;, including the contact email or registration code (CV-REG-... / EIE-...) used. Requests are acknowledged and processed within 7–14 business days (max 30 days).
+              </>
+            )}
+          </li>
+        </ul>
+      </section>
+
+      {/* Contact Card */}
+      <section className="cv-tonal-card p-5 sm:p-7 space-y-2.5">
+        <div className="cv-heading flex items-center gap-2 text-sm sm:text-base">
+          <Mail className="w-4 h-4 text-[var(--md-sys-color-primary)] shrink-0" />
+          <span>{vi ? '7. Thông tin liên hệ' : '7. Contact Information'}</span>
+        </div>
+        <div className="text-sm text-[var(--md-sys-color-on-surface)] space-y-1 break-words">
+          <div>
+            <strong>{vi ? 'Đơn vị phát triển / Tổ chức:' : 'Developer / Organization:'}</strong>{' '}
+            {developerName}
+          </div>
+          <div>
+            <strong>{vi ? 'Email hỗ trợ & quyền riêng tư:' : 'Support & Privacy Email:'}</strong>{' '}
+            <a href={`mailto:${supportEmail}`} className="footer-link break-all">
+              {supportEmail}
+            </a>
+          </div>
+          <div>
+            <strong>{vi ? 'Website chính thức:' : 'Official Website:'}</strong>{' '}
+            <a
+              href="https://chamviec2026.vercel.app/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="footer-link break-all"
+            >
+              https://chamviec2026.vercel.app/
+            </a>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+};

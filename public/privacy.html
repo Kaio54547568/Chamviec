@@ -1,0 +1,667 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta
+    name="description"
+    content="Chính sách Quyền riêng tư của ứng dụng CHẠM VIỆC - Hướng Nghiệp (Privacy Policy for CHẠM VIỆC - Career Guidance)."
+  />
+  <title>Chính sách Quyền riêng tư — CHẠM VIỆC - Hướng Nghiệp</title>
+  <style>
+    :root {
+      --brand: #0f766e;
+      --brand-dark: #134e4a;
+      --brand-light: #f0fdfa;
+      --brand-border: #99f6e4;
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --ink: #0f172a;
+      --ink-muted: #475569;
+      --border: #e2e8f0;
+      --warn-bg: #fffbeb;
+      --warn-border: #fde68a;
+      --warn-ink: #78350f;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-size: 15px;
+      line-height: 1.7;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a {
+      color: var(--brand);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      word-break: break-word;
+    }
+
+    a:hover {
+      color: var(--brand-dark);
+    }
+
+    .topbar {
+      background: linear-gradient(135deg, #134e4a 0%, #0f766e 60%, #065f46 100%);
+      color: #ffffff;
+      padding: 20px 16px 28px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    .topbar-inner {
+      max-width: 880px;
+      margin: 0 auto;
+    }
+
+    .topbar-nav {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #ffffff;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 13px;
+    }
+
+    .back-link:hover {
+      background: rgba(255, 255, 255, 0.22);
+      color: #ffffff;
+    }
+
+    .lang-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .lang-pill {
+      display: inline-block;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      color: #ccfbf1;
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid rgba(204, 251, 241, 0.28);
+    }
+
+    .lang-pill:hover {
+      background: rgba(255, 255, 255, 0.22);
+      color: #ffffff;
+    }
+
+    .brand-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      color: #ccfbf1;
+      margin-bottom: 10px;
+    }
+
+    .topbar h1 {
+      margin: 0 0 8px;
+      font-size: clamp(22px, 4vw, 32px);
+      line-height: 1.25;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+    }
+
+    .topbar p {
+      margin: 0;
+      color: #d1fae5;
+      font-size: 14px;
+      max-width: 720px;
+    }
+
+    main {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 24px 16px 56px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 22px 20px;
+      margin-bottom: 18px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    @media (min-width: 640px) {
+      .card {
+        padding: 28px 30px;
+      }
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    @media (min-width: 640px) {
+      .summary-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .summary-item {
+      background: var(--brand-light);
+      border: 1px solid var(--brand-border);
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+
+    .summary-item strong {
+      display: block;
+      color: var(--brand-dark);
+      font-size: 13px;
+      margin-bottom: 4px;
+    }
+
+    .summary-item p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--ink-muted);
+    }
+
+    h2 {
+      margin: 0 0 12px;
+      font-size: 19px;
+      line-height: 1.35;
+      color: var(--brand-dark);
+      font-weight: 800;
+    }
+
+    h3 {
+      margin: 18px 0 8px;
+      font-size: 15px;
+      line-height: 1.4;
+      color: var(--ink);
+      font-weight: 700;
+    }
+
+    p {
+      margin: 0 0 12px;
+      color: var(--ink-muted);
+    }
+
+    p:last-child {
+      margin-bottom: 0;
+    }
+
+    ul, ol {
+      margin: 8px 0 12px;
+      padding-left: 20px;
+      color: var(--ink-muted);
+    }
+
+    li {
+      margin-bottom: 6px;
+    }
+
+    li strong {
+      color: var(--ink);
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.5px;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 2px 6px;
+      border-radius: 6px;
+      word-break: break-word;
+    }
+
+    .notice {
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      color: var(--warn-ink);
+      border-radius: 14px;
+      padding: 14px 16px;
+      font-size: 13.5px;
+      margin: 12px 0;
+    }
+
+    .notice strong {
+      color: var(--warn-ink);
+    }
+
+    .meta-box {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+      font-size: 13.5px;
+      margin-top: 12px;
+    }
+
+    .meta-box div {
+      margin-bottom: 6px;
+      word-break: break-word;
+    }
+
+    .meta-box div:last-child {
+      margin-bottom: 0;
+    }
+
+    .section-divider {
+      margin: 36px 0 24px;
+      padding: 16px 20px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, #0f172a 0%, #134e4a 100%);
+      color: #ffffff;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .section-divider h2 {
+      margin: 0;
+      color: #ffffff;
+      font-size: 20px;
+    }
+
+    .section-divider a {
+      color: #99f6e4;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    footer {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 20px 16px 40px;
+      border-top: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--ink-muted);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-nav">
+        <a class="back-link" href="/">← Quay lại ứng dụng CHẠM VIỆC</a>
+        <div class="lang-links">
+          <a class="lang-pill" href="#vietnamese-version">Tiếng Việt</a>
+          <a class="lang-pill" href="#english-version">English Version ↓</a>
+        </div>
+      </div>
+      <span class="brand-badge">CHẠM VIỆC - Hướng Nghiệp • Quyền riêng tư</span>
+      <h1>Chính sách Quyền riêng tư / Privacy Policy</h1>
+      <p>
+        Minh bạch về cách ứng dụng <strong>CHẠM VIỆC - Hướng Nghiệp</strong> (<code>https://chamviec2026.vercel.app/</code>)
+        xử lý, lưu trữ và bảo vệ dữ liệu của học sinh THPT.
+      </p>
+    </div>
+  </header>
+
+  <main>
+    <!-- ===================== VIETNAMESE VERSION ===================== -->
+    <section id="vietnamese-version" aria-labelledby="vi-overview-heading">
+      <article class="card">
+        <h2 id="vi-overview-heading">1. Giới thiệu &amp; Phạm vi áp dụng</h2>
+        <p>
+          Chính sách Quyền riêng tư này mô tả cách <strong>Kaio Works (phối hợp cùng Nhóm dự án CHẠM VIỆC)</strong> (“chúng tôi”)
+          thu thập, sử dụng, lưu trữ và bảo vệ thông tin khi bạn sử dụng ứng dụng web và ứng dụng Android
+          <strong>CHẠM VIỆC - Hướng Nghiệp</strong> (tên gói <code>com.chamviec.app</code>, truy cập tại
+          <a href="https://chamviec2026.vercel.app/">https://chamviec2026.vercel.app/</a>).
+        </p>
+        <p>
+          CHẠM VIỆC là nền tảng hướng nghiệp và tra cứu thông tin tuyển sinh dành cho học sinh trung học phổ thông
+          (lớp 10–12, từ 13 tuổi trở lên). Chúng tôi cam kết tuân thủ nguyên tắc <strong>thu thập dữ liệu tối thiểu</strong>,
+          không hiển thị quảng cáo theo dõi và không bán dữ liệu của học sinh.
+        </p>
+
+        <div class="meta-box">
+          <div><strong>Ứng dụng:</strong> CHẠM VIỆC - Hướng Nghiệp (<code>com.chamviec.app</code>)</div>
+          <div><strong>Đơn vị phát triển:</strong> Kaio Works (phối hợp cùng Nhóm dự án CHẠM VIỆC)</div>
+          <div><strong>Email hỗ trợ &amp; bảo mật:</strong> <a href="mailto:jenniferha311@gmail.com">jenniferha311@gmail.com</a></div>
+          <div><strong>Ngày cập nhật hiệu lực:</strong> Năm 2026 (Phiên bản v1 — Chế độ Khách)</div>
+        </div>
+
+        <div class="summary-grid">
+          <div class="summary-item">
+            <strong>Không cần tạo tài khoản (Chế độ Khách v1)</strong>
+            <p>Bạn có thể làm trắc nghiệm RIASEC, thử nghề 3D, tra cứu điểm chuẩn và hỏi CHẠM AI ngay mà không cần đăng ký tài khoản.</p>
+          </div>
+          <div class="summary-item">
+            <strong>Hồ sơ lưu cục bộ trên thiết bị</strong>
+            <p>Hồ sơ hướng nghiệp, điểm RIASEC, mục đã lưu và bài phản tư được lưu ngay trên thiết bị của bạn; bạn có thể xóa bất kỳ lúc nào.</p>
+          </div>
+          <div class="summary-item">
+            <strong>Không quảng cáo &amp; Không bán dữ liệu</strong>
+            <p>CHẠM VIỆC không sử dụng SDK quảng cáo của bên thứ ba, không theo dõi chéo ứng dụng và không mua bán dữ liệu học sinh.</p>
+          </div>
+          <div class="summary-item">
+            <strong>Đăng ký sự kiện hoàn toàn tự nguyện</strong>
+            <p>Thông tin liên hệ chỉ được thu thập khi bạn chủ động điền biểu mẫu đăng ký Trải nghiệm Doanh nghiệp hoặc tài khoản tiếng Anh EIE.</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="card">
+        <h2>2. Dữ liệu lưu cục bộ trên thiết bị (Chế độ Khách v1)</h2>
+        <p>
+          Ở phiên bản v1, ứng dụng hoạt động ở <strong>Chế độ Khách (Guest Mode)</strong> và không yêu cầu học sinh
+          tạo tài khoản hay đăng nhập. Để giữ lại tiến trình khám phá của bạn giữa các lần mở ứng dụng, CHẠM VIỆC lưu
+          các dữ liệu sau trực tiếp trên thiết bị của bạn thông qua bộ nhớ cục bộ của trình duyệt/ứng dụng
+          (<code>localStorage</code> và <code>sessionStorage</code>):
+        </p>
+        <ul>
+          <li>
+            <strong>Hồ sơ hướng nghiệp học sinh (<code>cham_viec_student_profile_v2</code>):</strong>
+            Khối lớp, môn học yêu thích, thế mạnh học tập, hoạt động ngoại khóa, giá trị nghề nghiệp ưu tiên, khu vực
+            hoặc tỉnh/thành mong muốn, mức học phí tham khảo, nhu cầu quan tâm học bổng, điểm thi tốt nghiệp dự kiến,
+            tổ hợp môn mục tiêu, điểm RIASEC, các nghề/ngành/trường/video đã đánh dấu lưu, nhiệm vụ mô phỏng đã hoàn
+            thành, ghi chú cá nhân và bài phản tư (SCCT/Kolb).
+          </li>
+          <li>
+            <strong>Câu trả lời khảo sát RIASEC (<code>cham_viec_riasec_answers</code>):</strong>
+            24 câu trả lời trắc nghiệm sở thích nghề nghiệp và khóa phiên tạm thời
+            (<code>cham_viec_test_idem_key</code> trong <code>sessionStorage</code>) để tránh gửi trùng khi bạn thao tác.
+          </li>
+          <li>
+            <strong>Tùy chọn trải nghiệm (<code>cham_viec_lang</code>, <code>cham_lab_quality</code>):</strong>
+            Ngôn ngữ giao diện (Tiếng Việt / English) và chất lượng đồ họa cho phòng thực hành 3D.
+          </li>
+          <li>
+            <strong>Báo cáo phản hồi CHẠM AI (<code>cham_viec_ai_reports</code>):</strong>
+            Lưu cục bộ lý do báo cáo khi bạn gắn cờ một câu trả lời của CHẠM AI để hỗ trợ ẩn phản hồi không phù hợp trên thiết bị.
+          </li>
+        </ul>
+        <p>
+          <strong>Dữ liệu chúng tôi KHÔNG thu thập:</strong> CHẠM VIỆC không thu thập số CCCD/CMND, vị trí GPS chính xác,
+          danh bạ, tin nhắn SMS, hình ảnh từ camera, âm thanh từ micro hay mã định danh quảng cáo của thiết bị.
+        </p>
+      </article>
+
+      <article class="card">
+        <h2>3. Thông tin bạn tự nguyện cung cấp qua biểu mẫu</h2>
+        <p>
+          Bạn chỉ gửi thông tin cá nhân tới máy chủ CHẠM VIỆC khi chủ động điền và xác nhận một trong hai biểu mẫu
+          tự nguyện sau đây:
+        </p>
+
+        <h3>3.1. Biểu mẫu đăng ký Trải nghiệm Doanh nghiệp (Hoạt động thực địa / ngoại tuyến)</h3>
+        <ul>
+          <li><strong>Thông tin thu thập:</strong> Họ và tên học sinh, Trường THPT đang theo học, Khối lớp, Email liên hệ, Số điện thoại (không bắt buộc nếu chọn học sinh quốc tế), Trạng thái học sinh quốc tế; thông tin tùy chọn gồm Họ tên &amp; Số điện thoại Phụ huynh/Người giám hộ (dành cho học sinh dưới 18 tuổi) và Ghi chú/nguyện vọng đặc biệt (ví dụ: ăn chay, say xe, hỗ trợ thuyết minh song ngữ).</li>
+          <li><strong>Mục đích sử dụng:</strong> Ghi nhận suất tham gia, cấp mã phiếu trải nghiệm, điều phối hậu cần và an toàn trong chuyến tham quan thực tế, liên hệ xác nhận lịch trình với học sinh, phụ huynh và doanh nghiệp tiếp nhận.</li>
+          <li><strong>Bản chất sự kiện:</strong> Các đợt trải nghiệm doanh nghiệp là hoạt động tham quan giáo dục trực tiếp ngoài đời thực (offline), không phải sản phẩm số hay giao dịch mua trong ứng dụng.</li>
+        </ul>
+
+        <h3>3.2. Biểu mẫu đăng ký nhận Tài khoản Tiếng Anh miễn phí (EIE Education)</h3>
+        <ul>
+          <li><strong>Thông tin thu thập:</strong> Họ và tên hiển thị của học sinh, Khối lớp hiện tại (Lớp 10, 11 hoặc 12), và 01 Email liên hệ nhận tài khoản (có thể sử dụng email của học sinh hoặc phụ huynh).</li>
+          <li><strong>Mục đích sử dụng:</strong> Ghi nhận yêu cầu và chuyển thông tin tới đối tác giáo dục đồng hành <strong>EIE Education</strong> để cấp phát và kích hoạt tài khoản luyện Tiếng Anh học thuật miễn phí cho học sinh.</li>
+        </ul>
+      </article>
+
+      <article class="card">
+        <h2>4. Trợ lý hướng nghiệp CHẠM AI &amp; Google Gemini API</h2>
+        <p>
+          Khi bạn sử dụng khung trò chuyện <strong>CHẠM AI</strong>, ứng dụng gửi câu hỏi của bạn, lịch sử trò chuyện
+          gần nhất trong phiên hiện tại (tối đa 6–10 lượt), màn hình ứng dụng bạn đang xem, ngôn ngữ hiển thị và các
+          thông tin học tập <strong>không định danh</strong> từ hồ sơ hướng nghiệp (khối lớp, môn học yêu thích, năng lực,
+          điểm RIASEC, nghề/ngành đã lưu, khu vực/học phí tham khảo, điểm dự kiến, tổ hợp môn — <strong>không</strong>
+          bao gồm họ tên, email, số điện thoại hay CCCD) qua kết nối mã hóa HTTPS đến máy chủ CHẠM VIỆC, sau đó chuyển
+          tiếp tới <strong>Google Gemini API</strong> để tạo câu trả lời.
+        </p>
+        <p>
+          Nếu kết nối tới dịch vụ AI tạm thời không khả dụng, máy chủ tự động đối chiếu và phản hồi từ kho dữ liệu nghề
+          nghiệp &amp; tuyển sinh nội bộ của CHẠM VIỆC. Nội dung hội thoại CHẠM AI chỉ phục vụ phiên trò chuyện hiện tại
+          và không được CHẠM VIỆC lưu thành lịch sử cố định trong cơ sở dữ liệu máy chủ.
+        </p>
+        <div class="notice">
+          <strong>Lưu ý an toàn khi dùng CHẠM AI:</strong> Vui lòng <strong>không nhập thông tin cá nhân nhạy cảm</strong>
+          (như họ tên đầy đủ, số CCCD, số điện thoại, địa chỉ nhà, mật khẩu hoặc thông tin tài chính) vào khung chat.
+          Phản hồi AI chỉ mang tính tham khảo; bạn luôn có thể bấm nút <strong>“Báo cáo”</strong> ngay dưới mỗi câu trả lời
+          để gắn cờ hoặc ẩn nội dung chưa chính xác hoặc không phù hợp.
+        </div>
+      </article>
+
+      <article class="card">
+        <h2>5. Dịch vụ bên thứ ba, Video nhúng &amp; Liên kết ngoài</h2>
+        <p>Để vận hành ổn định và cung cấp tư liệu thực chứng, CHẠM VIỆC kết nối với một số dịch vụ bên thứ ba sau:</p>
+        <ul>
+          <li><strong>Google Gemini API (Google LLC):</strong> Xử lý câu hỏi CHẠM AI và ngữ cảnh học tập không định danh để sinh phản hồi hướng nghiệp.</li>
+          <li><strong>Vercel Inc.:</strong> Hạ tầng lưu trữ ứng dụng web và máy chủ API; có thể ghi nhận nhật ký truy cập kỹ thuật tiêu chuẩn (như địa chỉ IP, thời điểm yêu cầu) để duy trì vận hành và bảo mật hệ thống.</li>
+          <li><strong>Supabase Inc.:</strong> Hạ tầng cơ sở dữ liệu đám mây phục vụ lưu trữ danh mục và hồ sơ đăng ký chương trình khi được cấu hình trên máy chủ.</li>
+          <li><strong>EIE Education:</strong> Chỉ nhận họ tên hiển thị, khối lớp và email liên hệ khi bạn chủ động đăng ký nhận tài khoản luyện tiếng Anh miễn phí.</li>
+          <li><strong>Video YouTube nhúng (<code>youtube-nocookie.com</code> &amp; <code>img.youtube.com</code>):</strong> Mục “Chuyện nghề thật” nhúng video bằng tên miền tăng cường quyền riêng tư <code>youtube-nocookie.com</code>, hiển thị ảnh thu nhỏ từ YouTube và có nút mở trực tiếp trên YouTube. Khi bạn phát video hoặc truy cập YouTube, việc xử lý dữ liệu tuân theo Chính sách Quyền riêng tư của Google/YouTube.</li>
+          <li><strong>Website chính thức các trường Đại học, Bộ GD&amp;ĐT &amp; Tài nguyên minh họa:</strong> Ứng dụng cung cấp liên kết trực tiếp tới cổng tuyển sinh chính thức của các trường đại học, văn bản Bộ GD&amp;ĐT, các trung tâm khảo thí và hiển thị ảnh minh họa từ nguồn công khai (như Unsplash). Chúng tôi không kiểm soát chính sách bảo mật của các website bên ngoài đó.</li>
+        </ul>
+      </article>
+
+      <article class="card">
+        <h2>6. Quyền riêng tư của học sinh THPT &amp; Trẻ vị thành niên</h2>
+        <p>
+          CHẠM VIỆC được thiết kế dành cho học sinh THPT (lớp 10–12, thường từ 15–18 tuổi; độ tuổi tối thiểu khuyến nghị
+          từ 13 tuổi trở lên). Ứng dụng không hướng tới trẻ em dưới 13 tuổi và không chủ đích thu thập thông tin cá nhân
+          của trẻ em dưới 13 tuổi.
+        </p>
+        <p>
+          Với các biểu mẫu tự nguyện (như đăng ký Trải nghiệm Doanh nghiệp thực địa hoặc tài khoản tiếng Anh EIE), chúng tôi
+          khuyến khích học sinh dưới 18 tuổi trao đổi với phụ huynh/người giám hộ trước khi đăng ký và cho phép cung cấp
+          email hoặc số điện thoại liên hệ của phụ huynh. Phụ huynh/người giám hộ có thể liên hệ chúng tôi bất kỳ lúc nào
+          để kiểm tra hoặc yêu cầu xóa thông tin của học sinh.
+        </p>
+      </article>
+
+      <article class="card">
+        <h2>7. Thời gian lưu trữ, Bảo mật, Quyền của bạn &amp; Yêu cầu Xóa dữ liệu</h2>
+        <ul>
+          <li><strong>Bảo mật truyền tải:</strong> Toàn bộ dữ liệu trao đổi giữa thiết bị của bạn với máy chủ CHẠM VIỆC và các API liên quan đều được mã hóa trên đường truyền bằng HTTPS/TLS.</li>
+          <li><strong>Thời gian lưu trữ:</strong> Dữ liệu lưu cục bộ tồn tại trên thiết bị cho tới khi bạn tự xóa. Dữ liệu đăng ký Trải nghiệm Doanh nghiệp và đăng ký EIE chỉ được lưu giữ trong khoảng thời gian cần thiết để tổ chức sự kiện/cấp tài khoản và đáp ứng yêu cầu an toàn hoặc pháp luật, sau đó sẽ được xóa hoặc ẩn danh.</li>
+          <li><strong>Tự quản lý dữ liệu trên thiết bị:</strong> Bạn có thể xuất hồ sơ hướng nghiệp ra tệp JSON, chọn <em>Đặt lại hồ sơ</em> trong mục <em>Khám phá bản thân</em>, hoặc xóa dữ liệu ứng dụng/trình duyệt để xóa ngay toàn bộ dữ liệu lưu cục bộ.</li>
+          <li><strong>Yêu cầu truy cập, chỉnh sửa hoặc xóa dữ liệu trên máy chủ:</strong> Để yêu cầu xem, chỉnh sửa hoặc xóa thông tin bạn đã gửi qua biểu mẫu Trải nghiệm Doanh nghiệp hoặc EIE Education, vui lòng gửi email tới <a href="mailto:jenniferha311@gmail.com">jenniferha311@gmail.com</a> với tiêu đề <code>Yêu cầu xóa dữ liệu - CHẠM VIỆC</code>, kèm theo <strong>email liên hệ</strong> hoặc <strong>mã đăng ký</strong> (<code>CV-REG-...</code> hoặc <code>EIE-...</code>). Chúng tôi sẽ xác nhận và hoàn tất xử lý trong vòng 7–14 ngày làm việc (tối đa 30 ngày).</li>
+        </ul>
+      </article>
+
+      <article class="card">
+        <h2>8. Thay đổi chính sách &amp; Thông tin liên hệ</h2>
+        <p>
+          Chúng tôi có thể cập nhật Chính sách Quyền riêng tư này khi bổ sung tính năng mới hoặc theo yêu cầu pháp luật
+          và chính sách của Google Play. Phiên bản mới nhất luôn được công bố công khai tại trang này và trong mục
+          Chính sách Quyền riêng tư ngay bên trong ứng dụng.
+        </p>
+        <div class="meta-box">
+          <div><strong>Đơn vị phát triển / Tổ chức:</strong> Kaio Works (phối hợp cùng Nhóm dự án CHẠM VIỆC)</div>
+          <div><strong>Email liên hệ &amp; yêu cầu xóa dữ liệu:</strong> <a href="mailto:jenniferha311@gmail.com">jenniferha311@gmail.com</a></div>
+          <div><strong>Trang web chính thức:</strong> <a href="https://chamviec2026.vercel.app/">https://chamviec2026.vercel.app/</a></div>
+        </div>
+      </article>
+    </section>
+
+    <!-- ===================== ENGLISH VERSION ===================== -->
+    <div id="english-version" class="section-divider">
+      <h2>English Version — Privacy Policy</h2>
+      <a href="#vietnamese-version">↑ Quay lại bản Tiếng Việt</a>
+    </div>
+
+    <section aria-labelledby="en-overview-heading">
+      <article class="card">
+        <h2 id="en-overview-heading">1. Overview &amp; Scope</h2>
+        <p>
+          This Privacy Policy explains how <strong>Kaio Works (in collaboration with CHẠM VIỆC Project Team)</strong> (“we”, “us”, or “our”)
+          collects, uses, stores, and protects information when you use the <strong>CHẠM VIỆC - Hướng Nghiệp</strong>
+          web application and Android app (package name <code>com.chamviec.app</code>, available at
+          <a href="https://chamviec2026.vercel.app/">https://chamviec2026.vercel.app/</a>).
+        </p>
+        <p>
+          CHẠM VIỆC is a career guidance and university admissions exploration platform designed for Vietnamese high school
+          students (Grades 10–12, ages 13+). We follow strict <strong>data minimization</strong> principles, do not show
+          behavioral third-party ads, and never sell student personal information.
+        </p>
+        <div class="meta-box">
+          <div><strong>App Name:</strong> CHẠM VIỆC - Hướng Nghiệp (<code>com.chamviec.app</code>)</div>
+          <div><strong>Developer / Organization:</strong> Kaio Works (in collaboration with CHẠM VIỆC Project Team)</div>
+          <div><strong>Support &amp; Privacy Email:</strong> <a href="mailto:jenniferha311@gmail.com">jenniferha311@gmail.com</a></div>
+          <div><strong>Effective Date:</strong> 2026 (Version 1 — Guest Mode)</div>
+        </div>
+      </article>
+
+      <article class="card">
+        <h2>2. Guest Mode (v1) &amp; On-Device Local Storage</h2>
+        <p>
+          Version 1 of CHẠM VIỆC operates in <strong>Guest Mode</strong>: no account creation or sign-in is required to
+          explore careers, complete the RIASEC interest assessment, try 3D career labs, browse admissions cutoffs, watch
+          career story videos, or chat with CHẠM AI.
+        </p>
+        <p>
+          To preserve your progress between visits, CHẠM VIỆC stores the following information locally on your device via
+          browser/app storage (<code>localStorage</code> and <code>sessionStorage</code>):
+        </p>
+        <ul>
+          <li><strong>Student Career Profile (<code>cham_viec_student_profile_v2</code>):</strong> Grade level, favorite subjects, academic strengths, activities, priority career values, preferred regions/provinces, tuition budget range, scholarship interest, estimated exam score, target subject combinations, RIASEC scores, bookmarked careers/majors/universities/videos, completed simulation tasks, personal notes, and SCCT/Kolb reflections.</li>
+          <li><strong>RIASEC Assessment Answers (<code>cham_viec_riasec_answers</code>):</strong> Your 24 survey ratings and a temporary session retry key (<code>cham_viec_test_idem_key</code> in <code>sessionStorage</code>).</li>
+          <li><strong>App Preferences (<code>cham_viec_lang</code>, <code>cham_lab_quality</code>):</strong> Selected UI language (Vietnamese/English) and 3D lab graphics quality setting.</li>
+          <li><strong>AI Content Reports (<code>cham_viec_ai_reports</code>):</strong> Local record of AI responses you have flagged via the Report button, enabling you to hide reported messages on your device.</li>
+        </ul>
+        <p>
+          <strong>Data we do NOT collect:</strong> We do not collect national ID numbers (CCCD), precise GPS location,
+          contacts, SMS messages, camera/photos, microphone audio, or advertising IDs.
+        </p>
+      </article>
+
+      <article class="card">
+        <h2>3. Information You Voluntarily Submit via Forms</h2>
+        <p>Personal contact details are collected only when you voluntarily fill out and submit one of these optional forms:</p>
+
+        <h3>3.1. Enterprise Experience Registration (Offline In-Person Site Visits)</h3>
+        <ul>
+          <li><strong>Fields collected:</strong> Student full name, high school name, grade level, contact email, phone number (optional for international students), international student indicator, optional Parent/Guardian name and phone number (for students under 18), and optional special requests/notes (e.g., dietary or accessibility needs).</li>
+          <li><strong>Purpose:</strong> To reserve a seat, issue a visit pass code, coordinate on-site safety and logistics, and communicate schedule details with students, guardians, and host organizations.</li>
+          <li><strong>Offline event notice:</strong> Enterprise experience sessions are real-world, in-person educational visits organized outside the app — not digital goods or in-app purchases.</li>
+        </ul>
+
+        <h3>3.2. EIE Education Free English Account Registration</h3>
+        <ul>
+          <li><strong>Fields collected:</strong> Student display full name, current grade level (Grade 10, 11, or 12), and a single contact email (student or parent email accepted).</li>
+          <li><strong>Purpose:</strong> Solely to record your request and forward it to our educational partner <strong>EIE Education</strong> to provision and activate your sponsored academic English practice account.</li>
+        </ul>
+      </article>
+
+      <article class="card">
+        <h2>4. CHẠM AI Assistant &amp; Google Gemini API</h2>
+        <p>
+          When you send a message in <strong>CHẠM AI</strong>, your prompt, recent in-session chat history (up to 6–10
+          messages), active screen context, selected language, and non-identifying career profile attributes (grade,
+          favorite subjects, academic strengths, RIASEC scores, saved careers/majors, preferred regions, tuition range,
+          estimated score, and target combinations — <strong>never</strong> your name, email, phone number, or ID) are
+          transmitted over HTTPS to CHẠM VIỆC servers and forwarded to the <strong>Google Gemini API</strong> to generate
+          guidance replies.
+        </p>
+        <p>
+          If the Gemini API is unavailable, CHẠM VIỆC falls back to its curated internal career and admissions repository.
+          CHẠM AI chat sessions remain ephemeral in active memory and are not permanently stored as user chat logs in our
+          database.
+        </p>
+        <div class="notice">
+          <strong>AI Safety Advisory:</strong> Please <strong>do not enter sensitive personal information</strong> (such as
+          full legal name, national ID, phone number, home address, passwords, or payment details) into CHẠM AI. AI-generated
+          replies are for reference only; always verify official admissions announcements and use the in-chat
+          <strong>Report</strong> button to flag or hide inaccurate or inappropriate responses.
+        </div>
+      </article>
+
+      <article class="card">
+        <h2>5. Third-Party Services, Embedded Videos &amp; External Links</h2>
+        <ul>
+          <li><strong>Google Gemini API (Google LLC):</strong> Processes CHẠM AI prompts and non-identifying study context to generate career guidance responses.</li>
+          <li><strong>Vercel Inc.:</strong> Hosts our web application and serverless APIs (may process standard server access/IP logs for reliability and security).</li>
+          <li><strong>Supabase Inc.:</strong> Managed cloud database infrastructure used when server-side catalog or registration storage is configured.</li>
+          <li><strong>EIE Education:</strong> Receives your display name, grade level, and contact email only when you submit the optional EIE free English account form.</li>
+          <li><strong>Embedded YouTube Videos (<code>youtube-nocookie.com</code> &amp; <code>img.youtube.com</code>):</strong> Career stories embed videos via YouTube's privacy-enhanced domain (<code>youtube-nocookie.com</code>) and show thumbnails from YouTube, along with links to watch directly on YouTube. Playback and external visits to YouTube are governed by Google/YouTube's Privacy Policy.</li>
+          <li><strong>Official University Websites &amp; External Resources:</strong> The app links directly to official Vietnamese university admissions portals, MOET legal documents, testing centers, and loads illustrative photos (e.g., Unsplash). External sites operate under their own privacy policies.</li>
+          <li><strong>No Ad Tracking / No Data Sale:</strong> We do not integrate third-party advertising SDKs and never sell or rent user data.</li>
+        </ul>
+      </article>
+
+      <article class="card">
+        <h2>6. Student &amp; Teen Privacy</h2>
+        <p>
+          CHẠM VIỆC is intended for high school students (Grades 10–12, generally ages 15–18; minimum recommended age 13+).
+          The app is not directed to children under 13 and does not knowingly collect personal data from children under 13.
+          Students under 18 are encouraged to consult a parent or legal guardian before submitting optional event or partner
+          registration forms. Parents or guardians may contact us at any time to review or delete submitted information.
+        </p>
+      </article>
+
+      <article class="card">
+        <h2>7. Retention, Security, Your Rights &amp; Data Deletion</h2>
+        <ul>
+          <li><strong>Encryption in Transit:</strong> All traffic between your device, CHẠM VIỆC servers, and connected APIs is encrypted using HTTPS/TLS.</li>
+          <li><strong>Retention:</strong> On-device data stays on your device until you clear or reset it. Optional Enterprise Experience and EIE registration records are kept only as long as necessary to administer the visit/grant program or satisfy legal and safety requirements, after which they are deleted or anonymized.</li>
+          <li><strong>Delete On-Device Data Anytime:</strong> You can export your profile (JSON), use <em>Reset Profile</em> inside the Self-Exploration tab, or clear browser/app storage to erase all local data immediately.</li>
+          <li><strong>Request Server Data Access or Deletion:</strong> To request access, correction, or deletion of any optional registration record submitted to our server, email <a href="mailto:jenniferha311@gmail.com">jenniferha311@gmail.com</a> with subject <code>Data Deletion Request - CHẠM VIỆC</code>, including the <strong>contact email</strong> or <strong>registration code</strong> (<code>CV-REG-...</code> or <code>EIE-...</code>) used. We will acknowledge and process requests within 7–14 business days (and no later than 30 days).</li>
+        </ul>
+      </article>
+
+      <article class="card">
+        <h2>8. Policy Updates &amp; Contact Information</h2>
+        <p>
+          We may update this Privacy Policy to reflect app improvements, legal requirements, or Google Play policy updates.
+          The latest version is always published at this URL and inside the app.
+        </p>
+        <div class="meta-box">
+          <div><strong>Developer / Organization:</strong> Kaio Works (in collaboration with CHẠM VIỆC Project Team)</div>
+          <div><strong>Support &amp; Data Deletion Email:</strong> <a href="mailto:jenniferha311@gmail.com">jenniferha311@gmail.com</a></div>
+          <div><strong>Official Website:</strong> <a href="https://chamviec2026.vercel.app/">https://chamviec2026.vercel.app/</a></div>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <footer>
+    <span>© 2026 CHẠM VIỆC - Hướng Nghiệp • Kaio Works (phối hợp cùng Nhóm dự án CHẠM VIỆC)</span>
+    <div>
+      <a href="/">← Quay lại ứng dụng</a> &nbsp;·&nbsp; <a href="/?lang=en">Back to App (EN)</a>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Compass,
   Sparkles,
@@ -10,25 +10,62 @@ import {
   BookOpen,
   FileText,
   Sliders,
+  Home,
+  UserRound,
+  ShieldCheck,
+  Bot,
+  type LucideIcon,
 } from "lucide-react";
 import { StudentProfile } from "../types";
 import { useLanguage } from "../i18n/LanguageContext";
 import { useAuth } from "./AuthContext";
+
 interface NavbarProps {
   currentTab: string;
   setCurrentTab: (tab: string) => void;
   profile: StudentProfile;
   onOpenAssistant: () => void;
+  /** Controlled state of the mobile "More" bottom sheet (so the hardware back button can close it). */
+  isMoreOpen?: boolean;
+  setIsMoreOpen?: (open: boolean) => void;
 }
+
+interface NavItem {
+  id: string;
+  label: string;
+  subtitle?: string;
+  icon: LucideIcon;
+}
+
+const MORE_TABS = ["recommendations", "enterprise", "videos", "report", "privacy", "admin"];
+
 export const Navbar: React.FC<NavbarProps> = ({
   currentTab,
   setCurrentTab,
+  onOpenAssistant,
+  isMoreOpen,
+  setIsMoreOpen,
 }) => {
   const { language, setLanguage } = useLanguage();
   const { user } = useAuth();
   const menu = useRef<HTMLDetailsElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
+  const [internalMore, setInternalMore] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const vi = language === "vi";
-  const primary = [
+
+  const moreOpen = isMoreOpen ?? internalMore;
+  const setMoreOpen = useCallback(
+    (open: boolean) => {
+      if (setIsMoreOpen) setIsMoreOpen(open);
+      else setInternalMore(open);
+    },
+    [setIsMoreOpen],
+  );
+
+  // Desktop top bar destinations
+  const primary: (NavItem & { mobileLabel?: string })[] = [
     { id: "home", label: vi ? "Trang chủ" : "Home", icon: Compass },
     { id: "profile", label: vi ? "Hiểu bản thân" : "Discover", icon: Sparkles },
     { id: "tasks", label: vi ? "Thử nghề 3D" : "3D Studios", icon: PlayCircle },
@@ -40,11 +77,11 @@ export const Navbar: React.FC<NavbarProps> = ({
     {
       id: "enterprise",
       label: vi ? "Trải nghiệm doanh nghiệp" : "Enterprise visits",
-      mobileLabel: vi ? "Doanh nghiệp" : "Visits",
       icon: Briefcase,
     },
   ];
-  const secondary = [
+
+  const secondaryDesktop: NavItem[] = [
     {
       id: "recommendations",
       label: vi ? "Khám phá nghề nghiệp" : "Career directory",
@@ -60,111 +97,322 @@ export const Navbar: React.FC<NavbarProps> = ({
       label: vi ? "Báo cáo của bạn" : "Your report",
       icon: FileText,
     },
+    {
+      id: "privacy",
+      label: vi ? "Chính sách quyền riêng tư" : "Privacy Policy",
+      icon: ShieldCheck,
+    },
+    ...(user?.role === "admin"
+      ? [{ id: "admin", label: vi ? "Quản trị" : "Administration", icon: Sliders }]
+      : []),
+  ];
+
+  // Mobile bottom nav (5 destinations)
+  const bottomItems: NavItem[] = [
+    { id: "home", label: vi ? "Trang chủ" : "Home", icon: Home },
+    { id: "profile", label: vi ? "Hồ sơ" : "Profile", icon: UserRound },
+    { id: "tasks", label: vi ? "Thử nghề" : "3D Labs", icon: PlayCircle },
+    { id: "admissions", label: vi ? "Tuyển sinh" : "Cutoffs", icon: GraduationCap },
+  ];
+
+  // Mobile "More" sheet rows
+  const sheetItems: NavItem[] = [
+    {
+      id: "recommendations",
+      label: vi ? "Kho nghề & Gợi ý" : "Career Directory & Matches",
+      subtitle: vi ? "Khám phá nghề và ngành phù hợp với em" : "Explore careers that fit you",
+      icon: Compass,
+    },
+    {
+      id: "enterprise",
+      label: vi ? "Trải nghiệm doanh nghiệp" : "Enterprise Visits",
+      subtitle: vi ? "Đăng ký tham quan, quan sát nghề thật" : "Sign up for tours and job shadowing",
+      icon: Briefcase,
+    },
+    {
+      id: "videos",
+      label: vi ? "Chuyện nghề thật" : "Real Career Stories",
+      subtitle: vi ? "Lắng nghe người trong nghề chia sẻ" : "Hear from people in the field",
+      icon: BookOpen,
+    },
+    {
+      id: "report",
+      label: vi ? "Báo cáo hướng nghiệp" : "Personal Career Report",
+      subtitle: vi ? "Tổng hợp kết quả của riêng em" : "Your personal results summary",
+      icon: FileText,
+    },
+    {
+      id: "privacy",
+      label: vi ? "Chính sách quyền riêng tư" : "Privacy Policy",
+      subtitle: vi ? "Dữ liệu của em được bảo vệ thế nào" : "How your data is protected",
+      icon: ShieldCheck,
+    },
     ...(user?.role === "admin"
       ? [
           {
             id: "admin",
             label: vi ? "Quản trị" : "Administration",
+            subtitle: vi ? "Công cụ dành cho quản trị viên" : "Admin tools",
             icon: Sliders,
           },
         ]
       : []),
   ];
+
+  const allLabels: Record<string, string> = {
+    home: vi ? "Trang chủ" : "Home",
+    profile: vi ? "Hồ sơ & khám phá bản thân" : "Profile & self-discovery",
+    tasks: vi ? "Thử nghề 3D" : "3D Career Labs",
+    admissions: vi ? "Điểm chuẩn & Trường" : "Cutoffs & Universities",
+    recommendations: vi ? "Kho nghề & Gợi ý" : "Career Directory",
+    enterprise: vi ? "Trải nghiệm doanh nghiệp" : "Enterprise Visits",
+    videos: vi ? "Chuyện nghề thật" : "Career Stories",
+    report: vi ? "Báo cáo hướng nghiệp" : "Career Report",
+    privacy: vi ? "Quyền riêng tư" : "Privacy Policy",
+    admin: vi ? "Quản trị" : "Administration",
+  };
+  const tagline = vi
+    ? "Hiểu mình. Thử nghề. Chọn tương lai."
+    : "Discover yourself. Explore your future.";
+  const subtitle = currentTab === "home" ? tagline : allLabels[currentTab] || tagline;
+
   function navigate(tab: string) {
     if (menu.current) menu.current.open = false;
+    setMoreOpen(false);
     setCurrentTab(tab);
   }
+
+  // Hairline border once the page scrolls
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 4);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  // Desktop "More" menu: close on outside click
   useEffect(() => {
     const close = (e: PointerEvent) => {
-      if (menu.current && !menu.current.contains(e.target as Node))
-        menu.current.open = false;
+      if (menu.current && !menu.current.contains(e.target as Node)) menu.current.open = false;
     };
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
   }, []);
+
+  // Bottom sheet: focus, Escape, focus trap, body scroll lock, return focus
+  useEffect(() => {
+    if (!moreOpen) return;
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    sheetRef.current?.focus();
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setMoreOpen(false);
+        return;
+      }
+      if (e.key === "Tab" && sheetRef.current) {
+        const focusable = sheetRef.current.querySelectorAll<HTMLElement>("button:not([disabled])");
+        if (!focusable.length) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const active = document.activeElement;
+        if (e.shiftKey && (active === first || active === sheetRef.current)) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && active === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = prevOverflow;
+      (moreButtonRef.current ?? previouslyFocused)?.focus?.();
+    };
+  }, [moreOpen, setMoreOpen]);
+
+  const moreActive = MORE_TABS.includes(currentTab);
+
   return (
-    <header className="site-nav">
-      <div className="site-nav-inner">
-        <button
-          className="site-brand"
-          onClick={() => navigate("home")}
-          aria-label={vi ? "CHẠM VIỆC — Trang chủ" : "CHAM VIEC — Home"}
-        >
-          <img src="/logo.png" alt="" width={40} height={40} />
-          <span>
-            <strong>CHẠM VIỆC</strong>
-            <small>
-              {vi
-                ? "Hiểu mình. Thử nghề. Chọn tương lai."
-                : "Discover yourself. Explore your future."}
-            </small>
-          </span>
-        </button>
-        <button
-          className="language-switch"
-          onClick={() => setLanguage(vi ? "en" : "vi")}
-          aria-label={vi ? "Switch to English" : "Chuyển sang tiếng Việt"}
-        >
-          <Globe size={16} />
-          {vi ? "VI" : "EN"}
-        </button>
-        <nav
-          className="primary-nav"
-          aria-label={vi ? "Điều hướng chính" : "Main navigation"}
-        >
-          {primary.map((item) => (
-            <button
-              key={item.id}
-              className={item.id === "home" ? "nav-home" : undefined}
-              onClick={() => navigate(item.id)}
-              aria-label={item.label}
-              aria-current={currentTab === item.id ? "page" : undefined}
-            >
-              <item.icon size={17} />
-              {"mobileLabel" in item ? (
-                <>
-                  <span className="nav-desktop-label">{item.label}</span>
-                  <span className="nav-mobile-label">{item.mobileLabel}</span>
-                </>
-              ) : (
-                <span>{item.label}</span>
-              )}
-            </button>
-          ))}
-          <details
-            ref={menu}
-            className="more-nav"
-            onKeyDown={(e) => {
-              if (e.key === "Escape" && menu.current) {
-                menu.current.open = false;
-                menu.current.querySelector("summary")?.focus();
-              }
-            }}
+    <>
+      <header className="site-nav" data-scrolled={scrolled ? "true" : "false"}>
+        <div className="site-nav-inner">
+          <button
+            className="site-brand"
+            onClick={() => navigate("home")}
+            aria-label={vi ? "CHẠM VIỆC — Trang chủ" : "CHAM VIEC — Home"}
           >
-            <summary
-              aria-label={vi ? "Mở các mục khác" : "More navigation"}
-              className={
-                secondary.some((x) => x.id === currentTab) ? "is-active" : ""
-              }
+            <span className="site-brand__logo" aria-hidden="true">
+              <img src="/logo.png" alt="" width={28} height={28} />
+            </span>
+            <span className="site-brand__text">
+              <strong>CHẠM VIỆC</strong>
+              <small>{subtitle}</small>
+            </span>
+          </button>
+
+          <button
+            className="language-switch md-sl"
+            onClick={() => setLanguage(vi ? "en" : "vi")}
+            aria-label={vi ? "Switch to English" : "Chuyển sang tiếng Việt"}
+          >
+            <Globe size={16} aria-hidden="true" />
+            {vi ? "VI" : "EN"}
+          </button>
+
+          {/* Desktop top navigation */}
+          <nav className="primary-nav" aria-label={vi ? "Điều hướng chính" : "Main navigation"}>
+            {primary.map((item) => (
+              <button
+                key={item.id}
+                className="md-sl"
+                onClick={() => navigate(item.id)}
+                aria-label={item.label}
+                aria-current={currentTab === item.id ? "page" : undefined}
+              >
+                <item.icon size={17} aria-hidden="true" />
+                <span>{item.label}</span>
+              </button>
+            ))}
+            <details
+              ref={menu}
+              className="more-nav"
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && menu.current) {
+                  menu.current.open = false;
+                  menu.current.querySelector("summary")?.focus();
+                }
+              }}
             >
-              <MoreHorizontal size={18} />
-              <span>{vi ? "Thêm" : "More"}</span>
-            </summary>
-            <div className="more-nav-panel">
-              {secondary.map((item) => (
-                <button
-                  key={item.id}
-                  onClick={() => navigate(item.id)}
-                  aria-current={currentTab === item.id ? "page" : undefined}
-                >
-                  <item.icon size={17} />
-                  <span>{item.label}</span>
-                </button>
+              <summary
+                aria-label={vi ? "Mở các mục khác" : "More navigation"}
+                className={`md-sl ${secondaryDesktop.some((x) => x.id === currentTab) ? "is-active" : ""}`}
+              >
+                <MoreHorizontal size={18} aria-hidden="true" />
+                <span>{vi ? "Thêm" : "More"}</span>
+              </summary>
+              <div className="more-nav-panel">
+                {secondaryDesktop.map((item) => (
+                  <button
+                    key={item.id}
+                    className="md-sl"
+                    onClick={() => navigate(item.id)}
+                    aria-current={currentTab === item.id ? "page" : undefined}
+                  >
+                    <item.icon size={17} aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </button>
+                ))}
+              </div>
+            </details>
+          </nav>
+        </div>
+      </header>
+
+      {/* Mobile bottom navigation bar */}
+      <nav
+        className="mobile-bottom-nav"
+        aria-label={vi ? "Điều hướng chính" : "Main navigation"}
+      >
+        <div className="md-navbar">
+          {bottomItems.map((item) => {
+            const active = currentTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className="md-navbar__item"
+                data-active={active ? "true" : "false"}
+                aria-current={active ? "page" : undefined}
+                onClick={() => navigate(item.id)}
+              >
+                <span className="md-nav__pill">
+                  <item.icon size={22} aria-hidden="true" />
+                </span>
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+          <button
+            ref={moreButtonRef}
+            type="button"
+            className="md-navbar__item"
+            data-active={moreActive || moreOpen ? "true" : "false"}
+            aria-current={moreActive ? "page" : undefined}
+            aria-haspopup="dialog"
+            aria-expanded={moreOpen}
+            onClick={() => setMoreOpen(!moreOpen)}
+          >
+            <span className="md-nav__pill">
+              <MoreHorizontal size={22} aria-hidden="true" />
+            </span>
+            <span>{vi ? "Thêm" : "More"}</span>
+          </button>
+        </div>
+      </nav>
+
+      {/* Mobile "More" bottom sheet */}
+      {moreOpen && (
+        <div className="more-sheet-root">
+          <div className="more-sheet-scrim" onClick={() => setMoreOpen(false)} aria-hidden="true" />
+          <div
+            ref={sheetRef}
+            className="more-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="more-sheet-title"
+            tabIndex={-1}
+          >
+            <span className="more-sheet__handle" aria-hidden="true" />
+            <h2 id="more-sheet-title" className="more-sheet__title">
+              {vi ? "Thêm" : "More"}
+            </h2>
+            <ul className="more-sheet__list">
+              {sheetItems.map((item) => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    className="more-sheet__item"
+                    aria-current={currentTab === item.id ? "page" : undefined}
+                    onClick={() => navigate(item.id)}
+                  >
+                    <span className="more-sheet__badge" aria-hidden="true">
+                      <item.icon size={20} />
+                    </span>
+                    <span className="more-sheet__text">
+                      <strong>{item.label}</strong>
+                      <small>{item.subtitle}</small>
+                    </span>
+                  </button>
+                </li>
               ))}
-            </div>
-          </details>
-        </nav>
-      </div>
-    </header>
+            </ul>
+            <hr className="more-sheet__divider" />
+            <button
+              type="button"
+              className="more-sheet__item more-sheet__item--ai"
+              onClick={() => {
+                setMoreOpen(false);
+                onOpenAssistant();
+              }}
+            >
+              <span className="more-sheet__badge" aria-hidden="true">
+                <Bot size={20} />
+              </span>
+              <span className="more-sheet__text">
+                <strong>{vi ? "Hỏi CHẠM AI" : "Ask CHẠM AI"}</strong>
+                <small>
+                  {vi ? "Trợ lý hướng nghiệp trả lời ngay" : "Your career assistant, on demand"}
+                </small>
+              </span>
+            </button>
+          </div>
+        </div>
+      )}
+    </>
   );
 };

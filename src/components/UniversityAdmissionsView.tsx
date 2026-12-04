@@ -25,7 +25,8 @@ import {
   Info,
   CheckCircle2,
   ArrowRight,
-  ChevronRight
+  ChevronRight,
+  ChevronDown
 } from 'lucide-react';
 import { AdmissionRecord, University, StudentProfile } from '../types';
 import { ADMISSION_RECORDS, UNIVERSITIES_DATA } from '../data/admissions';
@@ -44,6 +45,9 @@ import {
   localizeRegion,
   localizeOwnership
 } from '../utils/i18nData';
+
+const SELECT_CLASS =
+  'w-full min-h-[48px] px-3 rounded-2xl border border-[var(--md-sys-color-outline)] bg-[var(--md-sys-color-surface-container-lowest)] text-sm font-medium text-[var(--md-sys-color-on-surface)]';
 
 interface UniversityAdmissionsViewProps {
   profile: StudentProfile;
@@ -72,6 +76,7 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
 
   const [viewMode, setViewMode] = useState<'admissions2026' | 'search' | 'programs'>('search');
   const [resultsPage, setResultsPage] = useState(0);
+  const [showMobileFilters, setShowMobileFilters] = useState(false);
   // Score Filter (Section 9)
   const [enableScoreFilter, setEnableScoreFilter] = useState<boolean>(false);
   const [estimatedScore, setEstimatedScore] = useState<number>(profile.estimatedScore || 25.0);
@@ -281,9 +286,19 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
 
   useEffect(() => setResultsPage(0), [searchQuery, selectedYear, selectedRegion, selectedProvince, selectedType,
     selectedMajorCategory, selectedMajorId, selectedCombination, enableScoreFilter]);
-  const resultPages = Math.max(1, Math.ceil(filteredRecords.length / 50));
+  const PAGE_SIZE = 15;
+  const resultPages = Math.max(1, Math.ceil(filteredRecords.length / PAGE_SIZE));
   const resultPage = Math.min(resultsPage, resultPages - 1);
-  const visibleRecords = filteredRecords.slice(resultPage * 50, (resultPage + 1) * 50);
+  const visibleRecords = filteredRecords.slice(resultPage * PAGE_SIZE, (resultPage + 1) * PAGE_SIZE);
+  const activeFilterCount =
+    (selectedRegion !== 'all' ? 1 : 0) +
+    (selectedProvince !== 'all' ? 1 : 0) +
+    (selectedType !== 'all' ? 1 : 0) +
+    (selectedMajorCategory !== 'all' ? 1 : 0) +
+    (selectedMajorId !== 'all' ? 1 : 0) +
+    (selectedCombination !== 'all' ? 1 : 0) +
+    (selectedYear !== latestAdmissionYear() ? 1 : 0) +
+    (enableScoreFilter ? 1 : 0);
 
   // Group by Score Category if enabled (Section 9)
   const categorizedRecords = useMemo(() => {
@@ -312,70 +327,66 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
   }, [filteredRecords, enableScoreFilter, estimatedScore]);
 
   return (
-    <div className="space-y-8 pb-16">
+    <div className="space-y-5 sm:space-y-8 pb-16 min-w-0 overflow-x-clip">
       {/* Header & Official Warning Banner */}
-      <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-teal-50 text-teal-800 text-xs font-bold mb-2">
-              <GraduationCap className="w-3.5 h-3.5 text-teal-600" />
+      <div className="cv-float-card p-4 sm:p-8 space-y-3 sm:space-y-4 min-w-0">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+          <div className="min-w-0">
+            <div className="cv-eyebrow mb-2">
+              <GraduationCap className="w-3.5 h-3.5 shrink-0" />
               <span>{language === 'vi' ? '23 trường · Dữ liệu 2024–2026' : '23 universities · 2024–2026 data'}</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+            <h1 className="cv-heading text-2xl sm:text-3xl">
               {t.admissions.title}
             </h1>
-            <p className="text-xs sm:text-sm text-slate-600 max-w-3xl mt-1 leading-relaxed">
+            <p className="hidden md:block text-sm text-[var(--md-sys-color-on-surface-variant)] max-w-3xl mt-1 leading-relaxed">
               {language === 'vi' ? 'Tra cứu điểm trúng tuyển theo năm, phương thức và thang điểm. Mỗi bản ghi ghi rõ nguồn chính thức hoặc nguồn tham khảo cần đối chiếu.' : 'Browse admission cutoffs by year, method and score scale. Each record identifies official sources or references requiring confirmation.'}
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="hidden md:flex items-center gap-2 shrink-0">
             <button
               onClick={handleResetFilters}
-              className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+              className="cv-btn cv-btn--outlined !min-h-[44px] !px-4 !text-[13px]"
               title="Đặt lại các bộ lọc"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
+              <RotateCcw className="w-4 h-4" />
               <span>{t.admissions.resetFilters}</span>
             </button>
           </div>
         </div>
 
         {/* VIEW NAVIGATION TABS */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
-          <div className="flex flex-wrap items-center gap-2 p-1.5 bg-slate-100 rounded-2xl">
-            <button onClick={() => setViewMode('programs')} className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold ${viewMode === 'programs' ? 'bg-white text-teal-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}>
-              {language === 'vi' ? 'Danh mục ngành của 23 trường' : 'Programs at 23 universities'}
-            </button>
-            <button
-              onClick={() => setViewMode('admissions2026')}
-              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all ${
-                viewMode === 'admissions2026'
-                  ? 'bg-gradient-to-r from-teal-700 to-emerald-700 text-white shadow-xs'
-                  : 'text-teal-800 hover:bg-teal-50'
-              }`}
-            >
-              <Sparkles className="w-4 h-4 text-amber-300" />
-              <span>{t.admissions.tab2026}</span>
-              <span className="px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[10px] font-black">
-                {language === 'vi' ? 'MỚI' : 'NEW'}
-              </span>
-            </button>
-            <button
-              onClick={() => setViewMode('search')}
-              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all ${
-                viewMode === 'search'
-                  ? 'bg-white text-teal-900 shadow-xs ring-1 ring-slate-200/60'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Search className="w-4 h-4" />
-              <span>{t.admissions.tabSearch}</span>
-            </button>
-
+        <div className="space-y-2 pt-3 border-t border-[var(--md-sys-color-outline-variant)]">
+          <div className="cv-chip-scroll cv-chip-scroll--wrap -mx-1 px-1" role="tablist">
+            {([
+              ['search', <Search key="s" className="w-4 h-4 shrink-0" />, t.admissions.tabSearch],
+              ['admissions2026', <Sparkles key="a" className="w-4 h-4 shrink-0" />, t.admissions.tab2026],
+              ['programs', <Layers key="p" className="w-4 h-4 shrink-0" />, language === 'vi' ? 'Danh mục ngành của 23 trường' : 'Programs at 23 universities'],
+            ] as const).map(([mode, icon, label]) => (
+              <button
+                key={mode}
+                role="tab"
+                aria-selected={viewMode === mode}
+                onClick={() => setViewMode(mode)}
+                className={`inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-full px-4 text-sm font-semibold transition-colors ${
+                  viewMode === mode
+                    ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
+                    : 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)]'
+                }`}
+              >
+                {icon}
+                <span>{label}</span>
+                {mode === 'admissions2026' && (
+                  <span className="rounded-md bg-[var(--cv-amber-container)] px-1.5 py-0.5 text-[11px] font-black text-[var(--cv-on-amber-container)]">
+                    {language === 'vi' ? 'MỚI' : 'NEW'}
+                  </span>
+                )}
+              </button>
+            ))}
           </div>
 
-          <div className="text-xs text-slate-500 font-medium hidden md:block">
+          <div className="text-xs text-[var(--md-sys-color-on-surface-variant)] font-medium hidden md:block">
             {viewMode === 'admissions2026'
               ? (language === 'vi'
                   ? 'Quy chế Bộ GD&ĐT 2026, Kho 100 Đề ĐGNL & Quà tặng EIE Education'
@@ -390,26 +401,40 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
         </div>
 
         {/* Mandatory Regulatory Warning (Section 9 & 15) */}
-        <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-300 text-amber-950 text-xs sm:text-sm space-y-1">
-          <div className="flex items-center gap-2 font-bold text-amber-900">
-            <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+        <details className="md:hidden rounded-2xl bg-[var(--cv-amber-container)] text-[var(--cv-on-amber-container)] text-sm">
+          <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 px-4 font-semibold [&::-webkit-details-marker]:hidden">
+            <AlertTriangle className="w-4 h-4 text-[var(--cv-amber)] shrink-0" />
+            <span className="min-w-0 flex-1">{language === 'vi' ? 'Lưu ý quan trọng về dữ liệu điểm chuẩn' : 'Important notes on cutoff data'}</span>
+            <ChevronDown className="w-4 h-4 shrink-0" />
+          </summary>
+          <div className="space-y-1 px-4 pb-4 leading-relaxed">
+            <div className="font-bold">{t.admissions.rulesWarningTitle}</div>
+            <p>
+              {t.admissions.rulesWarning1} <br />
+              {t.admissions.rulesWarning2}
+            </p>
+          </div>
+        </details>
+        <div className="hidden md:block p-4 rounded-2xl bg-[var(--cv-amber-container)] text-[var(--cv-on-amber-container)] text-sm space-y-1">
+          <div className="flex items-center gap-2 font-bold">
+            <AlertTriangle className="w-4 h-4 text-[var(--cv-amber)] shrink-0" />
             <span>{t.admissions.rulesWarningTitle}</span>
           </div>
           <p className="leading-relaxed pl-6">
-            <strong>1.</strong> {t.admissions.rulesWarning1} <br />
-            <strong>2.</strong> {t.admissions.rulesWarning2}
+            {t.admissions.rulesWarning1} <br />
+            {t.admissions.rulesWarning2}
           </p>
         </div>
       </div>
 
       {catalogState.loading && (
-        <p className="rounded-2xl bg-teal-50 p-4 text-sm text-teal-900 border border-teal-200 animate-pulse" role="status">
+        <p className="rounded-2xl bg-[var(--md-sys-color-primary-container)] p-4 text-sm text-[var(--md-sys-color-on-primary-container)] animate-pulse" role="status">
           {language === 'vi'
             ? 'Đang đồng bộ dữ liệu điểm chuẩn và ngành đào tạo mới nhất…'
             : 'Syncing the latest admission cutoffs and university program directory…'}
         </p>
       )}
-      {!catalogState.loading && catalogState.source !== 'database' && <p className="rounded-2xl bg-amber-50 p-4 text-sm text-amber-900" role="status">
+      {!catalogState.loading && catalogState.source !== 'database' && <p className="rounded-2xl bg-[var(--cv-amber-container)] p-4 text-sm text-[var(--cv-on-amber-container)]" role="status">
         {catalogState.source === 'bundled'
           ? (language === 'vi' ? 'Chưa tải được danh mục mới. Đang xem bản lưu tham khảo ngày 07/11/2026.' : 'The current catalog is unavailable. Showing the reference snapshot dated 7 November 2026.')
           : (language === 'vi' ? 'Chưa tải được dữ liệu tuyển sinh. Vui lòng thử tải lại trang.' : 'Admission data is unavailable. Please reload the page.')}
@@ -425,7 +450,7 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
         /* STANDARD SEARCH & BROWSE ADMISSIONS VIEW                  */
         /* ========================================================= */
         <>
-          <div className="rounded-2xl border border-teal-200 bg-teal-50 p-4 text-sm text-teal-950">
+          <div className="hidden md:block cv-tonal-card p-4 text-sm leading-relaxed text-[var(--md-sys-color-on-surface)]">
             {language === 'vi'
               ? 'Tra cứu điểm trúng tuyển 2024–2026. Mỗi bản ghi ghi rõ phương thức, thang điểm và nguồn công bố; dữ liệu còn thiếu không được thay bằng điểm sàn hoặc điểm ước tính.'
               : 'Browse 2024–2026 admission cutoffs with method, score scale and original source. Missing cutoffs are never replaced by application floors or estimates.'}
@@ -433,16 +458,16 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
 
       {/* Comparison Floating Bar */}
       {comparisonList.length > 0 && (
-        <div className="sticky top-20 z-30 bg-slate-900 text-white p-4 rounded-2xl shadow-xl flex items-center justify-between gap-4 border border-slate-700 animate-in fade-in slide-in-from-top-2">
-          <div className="flex items-center gap-3">
-            <Layers className="w-5 h-5 text-teal-400" />
-            <div>
-              <div className="text-xs font-bold">
+        <div className="fixed inset-x-3 bottom-[calc(84px+env(safe-area-inset-bottom))] md:inset-x-auto md:right-6 md:bottom-6 md:max-w-xl z-30 bg-[var(--md-sys-color-ink)] text-white p-3 sm:p-4 rounded-3xl shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-in fade-in slide-in-from-bottom-2">
+          <div className="flex items-center gap-3 min-w-0">
+            <Layers className="w-5 h-5 text-[var(--md-sys-color-primary-container)] shrink-0" />
+            <div className="min-w-0">
+              <div className="text-sm font-bold">
                 {language === 'vi'
                   ? `Đang chọn ${comparisonList.length}/3 phương án để so sánh`
                   : `Selected ${comparisonList.length}/3 admission options to compare`}
               </div>
-              <div className="text-[11px] text-slate-400 hidden sm:block">
+              <div className="text-xs text-white/70 hidden sm:block">
                 {language === 'vi'
                   ? 'Đối chiếu điểm chuẩn, tổ hợp, học phí và điều kiện phụ cạnh nhau.'
                   : 'Compare cutoff scores, subject combinations, tuition, and sub-criteria side by side.'}
@@ -453,13 +478,13 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
           <div className="flex items-center gap-2">
             <button
               onClick={() => setComparisonList([])}
-              className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300"
+              className="min-h-[44px] rounded-full px-4 text-sm font-semibold text-white ring-1 ring-white/40"
             >
               {language === 'vi' ? 'Hủy' : 'Clear'}
             </button>
             <button
               onClick={() => setShowComparisonModal(true)}
-              className="px-4 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold text-xs shadow-xs"
+              className="min-h-[44px] flex-1 sm:flex-none rounded-full px-5 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-bold text-sm"
             >
               {language === 'vi' ? 'Xem bảng so sánh ngay' : 'Open Comparison Table'}
             </button>
@@ -468,13 +493,13 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
       )}
 
       {/* ADVANCED MULTI-GROUP FILTER PANEL */}
-      <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-xs space-y-6">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-          <div className="flex items-center gap-2 text-xs font-bold text-slate-900 uppercase tracking-wider">
-            <Filter className="w-4 h-4 text-teal-600" />
+      <div className="cv-tonal-card p-4 sm:p-6 space-y-5 min-w-0">
+        <div className="hidden md:flex flex-wrap items-center justify-between gap-2 border-b border-[var(--md-sys-color-outline-variant)] pb-3">
+          <div className="cv-heading flex items-center gap-2 text-sm">
+            <Filter className="w-4 h-4 text-[var(--md-sys-color-primary)]" />
             <span>{language === 'vi' ? 'Bộ lọc tuyển sinh đa tiêu chí' : 'Multi-Criteria Admissions Filter'}</span>
           </div>
-          <span className="text-xs text-slate-400">
+          <span className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
             {language === 'vi' ? (
               <>Hiển thị <strong>{filteredRecords.length}</strong> kết quả phù hợp</>
             ) : (
@@ -484,10 +509,10 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
         </div>
 
         {/* Row 1: Search Keyword & Region & Province */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 [&>*]:min-w-0">
           {/* Keyword Search with Accentless & Alias support */}
           <div className="relative sm:col-span-2">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+            <Search className="w-4 h-4 text-[var(--md-sys-color-on-surface-variant)] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
@@ -497,10 +522,47 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
                   ? 'Tìm theo tên trường, mã trường (BKA, FTU...), tên ngành, tổ hợp...'
                   : 'Search by university name, code (BKA, FTU...), major, combination...'
               }
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none"
+              className="w-full min-h-[48px] pl-11 pr-4 rounded-2xl border border-[var(--md-sys-color-outline)] bg-[var(--md-sys-color-surface-container-lowest)] text-sm"
             />
           </div>
 
+          {/* Mobile filter toggle + reset */}
+          <div className="md:hidden sm:col-span-2 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowMobileFilters((v) => !v)}
+              aria-expanded={showMobileFilters}
+              aria-controls="admissions-filters-panel"
+              className="cv-btn cv-btn--tonal !min-h-[44px] flex-1 min-w-0"
+            >
+              <Filter className="w-4 h-4 shrink-0" />
+              <span>{language === 'vi' ? 'Bộ lọc' : 'Filters'}</span>
+              {activeFilterCount > 0 && (
+                <span className="min-w-[22px] h-[22px] px-1.5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-xs font-bold inline-flex items-center justify-center">
+                  {activeFilterCount}
+                </span>
+              )}
+              <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${showMobileFilters ? 'rotate-180' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              aria-label={t.admissions.resetFilters}
+              title={t.admissions.resetFilters}
+              className="shrink-0 w-11 h-11 rounded-full inline-flex items-center justify-center border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)]"
+            >
+              <RotateCcw className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="md:hidden sm:col-span-2 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+            {language === 'vi' ? (
+              <>Hiển thị <strong>{filteredRecords.length}</strong> kết quả phù hợp</>
+            ) : (
+              <>Showing <strong>{filteredRecords.length}</strong> matching records</>
+            )}
+          </div>
+
+          <div id="admissions-filters-panel" className={`${showMobileFilters ? 'contents' : 'hidden'} md:contents`}>
           {/* FILTER 1: Region */}
           <div>
             <select
@@ -510,7 +572,7 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
                 setSelectedRegion(newRegion);
                 setSelectedProvince('all');
               }}
-              className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none bg-white font-medium"
+              className={SELECT_CLASS}
             >
               <option value="all">{language === 'vi' ? 'Khu vực: Toàn quốc' : 'Region: Nationwide'}</option>
               <option value="Miền Bắc">{language === 'vi' ? 'Miền Bắc' : 'Northern Vietnam'}</option>
@@ -524,7 +586,7 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
             <select
               value={selectedProvince}
               onChange={(e) => setSelectedProvince(e.target.value)}
-              className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none bg-white font-medium"
+              className={SELECT_CLASS}
             >
               <option value="all">
                 {language === 'vi'
@@ -538,16 +600,18 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
               ))}
             </select>
           </div>
+          </div>
         </div>
 
+        <div className={`${showMobileFilters ? 'block' : 'hidden'} md:block space-y-5`}>
         {/* Row 2: Ownership Type, Major Category, Specific Major, Combination, Year */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 [&>*]:min-w-0">
           {/* FILTER 3: Ownership Type */}
           <div>
             <select
               value={selectedType}
               onChange={(e) => setSelectedType(e.target.value)}
-              className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none bg-white font-medium"
+              className={SELECT_CLASS}
             >
               <option value="all">{language === 'vi' ? 'Loại trường: Tất cả' : 'Institution Type: All'}</option>
               <option value="Công lập">{language === 'vi' ? 'Trường Công lập' : 'Public University'}</option>
@@ -565,7 +629,7 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
                 setSelectedMajorCategory(newCat);
                 setSelectedMajorId('all');
               }}
-              className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none bg-white font-medium"
+              className={SELECT_CLASS}
             >
               {MAJOR_CATEGORIES.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -580,7 +644,7 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
             <select
               value={selectedMajorId}
               onChange={(e) => setSelectedMajorId(e.target.value)}
-              className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none bg-white font-medium"
+              className={SELECT_CLASS}
             >
               <option value="all">{language === 'vi' ? 'Ngành học: Tất cả ngành' : 'Major: All Majors'}</option>
               {availableMajorsList.map((m) => (
@@ -596,7 +660,7 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
             <select
               value={selectedCombination}
               onChange={(e) => setSelectedCombination(e.target.value)}
-              className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none bg-white font-medium"
+              className={SELECT_CLASS}
             >
               {COMBINATIONS_LIST.map((cb) => (
                 <option key={cb.code} value={cb.code}>
@@ -611,7 +675,7 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
             <select
               value={selectedYear}
               onChange={(e) => setSelectedYear(Number(e.target.value))}
-              className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none bg-white font-semibold text-slate-800"
+              className={SELECT_CLASS}
             >
               {ADMISSION_YEARS.map(year => <option key={year} value={year}>
                 {language === 'vi' ? `Năm dữ liệu: ${year}` : `Data year: ${year}`}
@@ -622,17 +686,17 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
         </div>
 
         {/* Row 3: ESTIMATED SCORE FILTER (Section 9) */}
-        <div className="p-4 rounded-2xl bg-teal-50/60 border border-teal-200/80 space-y-3">
+        <div className="p-4 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-3">
               <input
                 type="checkbox"
                 id="enableScore"
                 checked={enableScoreFilter}
                 onChange={(e) => setEnableScoreFilter(e.target.checked)}
-                className="w-4 h-4 rounded text-teal-600 focus:ring-teal-500"
+                className="w-5 h-5 shrink-0 rounded accent-[var(--md-sys-color-primary)]"
               />
-              <label htmlFor="enableScore" className="text-xs font-bold text-teal-950 cursor-pointer">
+              <label htmlFor="enableScore" className="text-sm font-bold cursor-pointer min-h-[44px] flex items-center">
                 {language === 'vi'
                   ? 'Lọc theo Điểm thi tốt nghiệp THPT dự kiến (Thang 30)'
                   : 'Filter by Estimated High School Graduation Exam Score (30-Point Scale)'}
@@ -641,7 +705,7 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
 
             {enableScoreFilter && (
               <div className="flex items-center gap-2">
-                <span className="text-xs text-slate-600 font-medium">
+                <span className="text-xs font-medium">
                   {language === 'vi' ? 'Mức điểm của bạn:' : 'Your estimated score:'}
                 </span>
                 <input
@@ -651,9 +715,9 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
                   max="30"
                   value={estimatedScore}
                   onChange={(e) => setEstimatedScore(parseFloat(e.target.value) || 0)}
-                  className="w-20 px-2 py-1 rounded-lg border border-teal-300 text-xs font-bold text-center text-teal-800 focus:outline-none bg-white"
+                  className="w-20 min-h-[44px] px-2 rounded-xl border border-[var(--md-sys-color-outline)] text-sm font-bold text-center text-[var(--md-sys-color-ink)] bg-white"
                 />
-                <span className="text-xs font-bold text-teal-700">{language === 'vi' ? 'điểm' : 'pts'}</span>
+                <span className="text-xs font-bold">{language === 'vi' ? 'điểm' : 'pts'}</span>
               </div>
             )}
           </div>
@@ -667,9 +731,9 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
                 step="0.25"
                 value={estimatedScore}
                 onChange={(e) => setEstimatedScore(parseFloat(e.target.value))}
-                className="w-full accent-teal-600 cursor-pointer"
+                className="w-full h-8 accent-[var(--md-sys-color-primary)] cursor-pointer"
               />
-              <div className="flex items-center justify-between text-[11px] text-teal-800">
+              <div className="flex items-center justify-between text-xs">
                 <span>15 {language === 'vi' ? 'điểm' : 'pts'}</span>
                 <span className="font-semibold">
                   {language === 'vi' ? `Đang chọn: ${estimatedScore} điểm` : `Selected: ${estimatedScore} pts`}
@@ -679,38 +743,39 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
             </div>
           )}
         </div>
+        </div>
       </div>
 
       {/* RESULTS LIST: Divided into "Có thể tham khảo" vs "Cần cân nhắc" if score filter is enabled */}
       <div className="space-y-6">
         {enableScoreFilter && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200">
-              <div className="font-bold text-xs text-emerald-900 flex items-center gap-1.5">
-                <Check className="w-4 h-4 text-emerald-600" />
+            <div className="p-4 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+              <div className="font-bold text-sm flex items-center gap-1.5">
+                <Check className="w-4 h-4" />
                 <span>
                   {language === 'vi'
                     ? `Có thể tham khảo (${categorizedRecords.reachable.length})`
                     : `Within Reach / Target (${categorizedRecords.reachable.length})`}
                 </span>
               </div>
-              <p className="text-[11px] text-emerald-700 mt-1 leading-normal">
+              <p className="text-xs mt-1 leading-normal">
                 {language === 'vi'
                   ? `Điểm chuẩn các năm trước tương đối gần hoặc thấp hơn điểm dự kiến ${estimatedScore} của bạn.`
                   : `Historical cutoffs do not exceed your estimated score (${estimatedScore}).`}
               </p>
             </div>
 
-            <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200">
-              <div className="font-bold text-xs text-amber-900 flex items-center gap-1.5">
-                <AlertTriangle className="w-4 h-4 text-amber-600" />
+            <div className="p-4 rounded-2xl bg-[var(--cv-amber-container)] text-[var(--cv-on-amber-container)]">
+              <div className="font-bold text-sm flex items-center gap-1.5">
+                <AlertTriangle className="w-4 h-4 text-[var(--cv-amber)]" />
                 <span>
                   {language === 'vi'
                     ? `Cần cân nhắc & Nỗ lực thêm (${categorizedRecords.consider.length})`
                     : `Reach / Ambitious Options (${categorizedRecords.consider.length})`}
                 </span>
               </div>
-              <p className="text-[11px] text-amber-700 mt-1 leading-normal">
+              <p className="text-xs mt-1 leading-normal">
                 {language === 'vi'
                   ? 'Điểm chuẩn lịch sử cao hơn đáng kể; cần xây dựng phương án dự phòng hoặc nỗ lực nâng điểm.'
                   : 'Historical cutoffs are higher than your current estimate; prepare backup options or aim for higher exam scores.'}
@@ -720,11 +785,137 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
         )}
 
         {/* RESULTS TABLE */}
-        <div className="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-xs">
-          <div className="overflow-x-auto">
+        <div className="cv-surface-card overflow-hidden">
+          {/* Mobile / tablet card list (the table below is md+ only) */}
+          <div className="md:hidden p-3 space-y-3">
+            {filteredRecords.length === 0 ? (
+              <p className="p-6 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
+                {language === 'vi'
+                  ? 'Không tìm thấy dữ liệu nào phù hợp với bộ lọc hiện tại. Hãy bấm "Đặt lại bộ lọc" để tìm kiếm lại.'
+                  : 'No admission records match your current filters. Click "Reset Filters" to start over.'}
+              </p>
+            ) : (
+              visibleRecords.map((rawRec) => {
+                const rec = localizeAdmissionRecord(rawRec, language);
+                const rawUni = UNIVERSITIES_DATA.find((u) => u.id === rawRec.universityId);
+                const uni = rawUni ? localizeUniversity(rawUni, language) : undefined;
+                const isSaved = profile.savedAdmissions.includes(rec.id);
+                const isCompared = comparisonList.includes(rec.id);
+                return (
+                  <article
+                    key={rec.id}
+                    className={`cv-surface-card min-w-0 p-4 space-y-3 ${isCompared ? '!bg-[var(--cv-amber-container)]' : ''}`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="cv-heading text-base break-words">{rec.universityName}</span>
+                          {uni?.institutionCode && (
+                            <span className="text-xs font-mono font-bold bg-[var(--md-sys-color-surface-container)] px-1.5 py-0.5 rounded">
+                              {uni.institutionCode}
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                          <MapPin className="w-3 h-3 shrink-0" />
+                          <span>{rec.campus || uni?.province}</span>
+                          <span>•</span>
+                          <span className="font-semibold">{uni?.ownershipType}</span>
+                        </div>
+                      </div>
+                      <div className="shrink-0 rounded-2xl bg-[var(--md-sys-color-primary-container)] px-3 py-2 text-center text-[var(--md-sys-color-on-primary-container)]">
+                        <div className="cv-font-display text-xl font-bold leading-none">{rec.cutoffScore}</div>
+                        <div className="mt-1 text-[11px] font-semibold">
+                          {rec.scoreType === 'floor'
+                            ? (language === 'vi' ? 'Điểm sàn' : 'Floor')
+                            : (language === 'vi' ? 'Điểm chuẩn' : 'Cutoff')}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="font-bold text-[var(--md-sys-color-primary)] break-words">{rec.majorName}</div>
+                      <div className="text-xs font-mono text-[var(--md-sys-color-on-surface-variant)]">
+                        {language === 'vi' ? 'Mã:' : 'Code:'} {rec.admissionCode || rec.majorCode} · {rec.year}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5 text-xs">
+                      <span className="rounded-full bg-[var(--md-sys-color-surface-container)] px-2.5 py-1 font-semibold">{rec.year}</span>
+                      <span className="rounded-full bg-[var(--md-sys-color-surface-container)] px-2.5 py-1 font-semibold">{rec.subjectCombination}</span>
+                      <span className={`rounded-full px-2.5 py-1 font-semibold ${rec.isVerifiedOfficial ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]' : 'bg-[var(--cv-amber-container)] text-[var(--cv-on-amber-container)]'}`}>
+                        {rec.isVerifiedOfficial
+                          ? (language === 'vi' ? 'Nguồn của trường' : 'University source')
+                          : (language === 'vi' ? 'Nguồn tham khảo' : 'Reference')}
+                      </span>
+                    </div>
+
+                    <div className="text-xs text-[var(--md-sys-color-on-surface-variant)] line-clamp-2">
+                      {rec.scoreType === 'floor' && <strong>{language === 'vi' ? 'Điểm sàn nhận hồ sơ · ' : 'Application floor · '}</strong>}
+                      <strong>{rec.scoreScale}</strong> · {rec.method} · {rec.programName || rec.program} · {rec.calculationFormula}
+                      {(rec.tuitionInfo || rec.tuition) ? ` · ${rec.tuitionInfo || rec.tuition}` : ''}
+                      {rec.subCriteria ? ` · ${language === 'vi' ? 'Phụ:' : 'Sub:'} ${rec.subCriteria}` : ''}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        onClick={() => handleToggleSaveAdmission(rec.id)}
+                        aria-pressed={isSaved}
+                        className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-full px-3 text-sm font-semibold ${isSaved ? 'bg-[var(--md-sys-color-primary)] text-white' : 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)]'}`}
+                        title={isSaved ? (language === 'vi' ? 'Đã lưu' : 'Saved') : (language === 'vi' ? 'Lưu lại' : 'Save')}
+                      >
+                        <Bookmark className="w-4 h-4 fill-current" />
+                        <span>{isSaved ? (language === 'vi' ? 'Đã lưu' : 'Saved') : (language === 'vi' ? 'Lưu' : 'Save')}</span>
+                      </button>
+                      <button
+                        onClick={() => handleToggleComparison(rec.id)}
+                        aria-pressed={isCompared}
+                        className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-full px-3 text-sm font-semibold ${isCompared ? 'bg-[var(--cv-amber)] text-white' : 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)]'}`}
+                        title={language === 'vi' ? 'Thêm vào danh sách so sánh' : 'Add to comparison'}
+                      >
+                        <Layers className="w-4 h-4" />
+                        <span>{language === 'vi' ? 'So sánh' : 'Compare'}</span>
+                      </button>
+                      <a
+                        href={rec.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-[44px] items-center gap-1 px-2 text-sm font-semibold text-[var(--md-sys-color-primary)] underline underline-offset-2"
+                        title={rec.sourceDocument}
+                      >
+                        <span>{language === 'vi' ? 'Nguồn' : 'Source'}</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                      {onAskAiAboutSchool && (
+                        <button
+                          onClick={() =>
+                            onAskAiAboutSchool(
+                              language === 'vi'
+                                ? `Hãy giải thích chi tiết về cơ hội việc làm và chương trình đào tạo ngành ${rec.majorName} tại ${rec.universityName}?`
+                                : `Please explain the curriculum and career opportunities for ${rec.majorName} at ${rec.universityName}.`
+                            )
+                          }
+                          className="cv-btn cv-btn--tonal !min-h-[44px] !px-4 !text-[13px]"
+                        >
+                          <Sparkles className="w-4 h-4" />
+                          <span>{language === 'vi' ? 'Hỏi CHẠM AI' : 'Ask CHẠM AI'}</span>
+                        </button>
+                      )}
+                    </div>
+                    <div className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                      {language === 'vi' ? 'Đối chiếu:' : 'Reviewed:'} {rec.verifiedDate}
+                      {!rec.isVerifiedOfficial && <span className="ml-2 font-semibold text-[var(--cv-amber)]">{language === 'vi' ? 'Chưa đối chiếu văn bản trường' : 'University verification pending'}</span>}
+                    </div>
+                  </article>
+                );
+              })
+            )}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="bg-slate-100 text-slate-700 border-b border-slate-200 font-bold uppercase tracking-wider text-[11px]">
+                <tr className="bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-ink)] border-b border-[var(--md-sys-color-outline-variant)] font-bold uppercase tracking-wider text-[11px]">
                   <th className="p-3.5 whitespace-nowrap">{language === 'vi' ? 'Chọn / Lưu' : 'Compare / Save'}</th>
                   <th className="p-3.5 min-w-[210px]">{language === 'vi' ? 'Trường / Địa điểm' : 'University / Location'}</th>
                   <th className="p-3.5 min-w-[190px]">{language === 'vi' ? 'Ngành & Mã xét tuyển' : 'Major & Admission Code'}</th>
@@ -918,11 +1109,11 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
               </tbody>
             </table>
           </div>
-          {filteredRecords.length > 50 && <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 p-4 text-sm">
+          {filteredRecords.length > PAGE_SIZE && <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--md-sys-color-outline-variant)] p-4 text-sm">
             <span>{language === 'vi' ? 'Trang' : 'Page'} {resultPage + 1} / {resultPages} · {filteredRecords.length} {language === 'vi' ? 'kết quả' : 'results'}</span>
             <div className="flex gap-2">
-              <button disabled={resultPage === 0} onClick={() => setResultsPage(resultPage - 1)} className="rounded-lg border px-4 py-2 disabled:opacity-40">{language === 'vi' ? 'Trước' : 'Previous'}</button>
-              <button disabled={resultPage + 1 === resultPages} onClick={() => setResultsPage(resultPage + 1)} className="rounded-lg border px-4 py-2 disabled:opacity-40">{language === 'vi' ? 'Sau' : 'Next'}</button>
+              <button disabled={resultPage === 0} onClick={() => setResultsPage(resultPage - 1)} className="cv-btn cv-btn--outlined !min-h-[44px] !px-5 disabled:opacity-40">{language === 'vi' ? 'Trước' : 'Previous'}</button>
+              <button disabled={resultPage + 1 === resultPages} onClick={() => setResultsPage(resultPage + 1)} className="cv-btn cv-btn--tonal !min-h-[44px] !px-5 disabled:opacity-40">{language === 'vi' ? 'Sau' : 'Next'}</button>
             </div>
           </div>}
         </div>
@@ -932,19 +1123,19 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
 
       {/* COMPARISON MODAL */}
       {showComparisonModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-5xl w-full p-6 sm:p-8 space-y-6 shadow-2xl border border-slate-200 my-8">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-200">
-              <div>
-                <h3 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-                  <Layers className="w-5 h-5 text-teal-600" />
+        <div className="fixed inset-0 z-50 bg-[rgb(11_60_93/0.55)] backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-6" onClick={() => setShowComparisonModal(false)}>
+          <div onClick={(e) => e.stopPropagation()} className="bg-[var(--md-sys-color-surface)] rounded-t-[28px] sm:rounded-[28px] max-w-5xl w-full max-h-[90dvh] overflow-y-auto overflow-x-hidden p-5 sm:p-8 pb-[calc(16px+env(safe-area-inset-bottom))] space-y-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-3 pb-4 border-b border-[var(--md-sys-color-outline-variant)]">
+              <div className="min-w-0">
+                <h3 className="cv-heading text-lg sm:text-xl flex items-start gap-2">
+                  <Layers className="w-5 h-5 shrink-0 mt-0.5 text-[var(--md-sys-color-primary)]" />
                   <span>
                     {language === 'vi'
                       ? 'Bảng so sánh phương án tuyển sinh (Tối đa 3 trường/ngành)'
                       : 'Side-by-Side Admissions Comparison (Up to 3 Majors/Universities)'}
                   </span>
                 </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] mt-1">
                   {language === 'vi'
                     ? 'Đối chiếu khách quan từ cơ sở dữ liệu đã xác minh; không tuyên bố trường nào tốt hơn khi không có tiêu chí cụ thể.'
                     : 'Objective comparison from verified institutional data; CHẠM VIỆC never ranks one university above another without specific criteria.'}
@@ -952,7 +1143,8 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
               </div>
               <button
                 onClick={() => setShowComparisonModal(false)}
-                className="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)]"
+                aria-label={language === 'vi' ? 'Đóng bảng so sánh' : 'Close Comparison'}
               >
                 <X className="w-5 h-5" />
               </button>
@@ -969,15 +1161,15 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
                 return (
                   <div
                     key={rec.id}
-                    className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-4 text-xs"
+                    className="cv-tonal-card min-w-0 p-4 space-y-4 text-sm"
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="font-extrabold text-teal-800 text-sm">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="cv-heading text-base break-words">
                         {rec.majorName}
                       </span>
                       <button
                         onClick={() => handleToggleComparison(rec.id)}
-                        className="text-slate-400 hover:text-rose-600"
+                        className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-[var(--md-sys-color-on-surface-variant)]"
                         title={language === 'vi' ? 'Xóa khỏi so sánh' : 'Remove from comparison'}
                       >
                         <X className="w-4 h-4" />
@@ -985,45 +1177,45 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
                     </div>
 
                     <div className="space-y-1">
-                      <div className="font-bold text-slate-800">{rec.universityName}</div>
-                      <div className="text-slate-500 text-[11px]">{uni?.province} • {uni?.ownershipType}</div>
+                      <div className="font-bold text-[var(--md-sys-color-ink)]">{rec.universityName}</div>
+                      <div className="text-[var(--md-sys-color-on-surface-variant)] text-xs">{uni?.province} • {uni?.ownershipType}</div>
                     </div>
 
-                    <div className="p-3 rounded-xl bg-white border border-slate-200 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-slate-500 font-medium">
+                    <div className="p-3 rounded-xl bg-white border border-[var(--md-sys-color-outline-variant)] space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[var(--md-sys-color-on-surface-variant)] font-medium">
                           {language === 'vi' ? `Điểm chuẩn ${rec.year}:` : `${rec.year} Cutoff Score:`}
                         </span>
-                        <span className="font-black text-base text-teal-700">
+                        <span className="cv-font-display font-bold text-xl text-[var(--md-sys-color-primary)]">
                           {rec.cutoffScore}
                         </span>
                       </div>
-                      <div className="text-[11px] text-slate-600">
+                      <div className="text-xs">
                         <strong>{language === 'vi' ? 'Thang điểm:' : 'Scale:'}</strong> {rec.scoreScale}
                       </div>
-                      <div className="text-[11px] text-slate-600">
+                      <div className="text-xs">
                         <strong>{language === 'vi' ? 'Tổ hợp:' : 'Combinations:'}</strong> {rec.subjectCombination}
                       </div>
                     </div>
 
                     <div className="space-y-1">
-                      <div className="font-bold text-slate-700">{language === 'vi' ? 'Học phí:' : 'Tuition:'}</div>
-                      <p className="text-slate-600 leading-normal">{rec.tuitionInfo || rec.tuition}</p>
+                      <div className="font-bold text-[var(--md-sys-color-ink)]">{language === 'vi' ? 'Học phí:' : 'Tuition:'}</div>
+                      <p className="leading-normal break-words">{rec.tuitionInfo || rec.tuition}</p>
                     </div>
 
                     <div className="space-y-1">
-                      <div className="font-bold text-slate-700">{language === 'vi' ? 'Điều kiện phụ:' : 'Sub-criteria:'}</div>
-                      <p className="text-slate-600 leading-normal">
+                      <div className="font-bold text-[var(--md-sys-color-ink)]">{language === 'vi' ? 'Điều kiện phụ:' : 'Sub-criteria:'}</div>
+                      <p className="leading-normal break-words">
                         {rec.subCriteria || (language === 'vi' ? 'Không áp dụng' : 'Not applicable')}
                       </p>
                     </div>
 
-                    <div className="pt-2 border-t border-slate-200 flex items-center justify-between">
+                    <div className="pt-2 border-t border-[var(--md-sys-color-outline-variant)] flex items-center justify-between">
                       <a
                         href={rec.sourceUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-teal-700 font-semibold underline"
+                        className="inline-flex min-h-[44px] items-center gap-1 text-[var(--md-sys-color-primary)] font-semibold underline underline-offset-2"
                       >
                         <span>{language === 'vi' ? 'Nguồn chính thức' : 'Official Source'}</span>
                         <ExternalLink className="w-3 h-3" />
@@ -1034,10 +1226,10 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
               })}
             </div>
 
-            <div className="flex justify-end pt-4 border-t border-slate-100">
+            <div className="flex justify-end pt-4 border-t border-[var(--md-sys-color-outline-variant)]">
               <button
                 onClick={() => setShowComparisonModal(false)}
-                className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs"
+                className="cv-btn cv-btn--filled w-full sm:w-auto"
               >
                 {language === 'vi' ? 'Đóng bảng so sánh' : 'Close Comparison'}
               </button>

@@ -1,0 +1,37 @@
+{
+  "id": "/",
+  "name": "CHẠM VIỆC - Hướng Nghiệp",
+  "short_name": "CHẠM VIỆC",
+  "description": "Chạm trải nghiệm – Hiểu bản thân – Chọn hướng đi. Ứng dụng hướng nghiệp và tra cứu tuyển sinh dành cho học sinh lớp 10–12 tại Việt Nam.",
+  "start_url": "/?source=twa",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "lang": "vi",
+  "dir": "ltr",
+  "theme_color": "#0f766e",
+  "background_color": "#f8fafc",
+  "categories": [
+    "education"
+  ],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

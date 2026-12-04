@@ -16,12 +16,30 @@ import {
   ChevronDown,
   Square,
   BookOpen,
-  ArrowRight
+  ArrowRight,
+  Flag,
+  EyeOff,
+  Eye,
+  Info
 } from 'lucide-react';
 import { StudentProfile } from '../types';
 import { useLanguage } from '../i18n/LanguageContext';
 
 export type ChatStatus = 'idle' | 'sending' | 'streaming' | 'completed' | 'interrupted' | 'error';
+
+const AI_REPORTS_STORAGE_KEY = 'cham_viec_ai_reports';
+
+type ReportReasonKey = 'inaccurate' | 'inappropriate' | 'unsafe_for_students' | 'other';
+
+interface AiReportRecord {
+  id: string;
+  messageId: string;
+  reason: ReportReasonKey;
+  note?: string;
+  messageExcerpt: string;
+  language: 'vi' | 'en';
+  reportedAt: string;
+}
 
 interface ChamAiChatbotProps {
   isOpen: boolean;
@@ -108,6 +126,12 @@ I am here to assist you with:
   const [loadingStatus, setLoadingStatus] = useState(language === 'vi' ? 'Đang kết nối...' : 'Connecting...');
   const [isExpanded, setIsExpanded] = useState(false);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const [reportingMessage, setReportingMessage] = useState<ChatMessage | null>(null);
+  const [reportReason, setReportReason] = useState<ReportReasonKey>('inaccurate');
+  const [reportNote, setReportNote] = useState('');
+  const [reportSubmittedForId, setReportSubmittedForId] = useState<string | null>(null);
+  const [reportedMessageIds, setReportedMessageIds] = useState<string[]>([]);
+  const [hiddenMessageIds, setHiddenMessageIds] = useState<string[]>([]);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -175,7 +199,9 @@ I am here to assist you with:
   };
 
   useEffect(() => {
-    scrollToBottom();
+    if (messages.length > 1 || chatStatus !== 'idle') {
+      scrollToBottom();
+    }
   }, [messages, chatStatus]);
 
   // Adjust textarea height dynamically
@@ -458,8 +484,81 @@ I am here to assist you with:
       },
     ]);
     setShowClearConfirm(false);
+    setReportingMessage(null);
+    setReportSubmittedForId(null);
+    setReportNote('');
+    setReportedMessageIds([]);
+    setHiddenMessageIds([]);
     setChatStatus('idle');
   };
+
+  const reportReasonOptions: Array<{ key: ReportReasonKey; label: string }> = [
+    { key: 'inaccurate', label: t.chatbot.reportReasonInaccurate },
+    { key: 'inappropriate', label: t.chatbot.reportReasonInappropriate },
+    { key: 'unsafe_for_students', label: t.chatbot.reportReasonUnsafe },
+    { key: 'other', label: t.chatbot.reportReasonOther },
+  ];
+
+  const handleOpenReport = (msg: ChatMessage) => {
+    setReportingMessage(msg);
+    setReportReason('inaccurate');
+    setReportNote('');
+    setReportSubmittedForId(null);
+  };
+
+  const handleCloseReport = () => {
+    setReportingMessage(null);
+    setReportNote('');
+    setReportSubmittedForId(null);
+  };
+
+  const handleHideMessage = (messageId: string) => {
+    setHiddenMessageIds((prev) => (prev.includes(messageId) ? prev : [...prev, messageId]));
+  };
+
+  const handleUnhideMessage = (messageId: string) => {
+    setHiddenMessageIds((prev) => prev.filter((id) => id !== messageId));
+  };
+
+  const handleSubmitReport = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reportingMessage) return;
+
+    const record: AiReportRecord = {
+      id: 'rep_' + Date.now(),
+      messageId: reportingMessage.id,
+      reason: reportReason,
+      note: reportNote.trim() || undefined,
+      messageExcerpt: reportingMessage.text.slice(0, 240),
+      language,
+      reportedAt: new Date().toISOString(),
+    };
+
+    try {
+      const raw = localStorage.getItem(AI_REPORTS_STORAGE_KEY);
+      const existing: AiReportRecord[] = raw ? JSON.parse(raw) : [];
+      const next = Array.isArray(existing) ? [...existing, record].slice(-100) : [record];
+      localStorage.setItem(AI_REPORTS_STORAGE_KEY, JSON.stringify(next));
+    } catch (storageErr) {
+      console.warn('[CHAM AI] Unable to persist report locally:', storageErr);
+    }
+
+    setReportedMessageIds((prev) =>
+      prev.includes(reportingMessage.id) ? prev : [...prev, reportingMessage.id]
+    );
+    setReportSubmittedForId(reportingMessage.id);
+  };
+
+  useEffect(() => {
+    if (!reportingMessage) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        handleCloseReport();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [reportingMessage]);
 
   // Keyboard shortcut handler
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -635,110 +734,103 @@ I am here to assist you with:
         <button
           onClick={onOpen}
           aria-label={language === "vi" ? "Mở CHẠM AI Trợ lý hướng nghiệp" : "Open CHẠM AI Career Assistant"}
-          className="chat-launcher fixed bottom-5 right-5 z-40 flex items-center gap-2.5 px-4 py-3 rounded-full bg-gradient-to-r from-teal-700 via-teal-800 to-emerald-800 text-white shadow-xl hover:shadow-2xl hover:scale-105 active:scale-95 transition-all duration-200 group border border-teal-400/40 cursor-pointer"
+          className="chat-launcher cv-ai-fab fixed bottom-[calc(84px+env(safe-area-inset-bottom))] right-4 md:bottom-6 md:right-6 z-40"
         >
-          <div className="relative w-8 h-8 rounded-full bg-white p-0.5 flex items-center justify-center shadow-xs">
-            <img src="/logo.png" alt="CHẠM AI" className="w-full h-full object-contain" />
-            <span className="absolute -top-1 -right-1 w-3 h-3 bg-amber-400 rounded-full animate-ping"></span>
-            <span className="absolute -top-1 -right-1 w-3 h-3 bg-amber-400 rounded-full border-2 border-teal-900"></span>
-          </div>
-
-          <div className="text-left hidden sm:block">
-            <div className="text-xs font-black tracking-tight text-white flex items-center gap-1">
-              <span>CHẠM AI</span>
-              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-            </div>
-            <div className="text-[10px] text-teal-200 font-medium">{language === "vi" ? "Bạn đồng hành hướng nghiệp" : "Career Companion"}</div>
-          </div>
+          <span className="cv-ai-fab__logo">
+            <img src="/logo.png" alt="" width={32} height={32} />
+            <span className="cv-ai-fab__dot" aria-hidden="true" />
+          </span>
+          <span className="cv-ai-fab__label">CHẠM AI</span>
+          <Sparkles className="w-4 h-4 text-amber-200" aria-hidden="true" />
         </button>
       )}
 
       {/* CHAT POPUP / DRAWER */}
       {isOpen && (
-        <div className="chat-panel fixed bottom-0 right-0 sm:bottom-4 sm:right-4 z-50 flex flex-col items-end w-full sm:w-auto animate-in fade-in slide-in-from-bottom-4 duration-200">
+        <div className="chat-panel fixed inset-0 sm:inset-auto sm:bottom-4 sm:right-4 z-50 flex flex-col items-end w-full sm:w-auto animate-in fade-in slide-in-from-bottom-4 duration-200">
           <div
-            className={`bg-white rounded-t-3xl sm:rounded-3xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden transition-all duration-300 ${
+            className={`relative bg-(--md-sys-color-surface-container-lowest) sm:rounded-[28px] sm:border sm:border-(--md-sys-color-outline-variant) sm:shadow-(--md-sys-elevation-float) flex flex-col overflow-hidden transition-all duration-300 font-(family-name:--font-body) ${
               isExpanded
-                ? 'w-full sm:w-[720px] h-[95vh] sm:h-[820px] max-h-[95vh]'
-                : 'w-full sm:w-[460px] h-[85vh] sm:h-[640px] max-h-[90vh]'
+                ? 'w-full sm:w-[720px] h-dvh sm:h-[820px] sm:max-h-[95dvh]'
+                : 'w-full sm:w-[460px] h-dvh sm:h-[640px] sm:max-h-[90dvh]'
             }`}
           >
             {/* Header */}
-            <div className="bg-gradient-to-r from-teal-900 via-teal-800 to-emerald-950 text-white p-3.5 sm:p-4 flex items-center justify-between shrink-0 shadow-xs">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-2xl bg-white p-1 flex items-center justify-center font-black shadow-xs shrink-0 border border-teal-100">
-                  <img src="/logo.png" alt="CHẠM AI" className="w-full h-full object-contain" />
+            <div className="bg-(--md-sys-color-ink) text-white px-3 pb-3 pt-[calc(12px+env(safe-area-inset-top))] sm:pt-3.5 sm:px-4 flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-10 h-10 rounded-2xl bg-white p-1 flex items-center justify-center shrink-0">
+                  <img src="/logo.png" alt="" aria-hidden="true" className="w-full h-full object-contain" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <h3 className="font-extrabold text-sm text-white tracking-tight">
+                    <h3 className="cv-font-display font-bold text-base leading-snug text-white">
                       CHẠM AI
                     </h3>
-                    <span className="text-[9px] font-bold bg-amber-400 text-slate-950 px-2 py-0.5 rounded-full uppercase tracking-wider">
+                    <span className="text-[11px] font-semibold bg-(--cv-amber-container) text-(--cv-on-amber-container) px-2 py-0.5 rounded-full leading-snug">
                       {language === "vi" ? "Người bạn đồng hành" : "Career Companion"}
                     </span>
                     {chatStatus === 'streaming' && (
-                      <span className="text-[9px] font-mono text-teal-300 bg-teal-800/80 px-2 py-0.2 rounded-full border border-teal-500/40">
+                      <span className="text-[11px] font-medium text-teal-100 bg-white/15 px-2 py-0.5 rounded-full leading-snug">
                         {language === "vi" ? "Đang truyền dữ liệu..." : "Streaming response..."}
                       </span>
                     )}
                   </div>
-                  <p className="text-[10px] text-teal-200 truncate max-w-[240px] sm:max-w-none">
+                  <p className="text-xs leading-snug text-white/80 truncate">
                     {language === "vi" ? "Dữ liệu tuyển sinh chính thức • Hiểu năng lực cá nhân" : "Verified Admissions Data • Self-Insight"}
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-1 text-teal-200">
+              <div className="flex items-center gap-0.5 text-white shrink-0">
                 {/* Clear chat button */}
                 <button
                   onClick={() => setShowClearConfirm(true)}
-                  className="p-1.5 rounded-lg hover:text-white hover:bg-white/10 transition-colors"
+                  className="w-11 h-11 grid place-items-center rounded-full hover:bg-white/15 active:bg-white/20 transition-colors"
                   title={language === "vi" ? "Xóa cuộc trò chuyện để bắt đầu lại" : "Reset conversation"}
                   aria-label="Xóa cuộc trò chuyện"
                 >
-                  <RotateCcw className="w-4 h-4" />
+                  <RotateCcw className="w-5 h-5" />
                 </button>
 
                 {/* Expand / Minimize toggle button */}
                 <button
                   onClick={() => setIsExpanded(!isExpanded)}
-                  className="p-1.5 rounded-lg hover:text-white hover:bg-white/10 transition-colors hidden sm:block"
+                  className="w-11 h-11 hidden sm:grid place-items-center rounded-full hover:bg-white/15 active:bg-white/20 transition-colors"
                   title={isExpanded ? (language === "vi" ? "Thu nhỏ" : "Minimize") : (language === "vi" ? "Mở rộng" : "Expand")}
                   aria-label="Thu nhỏ hoặc mở rộng khung chat"
                 >
-                  {isExpanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+                  {isExpanded ? <Minimize2 className="w-5 h-5" /> : <Maximize2 className="w-5 h-5" />}
                 </button>
 
                 {/* Close button */}
                 <button
                   onClick={onClose}
-                  className="p-1.5 rounded-lg hover:text-white hover:bg-white/10 transition-colors"
+                  className="w-11 h-11 grid place-items-center rounded-full hover:bg-white/15 active:bg-white/20 transition-colors"
                   title={language === "vi" ? "Đóng cửa sổ chat" : "Close chat"}
                   aria-label="Đóng cửa sổ chat"
                 >
-                  <X className="w-5 h-5" />
+                  <X className="w-6 h-6" />
                 </button>
               </div>
             </div>
 
             {/* Clear conversation confirmation banner */}
             {showClearConfirm && (
-              <div className="bg-amber-100 border-b border-amber-300 p-3 text-xs text-amber-950 flex items-center justify-between gap-2 shrink-0 animate-in fade-in">
+              <div className="bg-(--cv-amber-container) border-b border-(--md-sys-color-outline-variant) px-3.5 py-3 text-sm text-(--cv-on-amber-container) flex flex-wrap items-center justify-between gap-2 shrink-0 animate-in fade-in">
                 <div className="flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 text-amber-700 shrink-0" />
+                  <AlertCircle className="w-4 h-4 text-(--cv-amber) shrink-0" />
                   <span>{language === "vi" ? "Xóa toàn bộ tin nhắn trò chuyện hiện tại?" : "Clear all current chat messages?"}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => setShowClearConfirm(false)}
-                    className="px-2 py-1 rounded bg-white text-slate-700 text-[11px] font-medium border border-amber-300 hover:bg-slate-100 cursor-pointer"
+                    className="min-h-11 px-4 rounded-full bg-white text-(--md-sys-color-on-surface) text-xs font-semibold border border-(--md-sys-color-outline-variant) cursor-pointer"
                   >
                     {language === "vi" ? "Hủy" : "Cancel"}
                   </button>
                   <button
                     onClick={handleClearConversation}
-                    className="px-2.5 py-1 rounded bg-amber-600 text-white text-[11px] font-bold hover:bg-amber-700 cursor-pointer"
+                    className="min-h-11 px-4 rounded-full bg-(--md-sys-color-primary) text-white text-xs font-bold cursor-pointer"
                   >
                     {language === "vi" ? "Xác nhận" : "Confirm"}
                   </button>
@@ -746,21 +838,27 @@ I am here to assist you with:
               </div>
             )}
 
-            {/* Regulatory Safeguard Notice */}
-            <div className="bg-teal-50/80 px-3.5 py-1.5 border-b border-teal-200/60 text-[10px] text-teal-900 flex items-center gap-1.5 shrink-0">
-              <ShieldCheck className="w-3.5 h-3.5 text-teal-700 shrink-0" />
-              <span className="truncate">
-                {language === "vi"
-                  ? "Căn cứ từ đề án & điểm chuẩn chính thức đã xác minh. Hỗ trợ học sinh mọi vùng miền."
-                  : "Grounded in verified official admission records. Supporting students nationwide."}
-              </span>
+            {/* AI-Generated Content Disclaimer Banner */}
+            <div
+              role="note"
+              className="bg-(--cv-amber-container) px-3.5 py-2 border-b border-(--md-sys-color-outline-variant) text-xs leading-snug text-(--cv-on-amber-container) flex items-start gap-2 shrink-0"
+            >
+              <Info className="w-4 h-4 text-(--cv-amber) shrink-0 mt-0.5" />
+              <span>{t.chatbot.aiDisclaimer}</span>
             </div>
 
             {/* Chat Messages scroll area */}
-            <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3.5 bg-slate-50/60">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 sm:p-4 space-y-3.5 bg-(--md-sys-color-surface-container-low)">
               {messages.map((m, idx) => {
                 const isLatestAi = m.sender === 'ai' && idx === messages.length - 1;
                 const isCurrentlyStreaming = isLatestAi && chatStatus === 'streaming';
+                const isReported = reportedMessageIds.includes(m.id);
+                const isHidden = hiddenMessageIds.includes(m.id);
+                const canReport =
+                  m.sender === 'ai' &&
+                  !m.isError &&
+                  !isCurrentlyStreaming &&
+                  m.text.trim().length > 0;
 
                 return (
                   <div
@@ -769,13 +867,30 @@ I am here to assist you with:
                       m.sender === 'user' ? 'items-end' : 'items-start'
                     }`}
                   >
-                    {/* Normal message */}
-                    {!m.isError && (
+                    {/* Normal message or hidden placeholder */}
+                    {!m.isError && isHidden && (
+                      <div className="max-w-[92%] sm:max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs bg-(--md-sys-color-surface-container) border border-(--md-sys-color-outline-variant) text-(--md-sys-color-on-surface-variant) flex flex-wrap items-center justify-between gap-2.5">
+                        <span className="inline-flex items-center gap-1.5">
+                          <EyeOff className="w-3.5 h-3.5 shrink-0" />
+                          <span>{t.chatbot.reportHiddenNotice}</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleUnhideMessage(m.id)}
+                          className="min-h-9 text-(--md-sys-color-primary) font-semibold underline inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Eye className="w-3 h-3" />
+                          <span>{t.chatbot.reportShowAgain}</span>
+                        </button>
+                      </div>
+                    )}
+
+                    {!m.isError && !isHidden && (
                       <div
-                        className={`max-w-[92%] sm:max-w-[85%] rounded-2xl p-3 sm:p-3.5 text-xs sm:text-[13px] leading-relaxed shadow-2xs ${
+                        className={`max-w-[92%] sm:max-w-[85%] rounded-[20px] px-3.5 py-3 text-sm leading-relaxed ${
                           m.sender === 'user'
-                            ? 'bg-gradient-to-r from-teal-600 to-teal-700 text-white rounded-br-xs font-medium'
-                            : 'bg-white text-slate-800 rounded-bl-xs border border-slate-200/90'
+                            ? 'bg-(--md-sys-color-primary) text-white rounded-br-md font-medium'
+                            : 'bg-white text-(--md-sys-color-on-surface) rounded-bl-md border border-(--md-sys-color-outline-variant)'
                         }`}
                       >
                         {m.sender === 'ai'
@@ -786,16 +901,16 @@ I am here to assist you with:
 
                     {/* Error message bubble */}
                     {m.isError && (
-                      <div className="max-w-[92%] sm:max-w-[85%] rounded-2xl p-3.5 sm:p-4 text-xs bg-amber-50/90 border border-amber-200 text-slate-800 rounded-bl-xs shadow-2xs space-y-3">
+                      <div className="max-w-[92%] sm:max-w-[85%] rounded-[20px] rounded-bl-md p-3.5 sm:p-4 text-xs bg-(--cv-amber-container) border border-(--md-sys-color-outline-variant) text-(--cv-on-amber-container) space-y-3">
                         <div className="flex items-start gap-2.5">
-                          <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                          <AlertCircle className="w-4 h-4 text-(--cv-amber) shrink-0 mt-0.5" />
                           <div className="space-y-1">
-                            <p className="font-bold text-slate-900 text-xs sm:text-sm">
+                            <p className="font-bold text-sm leading-snug">
                               {m.errorMessage || (language === 'vi' ? 'AI đang bận, em vui lòng thử lại sau ít phút.' : 'AI is currently busy. Please try again in a few moments.')}
                             </p>
                             {m.failedPrompt && (
-                              <div className="text-[11px] text-slate-600 bg-white/80 p-2 rounded-xl border border-amber-200/60 mt-1">
-                                <span className="font-semibold text-slate-700 block text-[10px] uppercase tracking-wider text-teal-800">
+                              <div className="text-xs text-(--md-sys-color-on-surface) bg-white/80 p-2 rounded-xl border border-(--md-sys-color-outline-variant) mt-1">
+                                <span className="font-semibold block text-xs text-(--md-sys-color-primary)">
                                   {language === 'vi' ? 'Câu hỏi của em được giữ nguyên:' : 'Your question was preserved:'}
                                 </span>
                                 <span className="italic line-clamp-3 mt-0.5">"{m.failedPrompt}"</span>
@@ -808,14 +923,14 @@ I am here to assist you with:
                           <div className="pt-1 flex flex-wrap items-center gap-2">
                             <button
                               onClick={() => handleRetry(m.failedPrompt)}
-                              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-bold text-[11px] shadow-xs active:scale-95 transition-all cursor-pointer"
+                              className="flex items-center gap-1.5 min-h-11 px-4 rounded-full bg-(--md-sys-color-primary) text-white font-bold text-xs active:scale-95 transition-transform cursor-pointer"
                             >
                               <RefreshCw className="w-3.5 h-3.5" />
                               <span>{language === 'vi' ? 'Thử lại ngay' : 'Retry now'}</span>
                             </button>
                             <button
                               onClick={() => handleEditFailedPrompt(m.failedPrompt)}
-                              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 font-medium text-[11px] border border-slate-200 transition-all cursor-pointer"
+                              className="flex items-center gap-1.5 min-h-11 px-4 rounded-full bg-white text-(--md-sys-color-on-surface) font-semibold text-xs border border-(--md-sys-color-outline-variant) transition-colors cursor-pointer"
                             >
                               <span>{language === 'vi' ? 'Chỉnh sửa câu hỏi' : 'Edit question'}</span>
                             </button>
@@ -824,8 +939,40 @@ I am here to assist you with:
                       </div>
                     )}
 
-                    <div className="flex items-center gap-1 mt-1 text-[9px] text-slate-400 px-1">
+                    <div className="flex flex-wrap items-center gap-1.5 mt-1 text-xs text-(--md-sys-color-on-surface-variant) px-1">
                       <span>{m.timestamp}</span>
+                      {canReport && !isHidden && (
+                        isReported ? (
+                          <>
+                            <span className="inline-flex items-center gap-1 text-(--md-sys-color-on-primary-container) bg-(--md-sys-color-primary-container) px-2 py-1 rounded-full font-medium">
+                              <Check className="w-3.5 h-3.5" />
+                              <span>{t.chatbot.reportedBadge}</span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleHideMessage(m.id)}
+                              className="inline-flex items-center gap-1 min-h-9 text-(--md-sys-color-on-surface-variant) px-2.5 rounded-full hover:bg-(--md-sys-color-surface-container-high) transition-colors cursor-pointer"
+                            >
+                              <EyeOff className="w-3 h-3" />
+                              <span>{t.chatbot.reportHideMessage}</span>
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenReport(m)}
+                            aria-label={
+                              language === 'vi'
+                                ? 'Báo cáo phản hồi AI này'
+                                : 'Report this AI response'
+                            }
+                            className="inline-flex items-center gap-1 min-h-9 text-(--md-sys-color-on-surface-variant) px-2.5 rounded-full hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer"
+                          >
+                            <Flag className="w-3.5 h-3.5" />
+                            <span>{t.chatbot.reportBtn}</span>
+                          </button>
+                        )
+                      )}
                     </div>
                   </div>
                 );
@@ -833,7 +980,7 @@ I am here to assist you with:
 
               {/* Sending status when no chunk arrived yet */}
               {chatStatus === 'sending' && (
-                <div className="flex items-center gap-2.5 p-3 rounded-2xl bg-white border border-teal-200 text-xs text-teal-800 w-fit shadow-2xs animate-pulse">
+                <div className="flex items-center gap-2.5 px-3.5 py-3 rounded-[20px] bg-white border border-(--md-sys-color-outline-variant) text-xs text-(--md-sys-color-primary) w-fit">
                   <div className="flex gap-1">
                     <span className="w-2 h-2 rounded-full bg-teal-600 animate-bounce"></span>
                     <span className="w-2 h-2 rounded-full bg-teal-500 animate-bounce [animation-delay:0.2s]"></span>
@@ -844,11 +991,11 @@ I am here to assist you with:
               )}
 
               {chatStatus === 'interrupted' && (
-                <div className="p-2.5 rounded-xl bg-slate-100 border border-slate-200 text-slate-600 text-xs flex items-center justify-between">
+                <div className="p-3 rounded-2xl bg-(--md-sys-color-surface-container) border border-(--md-sys-color-outline-variant) text-(--md-sys-color-on-surface-variant) text-xs flex items-center justify-between gap-2">
                   <span>{language === "vi" ? "Đã dừng câu trả lời theo yêu cầu của em." : "Generation paused upon request."}</span>
                   <button
                     onClick={() => handleRetry(messages[messages.length - 1]?.text)}
-                    className="text-teal-700 font-bold hover:underline"
+                    className="min-h-11 text-(--md-sys-color-primary) font-bold hover:underline"
                   >
                     {language === "vi" ? "Tiếp tục hỏi →" : "Continue asking →"}
                   </button>
@@ -859,14 +1006,14 @@ I am here to assist you with:
             </div>
 
             {/* Quick Prompts Chips */}
-            <div className="px-3 py-2 bg-slate-50 border-t border-slate-200 overflow-x-auto scrollbar-none flex items-center gap-1.5 shrink-0">
-              <span className="text-[10px] text-slate-500 font-bold shrink-0 hidden sm:inline">{language === "vi" ? "Gợi ý câu hỏi:" : "Suggested Questions:"}</span>
+            <div className="px-3 py-2 bg-(--md-sys-color-surface-container-low) border-t border-(--md-sys-color-outline-variant) overflow-x-auto scrollbar-none flex items-center gap-2 shrink-0">
+              <span className="text-xs text-(--md-sys-color-on-surface-variant) font-semibold shrink-0 hidden sm:inline">{language === "vi" ? "Gợi ý câu hỏi:" : "Suggested Questions:"}</span>
               {quickPrompts.map((btn, idx) => (
                 <button
                   key={idx}
                   onClick={() => handleSendMessage(btn.text)}
                   disabled={isBusy}
-                  className="px-2.5 py-1 rounded-full bg-white hover:bg-teal-50 hover:text-teal-900 hover:border-teal-300 border border-slate-200 text-[11px] font-medium text-slate-700 whitespace-nowrap transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
+                  className="min-h-10 px-3.5 rounded-full bg-white border border-(--md-sys-color-outline-variant) text-xs font-medium text-(--md-sys-color-on-surface) whitespace-nowrap transition-colors cursor-pointer disabled:opacity-50 active:bg-(--md-sys-color-primary-container)"
                 >
                   {btn.label}
                 </button>
@@ -874,7 +1021,7 @@ I am here to assist you with:
             </div>
 
             {/* Input Form with Stop / Send toggle */}
-            <div className="p-3 bg-white border-t border-slate-200 shrink-0">
+            <div className="px-3 pt-3 pb-[calc(12px+env(safe-area-inset-bottom))] bg-(--md-sys-color-surface-container-lowest) border-t border-(--md-sys-color-outline-variant) shrink-0">
               <div className="flex items-end gap-2">
                 <textarea
                   ref={textareaRef}
@@ -884,11 +1031,11 @@ I am here to assist you with:
                   onKeyDown={handleKeyDown}
                   placeholder={
                     isBusy
-                      ? (language === 'vi' ? 'AI đang phản hồi... bấm nút Dừng bên cạnh nếu muốn ngừng lại' : 'AI is replying... click Stop if you wish to pause')
-                      : (language === 'vi' ? 'Nhập câu hỏi... (Nhấn Enter để gửi, Shift+Enter xuống dòng)' : 'Type your question... (Enter to send, Shift+Enter for new line)')
+                      ? (language === 'vi' ? 'AI đang phản hồi... bấm Dừng để ngừng' : 'AI is replying... tap Stop to pause')
+                      : (language === 'vi' ? 'Nhập câu hỏi cho CHẠM AI...' : 'Ask CHẠM AI a question...')
                   }
                   disabled={isBusy}
-                  className="flex-1 px-3.5 py-2.5 rounded-2xl border border-slate-300 text-xs sm:text-[13px] focus:ring-2 focus:ring-teal-500 focus:border-teal-500 focus:outline-none resize-none max-h-28 overflow-y-auto leading-relaxed disabled:bg-slate-50"
+                  className="flex-1 min-h-12 px-4 py-3 rounded-3xl bg-white border border-(--md-sys-color-outline) text-base sm:text-sm text-(--md-sys-color-on-surface) placeholder:text-(--md-sys-color-on-surface-variant) focus:border-(--md-sys-color-secondary) focus:ring-2 focus:ring-(--md-sys-color-secondary) focus:outline-none resize-none max-h-28 overflow-y-auto leading-relaxed disabled:bg-(--md-sys-color-surface-container)"
                 />
 
                 {isBusy ? (
@@ -896,7 +1043,7 @@ I am here to assist you with:
                     type="button"
                     onClick={handleStopGeneration}
                     aria-label="Dừng phản hồi"
-                    className="px-3.5 h-10 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-1.5 shrink-0 shadow-xs active:scale-95 transition-all cursor-pointer"
+                    className="px-4 h-12 rounded-full bg-rose-700 hover:bg-rose-800 text-white font-bold text-xs flex items-center gap-1.5 shrink-0 active:scale-95 transition-all cursor-pointer"
                     title="Dừng phản hồi"
                   >
                     <Square className="w-3.5 h-3.5 fill-current" />
@@ -908,17 +1055,148 @@ I am here to assist you with:
                     onClick={() => handleSendMessage()}
                     disabled={!inputText.trim()}
                     aria-label="Gửi tin nhắn"
-                    className="w-10 h-10 rounded-2xl bg-teal-600 hover:bg-teal-700 disabled:opacity-40 text-white flex items-center justify-center shrink-0 shadow-xs transition-colors cursor-pointer active:scale-95"
+                    className="w-12 h-12 rounded-full bg-(--md-sys-color-primary) disabled:opacity-40 text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer active:scale-95"
                   >
-                    <Send className="w-4 h-4" />
+                    <Send className="w-5 h-5" />
                   </button>
                 )}
               </div>
-              <div className="mt-1 flex items-center justify-between text-[10px] text-slate-400 px-1">
-                <span>{language === "vi" ? "Shift + Enter để xuống dòng" : "Shift + Enter for new line"}</span>
+              <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-(--md-sys-color-on-surface-variant) px-1">
+                <span className="hidden sm:inline">{language === "vi" ? "Shift + Enter để xuống dòng" : "Shift + Enter for new line"}</span>
                 <span>{language === "vi" ? "CHẠM AI • Đồng hành hướng nghiệp" : "CHẠM AI • Career Companion"}</span>
               </div>
             </div>
+
+            {/* AI Response Report Overlay */}
+            {reportingMessage && (
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="cham-ai-report-title"
+                onClick={handleCloseReport}
+                className="absolute inset-0 z-20 bg-[rgb(31_27_19/0.42)] flex items-end sm:items-center justify-center p-3 sm:p-4 pb-[calc(12px+env(safe-area-inset-bottom))]"
+              >
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="bg-(--md-sys-color-surface-container-lowest) rounded-[28px] border border-(--md-sys-color-outline-variant) shadow-(--md-sys-elevation-float) w-full max-w-md max-h-[88%] overflow-y-auto p-4 sm:p-5 space-y-3.5"
+                >
+                  <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-(--md-sys-color-outline-variant)">
+                    <div className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-700 flex items-center justify-center shrink-0">
+                        <Flag className="w-4 h-4" />
+                      </div>
+                      <h4 id="cham-ai-report-title" className="cv-heading text-base">
+                        {t.chatbot.reportModalTitle}
+                      </h4>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCloseReport}
+                      aria-label={t.common.close}
+                      className="w-11 h-11 -mr-2 -mt-1.5 grid place-items-center rounded-full text-(--md-sys-color-on-surface-variant) hover:bg-(--md-sys-color-surface-container-high) transition-colors cursor-pointer"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
+
+                  {reportSubmittedForId === reportingMessage.id ? (
+                    <div className="space-y-4 py-2 text-center">
+                      <div className="w-11 h-11 rounded-full bg-(--md-sys-color-primary-container) text-(--md-sys-color-on-primary-container) flex items-center justify-center mx-auto">
+                        <Check className="w-5 h-5" />
+                      </div>
+                      <p className="text-sm font-bold text-(--md-sys-color-on-surface) leading-relaxed">
+                        {t.chatbot.reportSuccessTitle}
+                      </p>
+                      <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleHideMessage(reportingMessage.id);
+                            handleCloseReport();
+                          }}
+                          className="min-h-11 px-4 rounded-full bg-(--md-sys-color-surface-container-high) text-(--md-sys-color-on-surface) font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <EyeOff className="w-3.5 h-3.5" />
+                          <span>{t.chatbot.reportHideMessage}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleCloseReport}
+                          className="min-h-11 px-5 rounded-full bg-(--md-sys-color-primary) text-white font-bold text-xs cursor-pointer"
+                        >
+                          {t.common.close}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <form onSubmit={handleSubmitReport} className="space-y-3.5 text-sm">
+                      <p className="text-(--md-sys-color-on-surface-variant) leading-relaxed">
+                        {t.chatbot.reportModalSubtitle}
+                      </p>
+
+                      <div className="space-y-2" role="radiogroup" aria-label={t.chatbot.reportModalTitle}>
+                        {reportReasonOptions.map((option) => {
+                          const selected = reportReason === option.key;
+                          return (
+                            <label
+                              key={option.key}
+                              className={`flex items-center gap-2.5 min-h-12 px-3 rounded-2xl border transition-colors cursor-pointer ${
+                                selected
+                                  ? 'bg-(--md-sys-color-primary-container) border-(--md-sys-color-primary) text-(--md-sys-color-on-primary-container) font-semibold'
+                                  : 'bg-(--md-sys-color-surface-container-low) border-(--md-sys-color-outline-variant) text-(--md-sys-color-on-surface)'
+                              }`}
+                            >
+                              <input
+                                type="radio"
+                                name="cham_ai_report_reason"
+                                value={option.key}
+                                checked={selected}
+                                onChange={() => setReportReason(option.key)}
+                                className="accent-(--md-sys-color-primary) w-5 h-5 shrink-0"
+                              />
+                              <span>{option.label}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+
+                      <div className="space-y-1">
+                        <label
+                          htmlFor="cham-ai-report-note"
+                          className="block font-semibold text-(--md-sys-color-on-surface)"
+                        >
+                          {t.chatbot.reportNoteLabel}
+                        </label>
+                        <textarea
+                          id="cham-ai-report-note"
+                          rows={2}
+                          value={reportNote}
+                          onChange={(e) => setReportNote(e.target.value)}
+                          placeholder={t.chatbot.reportNotePlaceholder}
+                          className="w-full p-3 rounded-2xl border border-(--md-sys-color-outline) text-base sm:text-sm text-(--md-sys-color-on-surface) focus:ring-2 focus:ring-(--md-sys-color-secondary) focus:border-(--md-sys-color-secondary) focus:outline-none resize-none"
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-end gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={handleCloseReport}
+                          className="min-h-11 px-4 rounded-full border border-(--md-sys-color-outline) text-(--md-sys-color-on-surface) font-semibold hover:bg-(--md-sys-color-surface-container-low) cursor-pointer"
+                        >
+                          {t.common.cancel}
+                        </button>
+                        <button
+                          type="submit"
+                          className="min-h-11 px-5 rounded-full bg-(--md-sys-color-primary) text-white font-bold cursor-pointer"
+                        >
+                          {t.chatbot.reportSubmit}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
