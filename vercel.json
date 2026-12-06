@@ -18,6 +18,10 @@
       "destination": "/api/cham-ai"
     },
     {
+      "source": "/api/ai-reports",
+      "destination": "/api/ai-reports"
+    },
+    {
       "source": "/api/test-quota",
       "destination": "/api/test-quota"
     },

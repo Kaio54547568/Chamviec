@@ -8,9 +8,10 @@ import { DEFAULT_PROFILE } from './utils/storage';
 
 import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { Navbar } from './components/Navbar';
-import { StudentProfile } from './types';
+import { LabId, StudentProfile } from './types';
+import { isValidLabId } from './data/labRegistry';
 import { loadStudentProfile, saveStudentProfile } from './utils/storage';
-import { Sparkles, HeartHandshake, ShieldCheck, HelpCircle } from 'lucide-react';
+import { Sparkles, ShieldCheck } from 'lucide-react';
 import { useLanguage } from './i18n/LanguageContext';
 
 const ChamAiChatbot = lazy(() => import('./components/ChamAiChatbot').then(m => ({ default: m.ChamAiChatbot })));
@@ -18,6 +19,7 @@ const ChamAiChatbot = lazy(() => import('./components/ChamAiChatbot').then(m => 
 const HomeView = lazy(() => import('./components/HomeView').then(m => ({ default: m.HomeView })));
 const ProfileView = lazy(() => import('./components/ProfileView').then(m => ({ default: m.ProfileView })));
 const RecommendationsView = lazy(() => import('./components/RecommendationsView').then(m => ({ default: m.RecommendationsView })));
+const ConsultationView = lazy(() => import('./components/ConsultationView').then(m => ({ default: m.ConsultationView })));
 const SimulationTasksView = lazy(() => import('./components/SimulationTasksView').then(m => ({ default: m.SimulationTasksView })));
 const EnterpriseExperienceView = lazy(() => import('./components/EnterpriseExperienceView').then(m => ({ default: m.EnterpriseExperienceView })));
 const UniversityAdmissionsView = lazy(() => import('./components/UniversityAdmissionsView').then(m => ({ default: m.UniversityAdmissionsView })));
@@ -45,6 +47,13 @@ export default function App() {
     return 'home';
   });
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [selectedLabId, setSelectedLabId] = useState<LabId | null>(() => {
+    if (typeof window !== 'undefined') {
+      const lab = new URLSearchParams(window.location.search).get('lab');
+      if (isValidLabId(lab)) return lab;
+    }
+    return null;
+  });
   const [selectedMajorFilter, setSelectedMajorFilter] = useState<string | null>(null);
   const [isAssistantOpen, setIsAssistantOpen] = useState(false);
   const [isChamAiOpen, setIsChamAiOpen] = useState(false);
@@ -62,8 +71,8 @@ export default function App() {
   };
 
   // Latest UI state for the (once-registered) back-button listener
-  const backStateRef = useRef({ isChamAiOpen, isMoreOpen, isAssistantOpen, currentTab });
-  backStateRef.current = { isChamAiOpen, isMoreOpen, isAssistantOpen, currentTab };
+  const backStateRef = useRef({ isChamAiOpen, isMoreOpen, isAssistantOpen, currentTab, selectedLabId });
+  backStateRef.current = { isChamAiOpen, isMoreOpen, isAssistantOpen, currentTab, selectedLabId };
 
   // Light theme lock: OS dark mode must never clash with light Tailwind utilities
   useEffect(() => {
@@ -132,6 +141,13 @@ export default function App() {
         event.preventDefault();
         setIsAssistantOpen(false);
         return;
+      }
+      if (
+        st.selectedLabId ||
+        document.querySelector('[role="dialog"], .lab-backdrop, .lab-session')
+      ) {
+        event.preventDefault();
+        return; // Do NOT stopImmediatePropagation — let the open child modal/3D lab listener close itself
       }
       const history = tabHistoryRef.current;
       if (history.length > 1) {
@@ -204,7 +220,15 @@ export default function App() {
   }, [profile, user?.id, profileReady]);
 
   const handleOpenTask = (taskId: string) => {
+    setSelectedLabId(null);
     setSelectedTaskId(taskId);
+    handleNavigateTab('tasks');
+  };
+
+  const handleOpenLab = (labId: LabId) => {
+    setSelectedTaskId(null);
+    setSelectedLabId(labId);
+    setIsChamAiOpen(false);
     handleNavigateTab('tasks');
   };
 
@@ -265,7 +289,15 @@ export default function App() {
             profile={profile}
             setProfile={setProfile}
             onOpenTask={handleOpenTask}
+            onOpenLab={handleOpenLab}
             onSelectMajor={handleSelectMajor}
+          />
+        )}
+
+        {currentTab === 'consultation' && (
+          <ConsultationView
+            onExploreCareers={() => handleNavigateTab('recommendations')}
+            onOpenAssistant={handleOpenChamAi}
           />
         )}
 
@@ -273,6 +305,8 @@ export default function App() {
           <SimulationTasksView
             selectedTaskId={selectedTaskId}
             setSelectedTaskId={setSelectedTaskId}
+            selectedLabId={selectedLabId}
+            setSelectedLabId={setSelectedLabId}
             profile={profile}
             setProfile={setProfile}
           />
@@ -324,6 +358,11 @@ export default function App() {
             currentContext={currentTab}
             initialPrompt={chamAiInitialPrompt}
             onClearInitialPrompt={() => setChamAiInitialPrompt(null)}
+            onNavigateTab={(tab) => {
+              setIsChamAiOpen(false);
+              handleNavigateTab(tab);
+            }}
+            onOpenLab={handleOpenLab}
           />
         </Suspense>
       ) : (
@@ -404,6 +443,12 @@ export default function App() {
                 className="footer-link"
               >
                 {t.footer.cutoffs}
+              </button>
+              <button
+                onClick={() => handleNavigateTab('consultation')}
+                className="footer-link"
+              >
+                {t.nav.consultation}
               </button>
               <button
                 onClick={() => handleNavigateTab('privacy')}

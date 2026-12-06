@@ -1,44 +1,162 @@
 import { authFetch } from '../utils/authSession';
 import React, { useState, useRef, useEffect } from 'react';
-import { 
-  Bot, 
-  X, 
-  Send, 
-  Sparkles, 
-  ShieldCheck, 
-  RotateCcw, 
-  Maximize2, 
-  Minimize2, 
-  RefreshCw, 
-  AlertCircle, 
-  HelpCircle, 
-  Check, 
-  ChevronDown,
+import {
+  X,
+  Send,
+  Sparkles,
+  RotateCcw,
+  Maximize2,
+  Minimize2,
+  RefreshCw,
+  AlertCircle,
+  Check,
   Square,
   BookOpen,
   ArrowRight,
   Flag,
   EyeOff,
   Eye,
-  Info
+  Info,
+  CloudOff,
+  Compass,
+  Box,
 } from 'lucide-react';
-import { StudentProfile } from '../types';
+import type {
+  AiReportReason,
+  AiReportReceipt,
+  AiReportSubmission,
+  LabId,
+  StudentProfile,
+} from '../types';
 import { useLanguage } from '../i18n/LanguageContext';
 
 export type ChatStatus = 'idle' | 'sending' | 'streaming' | 'completed' | 'interrupted' | 'error';
 
 const AI_REPORTS_STORAGE_KEY = 'cham_viec_ai_reports';
 
-type ReportReasonKey = 'inaccurate' | 'inappropriate' | 'unsafe_for_students' | 'other';
+export interface ChatSuggestedAction {
+  type: 'tab' | 'lab';
+  target: string;
+  label: string;
+}
 
-interface AiReportRecord {
+export interface ChamAiSseEvent {
+  type: 'start' | 'chunk' | 'error' | 'done';
+  text?: string;
+  requestId?: string;
+  model?: string;
+  error?: string;
+  errorMessage?: string;
+  canRetry?: boolean;
+  intent?: string;
+  persona?: string;
+  presetId?: string;
+  suggestedAction?: ChatSuggestedAction;
+  sources?: string[];
+  isOfflineMode?: boolean;
+}
+
+/**
+ * UTF-8 split-chunk safe SSE frame parser.
+ * Uses streaming TextDecoder so multi-byte Vietnamese UTF-8 characters split across
+ * network Uint8Array chunks never corrupt, and handles arbitrary event boundary splits.
+ */
+export function createSseStreamParser(onEvent: (event: ChamAiSseEvent) => void) {
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+
+  const processBuffer = (flushAll: boolean) => {
+    const normalized = buffer.replace(/\r\n/g, '\n');
+    const blocks = normalized.split('\n\n');
+    if (flushAll) {
+      buffer = '';
+    } else {
+      buffer = blocks.pop() || '';
+    }
+
+    for (const block of blocks) {
+      if (!block.trim()) continue;
+      const dataLines: string[] = [];
+      for (const line of block.split('\n')) {
+        if (line.startsWith('data:')) {
+          dataLines.push(line.slice(5).trimStart());
+        }
+      }
+      if (dataLines.length === 0) continue;
+      const payload = dataLines.join('\n').trim();
+      if (!payload || payload === '[DONE]') continue;
+      try {
+        const parsed = JSON.parse(payload);
+        if (parsed && typeof parsed === 'object' && typeof parsed.type === 'string') {
+          onEvent(parsed as ChamAiSseEvent);
+        }
+      } catch {
+        // Ignore non-JSON comments or truncated trailing fragments
+      }
+    }
+  };
+
+  return {
+    push(chunk: Uint8Array) {
+      buffer += decoder.decode(chunk, { stream: true });
+      processBuffer(false);
+    },
+    end() {
+      buffer += decoder.decode();
+      processBuffer(true);
+    },
+  };
+}
+
+export type AiReportDeliveryStatus = 'sent' | 'draft_local';
+
+export interface AiReportLocalRecord {
   id: string;
   messageId: string;
-  reason: ReportReasonKey;
+  reason: AiReportReason;
   note?: string;
-  messageExcerpt: string;
+  assistantExcerpt: string;
   language: 'vi' | 'en';
+  contextTab: string;
   reportedAt: string;
+  status: AiReportDeliveryStatus;
+  serverReportId?: string;
+  lastError?: string;
+}
+
+export async function submitAiReportToServer(
+  submission: AiReportSubmission,
+  fetchFn: typeof fetch = authFetch,
+): Promise<{ delivered: boolean; receipt?: AiReportReceipt; errorMessage?: string }> {
+  try {
+    const response = await fetchFn('/api/ai-reports', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(submission),
+    });
+
+    let receipt: AiReportReceipt | undefined;
+    try {
+      receipt = await response.json();
+    } catch {
+      receipt = undefined;
+    }
+
+    if (response.ok && receipt?.delivered === true) {
+      return { delivered: true, receipt };
+    }
+
+    return {
+      delivered: false,
+      receipt,
+      errorMessage: receipt?.message,
+    };
+  } catch (err: any) {
+    return {
+      delivered: false,
+      errorMessage: err?.message || 'NETWORK_ERROR',
+    };
+  }
 }
 
 interface ChamAiChatbotProps {
@@ -49,6 +167,8 @@ interface ChamAiChatbotProps {
   currentContext: string;
   initialPrompt?: string | null;
   onClearInitialPrompt?: () => void;
+  onNavigateTab?: (tab: string) => void;
+  onOpenLab?: (labId: LabId) => void;
 }
 
 interface ChatMessage {
@@ -56,12 +176,65 @@ interface ChatMessage {
   sender: 'ai' | 'user';
   text: string;
   timestamp: string;
+  isWelcome?: boolean;
   isError?: boolean;
   errorMessage?: string;
-  errorDetail?: string;
   failedPrompt?: string;
   canRetry?: boolean;
-  isFallback?: boolean;
+  isOfflineMode?: boolean;
+  suggestedAction?: ChatSuggestedAction;
+  sources?: string[];
+}
+
+function buildCompactProfilePayload(profile: StudentProfile) {
+  const completedCount = profile.riasecAnswerCount;
+  const hasCompletedSurvey = completedCount === undefined || completedCount >= 24;
+  const topRiasecList = hasCompletedSurvey
+    ? Object.entries(profile.riasecScores || {})
+        .sort((a, b) => b[1] - a[1])
+        .filter(([, val]) => val > 0)
+        .slice(0, 3)
+        .map(([code, val]) => `Nhóm ${code} (${val} điểm)`)
+    : [];
+
+  return {
+    grade: profile.grade,
+    favoriteSubjects: profile.favoriteSubjects,
+    academicStrengths: profile.academicStrengths,
+    activities: profile.activities,
+    riasecAnswerCount: profile.riasecAnswerCount,
+    topRiasec: topRiasecList,
+    riasecScores: hasCompletedSurvey ? profile.riasecScores : undefined,
+    priorityValues: profile.priorityValues,
+    savedCareers: profile.savedCareers,
+    savedMajors: profile.savedMajors,
+    preferredRegions: profile.preferredRegions,
+    preferredProvinces: profile.preferredProvinces,
+    budgetRange: profile.budgetRange,
+    scholarshipInterest: profile.scholarshipInterest,
+    estimatedScore: profile.estimatedScore,
+    targetCombinations: profile.targetCombinations,
+  };
+}
+
+function loadLocalReportRecords(): AiReportLocalRecord[] {
+  try {
+    const raw = localStorage.getItem(AI_REPORTS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalReportRecord(record: AiReportLocalRecord): void {
+  try {
+    const existing = loadLocalReportRecords().filter((item) => item.messageId !== record.messageId);
+    const next = [...existing, record].slice(-100);
+    localStorage.setItem(AI_REPORTS_STORAGE_KEY, JSON.stringify(next));
+  } catch (storageErr) {
+    console.warn('[CHAM AI] Unable to persist report locally:', storageErr);
+  }
 }
 
 export const ChamAiChatbot: React.FC<ChamAiChatbotProps> = ({
@@ -72,28 +245,15 @@ export const ChamAiChatbot: React.FC<ChamAiChatbotProps> = ({
   currentContext,
   initialPrompt,
   onClearInitialPrompt,
+  onNavigateTab,
+  onOpenLab,
 }) => {
   const { t, language } = useLanguage();
 
-  const initialWelcomeText = language === 'vi'
-    ? `Xin chào bạn! Mình là **CHẠM AI – Người bạn đồng hành hướng nghiệp** của ứng dụng **CHẠM VIỆC**.
-
-Mình ở đây để lắng nghe, giúp bạn:
-- 🧭 Khám phá sở thích, thế mạnh bản thân và phân tích trắc nghiệm RIASEC.
-- 💼 Tìm hiểu công việc thực tế, kỹ năng cần thiết và cơ hội phát triển của các ngành nghề.
-- 🎓 Tra cứu điểm chuẩn, đề án tuyển sinh và tổ hợp môn có căn cứ chính thức từ các trường đại học (bao gồm cả đề án mới năm 2025).
-- 🏔️ Chia sẻ thông tin chính sách ưu tiên, cử tuyển, học bổng và ký túc xá cho học sinh miền núi, vùng xa và đồng bào DTTS.
-
-*Hôm nay bạn đang có băn khoăn hay câu hỏi nào về chọn ngành, chọn nghề cần được hỗ trợ?*`
-    : `Hello! I am **CHẠM AI – Your Vocational Guidance Companion** on **CHẠM VIỆC**.
-
-I am here to assist you with:
-- 🧭 Exploring personal strengths and interpreting RIASEC interest profiles.
-- 💼 Understanding day-in-the-life realities, essential skills, and career development roadmaps.
-- 🎓 Accessing officially verified college admissions cutoffs, subject combinations, and 2025 scheme reforms.
-- 🏔️ Policies and scholarships supporting students from ethnic minority and remote mountainous regions.
-
-*What questions or concerns regarding careers and college majors can I assist you with today?*`;
+  const initialWelcomeText =
+    language === 'vi'
+      ? `Chào em! Mình là **CHẠM AI** trên **CHẠM VIỆC**. Em cứ hỏi tự nhiên về nghề nghiệp, ngành học, điểm chuẩn hoặc muốn thử một phòng mô phỏng 3D nhé — hôm nay em đang băn khoăn điều gì nhất?`
+      : `Hi! I'm **CHẠM AI** on **CHẠM VIỆC**. Ask me naturally about careers, college majors, admissions data, or 3D career labs—what is on your mind today?`;
 
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -101,17 +261,17 @@ I am here to assist you with:
       sender: 'ai',
       text: initialWelcomeText,
       timestamp: language === 'vi' ? 'Vừa xong' : 'Just now',
+      isWelcome: true,
     },
   ]);
 
   // Synchronize initial welcome message when user toggles language before starting conversation
   useEffect(() => {
     setMessages((prev) => {
-      if (prev.length === 1 && prev[0].id === 'welcome_1') {
+      if (prev.length === 1 && prev[0].isWelcome) {
         return [
           {
-            id: 'welcome_1',
-            sender: 'ai',
+            ...prev[0],
             text: initialWelcomeText,
             timestamp: language === 'vi' ? 'Vừa xong' : 'Just now',
           },
@@ -123,77 +283,90 @@ I am here to assist you with:
 
   const [inputText, setInputText] = useState('');
   const [chatStatus, setChatStatus] = useState<ChatStatus>('idle');
-  const [loadingStatus, setLoadingStatus] = useState(language === 'vi' ? 'Đang kết nối...' : 'Connecting...');
+  const [loadingStatus, setLoadingStatus] = useState(
+    language === 'vi' ? 'CHẠM AI đang suy nghĩ...' : 'CHẠM AI is thinking...',
+  );
   const [isExpanded, setIsExpanded] = useState(false);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
+
+  // Honest AI Report state
   const [reportingMessage, setReportingMessage] = useState<ChatMessage | null>(null);
-  const [reportReason, setReportReason] = useState<ReportReasonKey>('inaccurate');
+  const [reportReason, setReportReason] = useState<AiReportReason>('inaccurate');
   const [reportNote, setReportNote] = useState('');
-  const [reportSubmittedForId, setReportSubmittedForId] = useState<string | null>(null);
-  const [reportedMessageIds, setReportedMessageIds] = useState<string[]>([]);
+  const [reportSubmitting, setReportSubmitting] = useState(false);
+  const [reportModalResult, setReportModalResult] = useState<{
+    messageId: string;
+    status: AiReportDeliveryStatus;
+  } | null>(null);
+  const [reportStatusByMessageId, setReportStatusByMessageId] = useState<
+    Record<string, AiReportLocalRecord>
+  >(() => {
+    const map: Record<string, AiReportLocalRecord> = {};
+    for (const rec of loadLocalReportRecords()) {
+      if (rec?.messageId) map[rec.messageId] = rec;
+    }
+    return map;
+  });
+  const [retryingReportId, setRetryingReportId] = useState<string | null>(null);
   const [hiddenMessageIds, setHiddenMessageIds] = useState<string[]>([]);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const lastUserPromptRef = useRef<string>('');
 
-  const quickPrompts = language === 'vi' ? [
-    {
-      label: '⚛️ Nghề công nghệ lượng tử làm gì?',
-      text: 'Nghề điện toán lượng tử làm gì? Cần học ngành nào, kỹ năng gì và cơ hội tại Việt Nam ra sao?',
-    },
-    {
-      label: '🌐 Nghề phiên dịch viên làm gì?',
-      text: 'Nghề phiên dịch làm gì? Công việc thực tế, kỹ năng cần có và khó khăn của nghề này ra sao?',
-    },
-    {
-      label: '⚡ Thiết kế vi mạch vs Kiểm thử chip',
-      text: 'Thiết kế vi mạch khác kiểm thử chip thế nào? Hãy so sánh chi tiết công việc, kỹ năng và trường đào tạo.',
-    },
-    {
-      label: '🏦 Giao dịch viên vs Chuyên viên tín dụng',
-      text: 'So sánh giao dịch viên và chuyên viên tín dụng ngân hàng theo tiêu chí: công việc, môi trường, áp lực KPI và nhóm RIASEC.',
-    },
-    {
-      label: '📚 Giỏi Văn và Anh nên chọn nghề gì?',
-      text: 'Em thích Văn và Anh nhưng chưa biết chọn nghề gì phù hợp, hãy tư vấn cho em các hướng ngành phát triển triển vọng.',
-    },
-    {
-      label: '🚀 Thống kê tuyển sinh 2025 mới',
-      text: 'Hãy thống kê chi tiết các ngành và phương án tuyển sinh năm 2025 theo chương trình GDPT mới trong hệ thống dữ liệu?',
-    },
-    {
-      label: '🎯 Tôi hợp nghề gì theo hồ sơ?',
-      text: 'Theo bạn với hồ sơ sở thích, năng lực và kết quả trắc nghiệm của tôi thì tôi phù hợp với nhóm nghề nào nhất? Hãy phân tích theo cấu trúc: Nghề phù hợp, Vì sao phù hợp, Ngành học, Trường tham khảo và Điều cần cân nhắc.',
-    },
-    {
-      label: '🏔️ Học sinh miền núi / DTTS',
-      text: 'Em là học sinh miền núi / dân tộc thiểu số, điều kiện kinh tế gia đình còn khó khăn thì có những chính sách hỗ trợ, học bổng và các trường nào phù hợp?',
-    },
-  ] : [
-    {
-      label: '💻 Skills for Software Engineer?',
-      text: 'What skills are needed for a software engineer? Outline technical foundations, soft skills, and degree programs.',
-    },
-    {
-      label: '🌐 Translation & Interpretation Careers',
-      text: 'What does an international conference interpreter do? What skills and trade-offs are involved?',
-    },
-    {
-      label: '⚡ IC Design vs Semiconductor Testing',
-      text: 'Compare IC Design and Chip Testing/Packaging in the semiconductor value chain.',
-    },
-    {
-      label: '🎯 Career Recommendations for My Profile',
-      text: 'Based on my RIASEC profile and strengths, which career fields suit me best? Outline: Suggested Careers, Why Suitable, Academic Majors, Universities, and Trade-offs.',
-    },
-    {
-      label: '🚀 2025 Admission Reforms Summary',
-      text: 'Provide a breakdown of the new 2025 admission schemes and CS K01 combination under the new Vietnamese curriculum.',
-    },
-  ];
+  // UI quick prompts are short natural user conversation starters (strictly separate from server presets!)
+  const quickPrompts =
+    language === 'vi'
+      ? [
+          {
+            label: '⚡ Thích điện nhưng sợ nặng Toán',
+            text: 'Em thích điện nhưng sợ học nặng Toán thì nên bắt đầu từ hướng nào?',
+          },
+          {
+            label: '❄️ Mảng nhiệt lạnh HVAC & năng lượng',
+            text: 'Em tò mò về ngành nhiệt lạnh HVAC hoặc điện mặt trời, có phòng 3D nào thử trước không?',
+          },
+          {
+            label: '🧭 Chưa biết chọn nghề gì',
+            text: 'Em đang học THPT mà vẫn chưa biết mình hợp nghề nào, nên bắt đầu từ đâu?',
+          },
+          {
+            label: '⚖️ So sánh KHMT và CNTT',
+            text: 'So sánh giúp em ngành Khoa học máy tính và Công nghệ thông tin khác nhau ở điểm nào?',
+          },
+          {
+            label: '🎓 Tra điểm chuẩn Bách khoa / UET',
+            text: 'Điểm chuẩn ngành Công nghệ thông tin ĐH Công nghệ ĐHQGHN năm 2024 là bao nhiêu?',
+          },
+          {
+            label: '👩‍🏫 Tư vấn cùng chuyên gia',
+            text: 'Trên CHẠM VIỆC hiện có chuyên gia nào để em đặt buổi tư vấn không?',
+          },
+        ]
+      : [
+          {
+            label: '⚡ Electrical vs. heavy math worry',
+            text: 'I like electrical systems but worry about heavy math—where should I start?',
+          },
+          {
+            label: '☀️ Try Solar or EV 3D lab',
+            text: 'Can you suggest a 3D lab for solar energy or EV battery systems?',
+          },
+          {
+            label: '🧭 Still undecided on a career',
+            text: 'I am in high school and still unsure what career fits me. How should I start?',
+          },
+          {
+            label: '⚖️ Compare CS vs. IT',
+            text: 'What is the practical difference between Computer Science and Information Technology?',
+          },
+          {
+            label: '👩‍🏫 Expert consultation status',
+            text: 'Can I book a 1-on-1 career expert on CHẠM VIỆC right now?',
+          },
+        ];
 
-  // Auto scroll to bottom
   const scrollToBottom = (behavior: ScrollBehavior = 'smooth') => {
     messagesEndRef.current?.scrollIntoView({ behavior });
   };
@@ -204,7 +377,6 @@ I am here to assist you with:
     }
   }, [messages, chatStatus]);
 
-  // Adjust textarea height dynamically
   useEffect(() => {
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
@@ -213,7 +385,6 @@ I am here to assist you with:
     }
   }, [inputText]);
 
-  // Handle external trigger with pre-filled question
   useEffect(() => {
     if (initialPrompt && initialPrompt.trim()) {
       handleSendMessage(initialPrompt.trim());
@@ -221,7 +392,13 @@ I am here to assist you with:
     }
   }, [initialPrompt]);
 
-  // Stop Generation handler (AbortController)
+  // Abort active stream on unmount
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
+
   const handleStopGeneration = () => {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
@@ -230,135 +407,168 @@ I am here to assist you with:
     setChatStatus('interrupted');
   };
 
-  const handleSendMessage = async (textToSend?: string) => {
-    const text = (textToSend || inputText).trim();
+  const handleSuggestedActionClick = (action: ChatSuggestedAction) => {
+    if (action.type === 'lab') {
+      if (onOpenLab) {
+        onOpenLab(action.target as LabId);
+      } else if (onNavigateTab) {
+        onNavigateTab('tasks');
+      }
+      onClose();
+      return;
+    }
+
+    if (action.type === 'tab' && onNavigateTab) {
+      onNavigateTab(action.target);
+      if (typeof window !== 'undefined' && window.innerWidth < 768) {
+        onClose();
+      }
+    }
+  };
+
+  const handleSendMessage = async (
+    textToSend?: string,
+    options?: { skipAppendUserMessage?: boolean },
+  ) => {
+    const text = (textToSend ?? inputText).trim();
     if (!text || chatStatus === 'sending' || chatStatus === 'streaming') return;
 
-    // Add user message immediately
-    const userMsg: ChatMessage = {
-      id: 'usr_' + Date.now(),
-      sender: 'user',
-      text,
-      timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-    };
+    lastUserPromptRef.current = text;
+    const timeLabel = new Date().toLocaleTimeString(language === 'vi' ? 'vi-VN' : 'en-US', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
 
-    setMessages((prev) => [...prev, userMsg]);
-    setInputText('');
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
+    // Build clean history snapshot BEFORE appending the current turn (shared pipeline also deduplicates)
+    const chatHistory = messages
+      .filter((m) => !m.isError && !m.isWelcome && m.text.trim())
+      .slice(-8)
+      .map((m) => ({
+        sender: m.sender,
+        text: m.text,
+      }));
+
+    if (!options?.skipAppendUserMessage) {
+      const userMsg: ChatMessage = {
+        id: 'usr_' + Date.now(),
+        sender: 'user',
+        text,
+        timestamp: timeLabel,
+      };
+      setMessages((prev) => [...prev, userMsg]);
+      setInputText('');
+      if (textareaRef.current) {
+        textareaRef.current.style.height = 'auto';
+      }
     }
 
     setChatStatus('sending');
-    setLoadingStatus(language === 'vi' ? 'CHẠM AI đang suy nghĩ...' : 'CHẠM AI is thinking...');
+    setLoadingStatus(
+      language === 'vi' ? 'CHẠM AI đang suy nghĩ...' : 'CHẠM AI is thinking...',
+    );
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
-    // Prepare assistant message placeholder
-    const aiMsgId = 'ai_' + Date.now();
+    const aiMsgId = 'ai_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
     let accumulatedText = '';
+    let receivedAnyChunk = false;
+    let streamErrorEvent: string | null = null;
+    let finalAction: ChatSuggestedAction | undefined;
+    let finalSources: string[] | undefined;
+    let finalOffline = false;
+
+    const requestPayload = {
+      message: text,
+      language,
+      persona: 'cham_ai' as const,
+      profile: buildCompactProfilePayload(profile),
+      currentContext,
+      chatHistory,
+    };
 
     try {
-      // Build top RIASEC summary if completed
-      const topRiasecList = Object.entries(profile.riasecScores || {})
-        .sort((a, b) => b[1] - a[1])
-        .filter(([, val]) => val > 0)
-        .slice(0, 3)
-        .map(([code, val]) => `Nhóm ${code} (${val} điểm)`);
-
-      // Format recent chat history (exclude errors, max 10 turns)
-      const chatHistory = messages
-        .filter((m) => !m.isError && m.text.trim())
-        .slice(-10)
-        .map((m) => ({
-          sender: m.sender,
-          text: m.text,
-        }));
-
-      // Try SSE Streaming endpoint first (/api/cham-ai/stream)
-      let streamWorked = false;
+      // 1. Try SSE Streaming endpoint first (/api/cham-ai/stream)
       try {
         const streamResponse = await authFetch('/api/cham-ai/stream', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           signal: controller.signal,
-          body: JSON.stringify({
-            message: text,
-            language,
-            profile: {
-              grade: profile.grade,
-              favoriteSubjects: profile.favoriteSubjects,
-              academicStrengths: profile.academicStrengths,
-              activities: profile.activities,
-              topRiasec: topRiasecList,
-              riasecScores: profile.riasecScores,
-              priorityValues: profile.priorityValues,
-              savedCareers: profile.savedCareers,
-              savedMajors: profile.savedMajors,
-              preferredRegions: profile.preferredRegions,
-              preferredProvinces: profile.preferredProvinces,
-              budgetRange: profile.budgetRange,
-              scholarshipInterest: profile.scholarshipInterest,
-              estimatedScore: profile.estimatedScore,
-              targetCombinations: profile.targetCombinations,
-            },
-            currentContext,
-            chatHistory,
-          }),
+          body: JSON.stringify(requestPayload),
         });
 
         if (streamResponse.ok && streamResponse.body) {
           const reader = streamResponse.body.getReader();
-          const decoder = new TextDecoder();
-          let buffer = '';
           setChatStatus('streaming');
 
-          // Add blank assistant message placeholder
           setMessages((prev) => [
             ...prev,
             {
               id: aiMsgId,
               sender: 'ai',
               text: '',
-              timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+              timestamp: timeLabel,
             },
           ]);
 
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-
-            buffer += decoder.decode(value, { stream: true });
-            const lines = buffer.split('\n');
-            buffer = lines.pop() || '';
-
-            for (const line of lines) {
-              const trimmedLine = line.trim();
-              if (trimmedLine.startsWith('data: ')) {
-                const dataJson = trimmedLine.slice(6).trim();
-                if (!dataJson) continue;
-                try {
-                  const event = JSON.parse(dataJson);
-                  if (event.type === 'chunk' && event.text) {
-                    accumulatedText += event.text;
-                    streamWorked = true;
-                    setMessages((prev) =>
-                      prev.map((m) => (m.id === aiMsgId ? { ...m, text: accumulatedText } : m))
-                    );
-                  } else if (event.type === 'error') {
-                    throw new Error(event.errorMessage || 'AI đang bận, em vui lòng thử lại sau ít phút.');
-                  }
-                } catch (e: any) {
-                  if (e.message && e.message.includes('AI đang bận')) throw e;
-                }
-              }
+          const parser = createSseStreamParser((event) => {
+            if (event.type === 'chunk' && event.text) {
+              receivedAnyChunk = true;
+              accumulatedText += event.text;
+              setMessages((prev) =>
+                prev.map((m) => (m.id === aiMsgId ? { ...m, text: accumulatedText } : m)),
+              );
+            } else if (event.type === 'done') {
+              finalAction = event.suggestedAction;
+              finalSources = event.sources;
+              finalOffline = Boolean(event.isOfflineMode);
+            } else if (event.type === 'error') {
+              streamErrorEvent =
+                event.errorMessage ||
+                (language === 'vi'
+                  ? 'AI đang bận, em vui lòng thử lại sau ít phút.'
+                  : 'AI is currently busy. Please try again in a few moments.');
             }
+          });
+
+          try {
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              if (value) parser.push(value);
+            }
+            parser.end();
+          } finally {
+            reader.releaseLock?.();
           }
 
-          if (accumulatedText.trim().length > 0) {
-            setChatStatus('completed');
-            abortControllerRef.current = null;
+          if (controller.signal.aborted) {
+            setChatStatus('interrupted');
             return;
+          }
+
+          if (receivedAnyChunk && accumulatedText.trim().length > 0) {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === aiMsgId
+                  ? {
+                      ...m,
+                      text: accumulatedText,
+                      suggestedAction: finalAction,
+                      sources: finalSources,
+                      isOfflineMode: finalOffline,
+                    }
+                  : m,
+              ),
+            );
+            setChatStatus('completed');
+            return;
+          }
+
+          // Stream ended cleanly with an explicit server error and zero chunks -> remove empty placeholder
+          setMessages((prev) => prev.filter((m) => m.id !== aiMsgId));
+          if (streamErrorEvent) {
+            throw new Error(streamErrorEvent);
           }
         }
       } catch (streamErr: any) {
@@ -366,46 +576,37 @@ I am here to assist you with:
           setChatStatus('interrupted');
           return;
         }
-        console.warn('[CHAM AI] Streaming attempt failed or not supported, falling back to non-streaming:', streamErr);
+        // CRITICAL: Never double-fallback if chunks were already streamed!
+        if (receivedAnyChunk && accumulatedText.trim().length > 0) {
+          setChatStatus('completed');
+          return;
+        }
+        setMessages((prev) => prev.filter((m) => m.id !== aiMsgId));
+        console.warn('[CHAM AI] SSE unavailable, trying non-streaming endpoint:', streamErr?.message || streamErr);
       }
 
-      // Non-streaming fallback: /api/cham-ai
-      if (!streamWorked) {
+      // 2. Non-streaming fallback (/api/cham-ai) — ONLY when zero chunks were streamed and not aborted
+      if (!receivedAnyChunk && !controller.signal.aborted) {
         const response = await authFetch('/api/cham-ai', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           signal: controller.signal,
-          body: JSON.stringify({
-            message: text,
-            language,
-            profile: {
-              grade: profile.grade,
-              favoriteSubjects: profile.favoriteSubjects,
-              academicStrengths: profile.academicStrengths,
-              activities: profile.activities,
-              topRiasec: topRiasecList,
-              riasecScores: profile.riasecScores,
-              priorityValues: profile.priorityValues,
-              savedCareers: profile.savedCareers,
-              savedMajors: profile.savedMajors,
-              preferredRegions: profile.preferredRegions,
-              preferredProvinces: profile.preferredProvinces,
-              budgetRange: profile.budgetRange,
-              scholarshipInterest: profile.scholarshipInterest,
-              estimatedScore: profile.estimatedScore,
-              targetCombinations: profile.targetCombinations,
-            },
-            currentContext,
-            chatHistory,
-          }),
+          body: JSON.stringify(requestPayload),
         });
 
-        const data = await response.json();
+        let data: any = null;
+        try {
+          data = await response.json();
+        } catch {
+          data = null;
+        }
 
         if (!response.ok || data?.success === false) {
-          const studentFriendlyMessage = language === 'vi' 
-            ? 'AI đang bận, em vui lòng thử lại sau ít phút.' 
-            : 'AI is currently busy. Please try again in a few moments.';
+          const studentFriendlyMessage =
+            data?.errorMessage ||
+            (language === 'vi'
+              ? 'AI đang bận, em vui lòng thử lại sau ít phút.'
+              : 'AI is currently busy. Please try again in a few moments.');
           const errorReply: ChatMessage = {
             id: 'err_' + Date.now(),
             sender: 'ai',
@@ -414,19 +615,26 @@ I am here to assist you with:
             errorMessage: studentFriendlyMessage,
             failedPrompt: text,
             canRetry: true,
-            timestamp: new Date().toLocaleTimeString(language === 'vi' ? 'vi-VN' : 'en-US', { hour: '2-digit', minute: '2-digit' }),
+            timestamp: timeLabel,
           };
           setMessages((prev) => prev.filter((m) => m.id !== aiMsgId).concat(errorReply));
           setChatStatus('error');
           return;
         }
 
-        const replyText = data.reply || (language === 'vi' ? 'AI đang bận, em vui lòng thử lại sau ít phút.' : 'AI is currently busy. Please try again in a few moments.');
+        const replyText =
+          data?.reply ||
+          (language === 'vi'
+            ? 'AI đang bận, em vui lòng thử lại sau ít phút.'
+            : 'AI is currently busy. Please try again in a few moments.');
         const aiReply: ChatMessage = {
-          id: 'ai_' + Date.now(),
+          id: aiMsgId,
           sender: 'ai',
           text: replyText,
-          timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+          suggestedAction: data?.suggestedAction,
+          sources: data?.sources,
+          isOfflineMode: Boolean(data?.isOfflineMode),
+          timestamp: timeLabel,
         };
 
         setMessages((prev) => prev.filter((m) => m.id !== aiMsgId).concat(aiReply));
@@ -444,72 +652,78 @@ I am here to assist you with:
         sender: 'ai',
         text: '',
         isError: true,
-        errorMessage: language === 'vi' ? 'AI đang bận, em vui lòng thử lại sau ít phút.' : 'AI is currently busy. Please try again in a few moments.',
+        errorMessage:
+          language === 'vi'
+            ? 'Hiện chưa kết nối được tới máy chủ CHẠM AI. Hồ sơ lưu trên máy vẫn dùng bình thường — em hãy thử gửi lại khi có mạng nhé.'
+            : 'Could not reach the CHẠM AI server right now. Your locally saved profile still works on-device—please retry when online.',
         failedPrompt: text,
         canRetry: true,
-        timestamp: new Date().toLocaleTimeString(language === 'vi' ? 'vi-VN' : 'en-US', { hour: '2-digit', minute: '2-digit' }),
+        timestamp: timeLabel,
       };
       setMessages((prev) => prev.filter((m) => m.id !== aiMsgId).concat(errorReply));
       setChatStatus('error');
     } finally {
-      abortControllerRef.current = null;
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
     }
   };
 
   const handleRetry = (failedPrompt?: string) => {
-    if (!failedPrompt) return;
-    setMessages((prev) => prev.filter((m) => !(m.isError && m.failedPrompt === failedPrompt)));
-    handleSendMessage(failedPrompt);
+    const prompt = (failedPrompt || lastUserPromptRef.current || '').trim();
+    if (!prompt) return;
+    // Remove only error bubbles for this prompt; do NOT duplicate the student's message!
+    setMessages((prev) => prev.filter((m) => !(m.isError && m.failedPrompt === prompt)));
+    handleSendMessage(prompt, { skipAppendUserMessage: true });
   };
 
   const handleEditFailedPrompt = (failedPrompt?: string) => {
     if (!failedPrompt) return;
     setInputText(failedPrompt);
     setMessages((prev) => prev.filter((m) => !(m.isError && m.failedPrompt === failedPrompt)));
-    if (textareaRef.current) {
-      textareaRef.current.focus();
-    }
+    textareaRef.current?.focus();
   };
 
   const handleClearConversation = () => {
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    lastUserPromptRef.current = '';
     setMessages([
       {
         id: 'welcome_' + Date.now(),
         sender: 'ai',
         text: initialWelcomeText,
         timestamp: language === 'vi' ? 'Vừa xong' : 'Just now',
+        isWelcome: true,
       },
     ]);
     setShowClearConfirm(false);
     setReportingMessage(null);
-    setReportSubmittedForId(null);
+    setReportModalResult(null);
     setReportNote('');
-    setReportedMessageIds([]);
     setHiddenMessageIds([]);
     setChatStatus('idle');
   };
 
-  const reportReasonOptions: Array<{ key: ReportReasonKey; label: string }> = [
+  const reportReasonOptions: Array<{ key: AiReportReason; label: string }> = [
     { key: 'inaccurate', label: t.chatbot.reportReasonInaccurate },
     { key: 'inappropriate', label: t.chatbot.reportReasonInappropriate },
-    { key: 'unsafe_for_students', label: t.chatbot.reportReasonUnsafe },
+    { key: 'unsafe', label: t.chatbot.reportReasonUnsafe },
     { key: 'other', label: t.chatbot.reportReasonOther },
   ];
 
   const handleOpenReport = (msg: ChatMessage) => {
     setReportingMessage(msg);
-    setReportReason('inaccurate');
-    setReportNote('');
-    setReportSubmittedForId(null);
+    const existing = reportStatusByMessageId[msg.id];
+    setReportReason(existing?.reason || 'inaccurate');
+    setReportNote(existing?.note || '');
+    setReportModalResult(existing ? { messageId: msg.id, status: existing.status } : null);
   };
 
   const handleCloseReport = () => {
     setReportingMessage(null);
     setReportNote('');
-    setReportSubmittedForId(null);
+    setReportModalResult(null);
   };
 
   const handleHideMessage = (messageId: string) => {
@@ -520,33 +734,68 @@ I am here to assist you with:
     setHiddenMessageIds((prev) => prev.filter((id) => id !== messageId));
   };
 
-  const handleSubmitReport = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!reportingMessage) return;
-
-    const record: AiReportRecord = {
-      id: 'rep_' + Date.now(),
-      messageId: reportingMessage.id,
-      reason: reportReason,
-      note: reportNote.trim() || undefined,
-      messageExcerpt: reportingMessage.text.slice(0, 240),
-      language,
-      reportedAt: new Date().toISOString(),
+  const deliverReportRecord = async (record: AiReportLocalRecord) => {
+    const submission: AiReportSubmission = {
+      messageId: record.messageId,
+      reason: record.reason,
+      note: record.note?.slice(0, 500),
+      assistantExcerpt: record.assistantExcerpt.slice(0, 600),
+      language: record.language,
+      contextTab: record.contextTab,
     };
 
-    try {
-      const raw = localStorage.getItem(AI_REPORTS_STORAGE_KEY);
-      const existing: AiReportRecord[] = raw ? JSON.parse(raw) : [];
-      const next = Array.isArray(existing) ? [...existing, record].slice(-100) : [record];
-      localStorage.setItem(AI_REPORTS_STORAGE_KEY, JSON.stringify(next));
-    } catch (storageErr) {
-      console.warn('[CHAM AI] Unable to persist report locally:', storageErr);
-    }
+    const result = await submitAiReportToServer(submission);
+    const updated: AiReportLocalRecord = {
+      ...record,
+      status: result.delivered ? 'sent' : 'draft_local',
+      serverReportId: result.receipt?.reportId,
+      lastError: result.delivered ? undefined : result.errorMessage,
+    };
 
-    setReportedMessageIds((prev) =>
-      prev.includes(reportingMessage.id) ? prev : [...prev, reportingMessage.id]
-    );
-    setReportSubmittedForId(reportingMessage.id);
+    saveLocalReportRecord(updated);
+    setReportStatusByMessageId((prev) => ({
+      ...prev,
+      [updated.messageId]: updated,
+    }));
+    return updated;
+  };
+
+  const handleSubmitReport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reportingMessage || reportSubmitting) return;
+
+    setReportSubmitting(true);
+    try {
+      const draft: AiReportLocalRecord = {
+        id: 'rep_' + Date.now(),
+        messageId: reportingMessage.id,
+        reason: reportReason,
+        note: reportNote.trim().slice(0, 500) || undefined,
+        assistantExcerpt: reportingMessage.text.slice(0, 600),
+        language,
+        contextTab: currentContext,
+        reportedAt: new Date().toISOString(),
+        status: 'draft_local',
+      };
+      const updated = await deliverReportRecord(draft);
+      setReportModalResult({ messageId: updated.messageId, status: updated.status });
+    } finally {
+      setReportSubmitting(false);
+    }
+  };
+
+  const handleRetryDraftReport = async (messageId: string) => {
+    const existing = reportStatusByMessageId[messageId];
+    if (!existing || retryingReportId === messageId) return;
+    setRetryingReportId(messageId);
+    try {
+      const updated = await deliverReportRecord(existing);
+      if (reportingMessage?.id === messageId) {
+        setReportModalResult({ messageId: updated.messageId, status: updated.status });
+      }
+    } finally {
+      setRetryingReportId(null);
+    }
   };
 
   useEffect(() => {
@@ -560,148 +809,11 @@ I am here to assist you with:
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [reportingMessage]);
 
-  // Keyboard shortcut handler
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       handleSendMessage();
     }
-  };
-
-  // Markdown Parser for structured rendering
-  const renderFormattedMessage = (content: string, isStreamingThisMessage?: boolean) => {
-    if (!content) {
-      if (isStreamingThisMessage) {
-        return (
-          <span className="inline-flex items-center gap-1.5 text-xs text-teal-700 animate-pulse">
-            <span className="w-2 h-2 rounded-full bg-teal-500 animate-ping" />
-            <span>{language === 'vi' ? 'Đang phản hồi từng chữ...' : 'Streaming response...'}</span>
-          </span>
-        );
-      }
-      return null;
-    }
-
-    const lines = content.split('\n');
-    const elements: React.ReactNode[] = [];
-    let tableBuffer: string[] = [];
-
-    const flushTable = () => {
-      if (tableBuffer.length === 0) return;
-      const rows = tableBuffer
-        .filter((l) => !l.includes('---'))
-        .map((l) =>
-          l
-            .split('|')
-            .filter((_, idx, arr) => idx > 0 && idx < arr.length - 1)
-            .map((c) => c.trim())
-        );
-
-      if (rows.length > 0) {
-        const headerRow = rows[0];
-        const bodyRows = rows.slice(1);
-
-        elements.push(
-          <div key={'tbl_' + elements.length} className="overflow-x-auto my-3 rounded-xl border border-teal-200/90 shadow-2xs">
-            <table className="w-full text-xs text-left border-collapse">
-              <thead>
-                <tr className="bg-teal-100/80 text-teal-950 font-bold border-b border-teal-200">
-                  {headerRow.map((th, i) => (
-                    <th key={i} className="p-2 sm:p-2.5 whitespace-nowrap bg-teal-200/50">
-                      {parseInlineStyles(th)}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-teal-100 bg-white">
-                {bodyRows.map((row, rIdx) => (
-                  <tr key={rIdx} className={rIdx % 2 === 1 ? 'bg-teal-50/40' : 'bg-white'}>
-                    {row.map((cell, cIdx) => (
-                      <td key={cIdx} className="p-2 sm:p-2.5 text-slate-700 align-top">
-                        {parseInlineStyles(cell)}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        );
-      }
-      tableBuffer = [];
-    };
-
-    lines.forEach((line, idx) => {
-      const trimmed = line.trim();
-
-      if (trimmed.startsWith('|') && trimmed.endsWith('|')) {
-        tableBuffer.push(trimmed);
-      } else {
-        flushTable();
-
-        // Detect curated database fallback banner
-        if (trimmed.includes('[Thông tin từ kho nghề') || trimmed.includes('[Verified CHẠM VIỆC Database')) {
-          elements.push(
-            <div key={'curated_' + idx} className="my-2 p-2.5 rounded-xl bg-teal-50 border border-teal-300 text-teal-900 text-xs font-bold flex items-center gap-2">
-              <BookOpen className="w-4 h-4 text-teal-600 shrink-0" />
-              <span>
-                {language === 'vi'
-                  ? 'Dữ liệu đối chiếu từ Kho Nghề & Điểm Tuyển Sinh CHẠM VIỆC'
-                  : 'Verified Data from CHẠM VIỆC Career & Admissions Repository'}
-              </span>
-            </div>
-          );
-        } else if (!trimmed) {
-          elements.push(<div key={'sp_' + idx} className="h-2" />);
-        } else if (trimmed.startsWith('### ')) {
-          elements.push(
-            <h4 key={'h_' + idx} className="font-bold text-teal-950 text-sm mt-3 mb-1 flex items-center gap-1.5 border-b border-teal-100 pb-1">
-              <span className="w-2 h-2 rounded-full bg-teal-600 inline-block"></span>
-              {parseInlineStyles(trimmed.slice(4))}
-            </h4>
-          );
-        } else if (trimmed.startsWith('## ')) {
-          elements.push(
-            <h3 key={'h2_' + idx} className="font-extrabold text-teal-900 text-sm mt-3 mb-1.5">
-              {parseInlineStyles(trimmed.slice(3))}
-            </h3>
-          );
-        } else if (trimmed.startsWith('- ') || trimmed.startsWith('* ') || trimmed.startsWith('• ')) {
-          const bulletText = trimmed.replace(/^[-*•]\s+/, '');
-          elements.push(
-            <div key={'li_' + idx} className="flex items-start gap-2 pl-1.5 my-1 text-slate-800">
-              <span className="text-teal-600 font-bold text-sm leading-none shrink-0 mt-0.5">•</span>
-              <div className="flex-1 leading-relaxed">{parseInlineStyles(bulletText)}</div>
-            </div>
-          );
-        } else if (/^\d+\.\s+/.test(trimmed)) {
-          const numMatch = trimmed.match(/^(\d+)\.\s+(.*)$/);
-          elements.push(
-            <div key={'num_' + idx} className="flex items-start gap-2 pl-1.5 my-1 text-slate-800">
-              <span className="font-bold text-teal-700 text-xs shrink-0 mt-0.5">{numMatch ? numMatch[1] + '.' : '•'}</span>
-              <div className="flex-1 leading-relaxed">{parseInlineStyles(numMatch ? numMatch[2] : trimmed)}</div>
-            </div>
-          );
-        } else {
-          elements.push(
-            <p key={'p_' + idx} className="text-slate-800 leading-relaxed my-1">
-              {parseInlineStyles(trimmed)}
-            </p>
-          );
-        }
-      }
-    });
-
-    flushTable();
-
-    return (
-      <div className="space-y-0.5">
-        {elements}
-        {isStreamingThisMessage && (
-          <span className="inline-block w-1.5 h-3.5 bg-teal-600 ml-1 animate-pulse align-middle" />
-        )}
-      </div>
-    );
   };
 
   const parseInlineStyles = (str: string) => {
@@ -725,6 +837,139 @@ I am here to assist you with:
     });
   };
 
+  const renderFormattedMessage = (content: string, isStreamingThisMessage?: boolean) => {
+    if (!content) {
+      if (isStreamingThisMessage) {
+        return (
+          <span className="inline-flex items-center gap-1.5 text-xs text-teal-700 animate-pulse">
+            <span className="w-2 h-2 rounded-full bg-teal-500 animate-ping" />
+            <span>{language === 'vi' ? 'Đang phản hồi...' : 'Responding...'}</span>
+          </span>
+        );
+      }
+      return null;
+    }
+
+    const lines = content.split('\n');
+    const elements: React.ReactNode[] = [];
+    let tableBuffer: string[] = [];
+
+    const flushTable = () => {
+      if (tableBuffer.length === 0) return;
+      const rows = tableBuffer
+        .filter((l) => !/^\|[\s:-]+\|$/.test(l) && !l.includes('---'))
+        .map((l) =>
+          l
+            .split('|')
+            .filter((_, idx, arr) => idx > 0 && idx < arr.length - 1)
+            .map((c) => c.trim()),
+        );
+
+      if (rows.length > 0) {
+        const headerRow = rows[0];
+        const bodyRows = rows.slice(1);
+
+        elements.push(
+          <div
+            key={'tbl_' + elements.length}
+            className="overflow-x-auto my-3 rounded-xl border border-teal-200/90 shadow-2xs"
+          >
+            <table className="w-full text-xs text-left border-collapse">
+              <thead>
+                <tr className="bg-teal-100/80 text-teal-950 font-bold border-b border-teal-200">
+                  {headerRow.map((th, i) => (
+                    <th key={i} className="p-2 sm:p-2.5 whitespace-nowrap bg-teal-200/50">
+                      {parseInlineStyles(th)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-teal-100 bg-white">
+                {bodyRows.map((row, rIdx) => (
+                  <tr key={rIdx} className={rIdx % 2 === 1 ? 'bg-teal-50/40' : 'bg-white'}>
+                    {row.map((cell, cIdx) => (
+                      <td key={cIdx} className="p-2 sm:p-2.5 text-slate-700 align-top">
+                        {parseInlineStyles(cell)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>,
+        );
+      }
+      tableBuffer = [];
+    };
+
+    lines.forEach((line, idx) => {
+      const trimmed = line.trim();
+
+      if (trimmed.startsWith('|') && trimmed.endsWith('|')) {
+        tableBuffer.push(trimmed);
+      } else {
+        flushTable();
+
+        if (!trimmed) {
+          elements.push(<div key={'sp_' + idx} className="h-2" />);
+        } else if (trimmed.startsWith('### ')) {
+          elements.push(
+            <h4
+              key={'h_' + idx}
+              className="font-bold text-teal-950 text-sm mt-3 mb-1 flex items-center gap-1.5 border-b border-teal-100 pb-1"
+            >
+              <span className="w-2 h-2 rounded-full bg-teal-600 inline-block" />
+              {parseInlineStyles(trimmed.slice(4))}
+            </h4>,
+          );
+        } else if (trimmed.startsWith('## ')) {
+          elements.push(
+            <h3 key={'h2_' + idx} className="font-extrabold text-teal-900 text-sm mt-3 mb-1.5">
+              {parseInlineStyles(trimmed.slice(3))}
+            </h3>,
+          );
+        } else if (trimmed.startsWith('- ') || trimmed.startsWith('* ') || trimmed.startsWith('• ')) {
+          const bulletText = trimmed.replace(/^[-*•]\s+/, '');
+          elements.push(
+            <div key={'li_' + idx} className="flex items-start gap-2 pl-1.5 my-1 text-slate-800">
+              <span className="text-teal-600 font-bold text-sm leading-none shrink-0 mt-0.5">•</span>
+              <div className="flex-1 leading-relaxed">{parseInlineStyles(bulletText)}</div>
+            </div>,
+          );
+        } else if (/^\d+\.\s+/.test(trimmed)) {
+          const numMatch = trimmed.match(/^(\d+)\.\s+(.*)$/);
+          elements.push(
+            <div key={'num_' + idx} className="flex items-start gap-2 pl-1.5 my-1 text-slate-800">
+              <span className="font-bold text-teal-700 text-xs shrink-0 mt-0.5">
+                {numMatch ? numMatch[1] + '.' : '•'}
+              </span>
+              <div className="flex-1 leading-relaxed">
+                {parseInlineStyles(numMatch ? numMatch[2] : trimmed)}
+              </div>
+            </div>,
+          );
+        } else {
+          elements.push(
+            <p key={'p_' + idx} className="text-slate-800 leading-relaxed my-1">
+              {parseInlineStyles(trimmed)}
+            </p>,
+          );
+        }
+      }
+    });
+
+    flushTable();
+
+    return (
+      <div className="space-y-0.5">
+        {elements}
+        {isStreamingThisMessage && (
+          <span className="inline-block w-1.5 h-3.5 bg-teal-600 ml-1 animate-pulse align-middle" />
+        )}
+      </div>
+    );
+  };
+
   const isBusy = chatStatus === 'sending' || chatStatus === 'streaming';
 
   return (
@@ -733,7 +978,11 @@ I am here to assist you with:
       {!isOpen && (
         <button
           onClick={onOpen}
-          aria-label={language === "vi" ? "Mở CHẠM AI Trợ lý hướng nghiệp" : "Open CHẠM AI Career Assistant"}
+          aria-label={
+            language === 'vi'
+              ? 'Mở CHẠM AI Trợ lý hướng nghiệp'
+              : 'Open CHẠM AI Career Assistant'
+          }
           className="chat-launcher cv-ai-fab fixed bottom-[calc(84px+env(safe-area-inset-bottom))] right-4 md:bottom-6 md:right-6 z-40"
         >
           <span className="cv-ai-fab__logo">
@@ -759,7 +1008,12 @@ I am here to assist you with:
             <div className="bg-(--md-sys-color-ink) text-white px-3 pb-3 pt-[calc(12px+env(safe-area-inset-top))] sm:pt-3.5 sm:px-4 flex items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="w-10 h-10 rounded-2xl bg-white p-1 flex items-center justify-center shrink-0">
-                  <img src="/logo.png" alt="" aria-hidden="true" className="w-full h-full object-contain" />
+                  <img
+                    src="/logo.png"
+                    alt=""
+                    aria-hidden="true"
+                    className="w-full h-full object-contain"
+                  />
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
@@ -767,46 +1021,55 @@ I am here to assist you with:
                       CHẠM AI
                     </h3>
                     <span className="text-[11px] font-semibold bg-(--cv-amber-container) text-(--cv-on-amber-container) px-2 py-0.5 rounded-full leading-snug">
-                      {language === "vi" ? "Người bạn đồng hành" : "Career Companion"}
+                      {language === 'vi' ? 'Đồng hành hướng nghiệp' : 'Career Companion'}
                     </span>
                     {chatStatus === 'streaming' && (
                       <span className="text-[11px] font-medium text-teal-100 bg-white/15 px-2 py-0.5 rounded-full leading-snug">
-                        {language === "vi" ? "Đang truyền dữ liệu..." : "Streaming response..."}
+                        {language === 'vi' ? 'Đang phản hồi...' : 'Streaming...'}
                       </span>
                     )}
                   </div>
                   <p className="text-xs leading-snug text-white/80 truncate">
-                    {language === "vi" ? "Dữ liệu tuyển sinh chính thức • Hiểu năng lực cá nhân" : "Verified Admissions Data • Self-Insight"}
+                    {language === 'vi'
+                      ? 'Trợ lý AI tham khảo • Dữ liệu đối chiếu theo nguồn'
+                      : 'AI Reference Companion • Source-Grounded Data'}
                   </p>
                 </div>
               </div>
 
               <div className="flex items-center gap-0.5 text-white shrink-0">
-                {/* Clear chat button */}
                 <button
                   onClick={() => setShowClearConfirm(true)}
                   className="w-11 h-11 grid place-items-center rounded-full hover:bg-white/15 active:bg-white/20 transition-colors"
-                  title={language === "vi" ? "Xóa cuộc trò chuyện để bắt đầu lại" : "Reset conversation"}
+                  title={
+                    language === 'vi' ? 'Xóa cuộc trò chuyện để bắt đầu lại' : 'Reset conversation'
+                  }
                   aria-label="Xóa cuộc trò chuyện"
                 >
                   <RotateCcw className="w-5 h-5" />
                 </button>
 
-                {/* Expand / Minimize toggle button */}
                 <button
                   onClick={() => setIsExpanded(!isExpanded)}
                   className="w-11 h-11 hidden sm:grid place-items-center rounded-full hover:bg-white/15 active:bg-white/20 transition-colors"
-                  title={isExpanded ? (language === "vi" ? "Thu nhỏ" : "Minimize") : (language === "vi" ? "Mở rộng" : "Expand")}
+                  title={
+                    isExpanded
+                      ? language === 'vi'
+                        ? 'Thu nhỏ'
+                        : 'Minimize'
+                      : language === 'vi'
+                        ? 'Mở rộng'
+                        : 'Expand'
+                  }
                   aria-label="Thu nhỏ hoặc mở rộng khung chat"
                 >
                   {isExpanded ? <Minimize2 className="w-5 h-5" /> : <Maximize2 className="w-5 h-5" />}
                 </button>
 
-                {/* Close button */}
                 <button
                   onClick={onClose}
                   className="w-11 h-11 grid place-items-center rounded-full hover:bg-white/15 active:bg-white/20 transition-colors"
-                  title={language === "vi" ? "Đóng cửa sổ chat" : "Close chat"}
+                  title={language === 'vi' ? 'Đóng cửa sổ chat' : 'Close chat'}
                   aria-label="Đóng cửa sổ chat"
                 >
                   <X className="w-6 h-6" />
@@ -819,20 +1082,24 @@ I am here to assist you with:
               <div className="bg-(--cv-amber-container) border-b border-(--md-sys-color-outline-variant) px-3.5 py-3 text-sm text-(--cv-on-amber-container) flex flex-wrap items-center justify-between gap-2 shrink-0 animate-in fade-in">
                 <div className="flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 text-(--cv-amber) shrink-0" />
-                  <span>{language === "vi" ? "Xóa toàn bộ tin nhắn trò chuyện hiện tại?" : "Clear all current chat messages?"}</span>
+                  <span>
+                    {language === 'vi'
+                      ? 'Xóa toàn bộ tin nhắn trò chuyện hiện tại?'
+                      : 'Clear all current chat messages?'}
+                  </span>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => setShowClearConfirm(false)}
                     className="min-h-11 px-4 rounded-full bg-white text-(--md-sys-color-on-surface) text-xs font-semibold border border-(--md-sys-color-outline-variant) cursor-pointer"
                   >
-                    {language === "vi" ? "Hủy" : "Cancel"}
+                    {language === 'vi' ? 'Hủy' : 'Cancel'}
                   </button>
                   <button
                     onClick={handleClearConversation}
                     className="min-h-11 px-4 rounded-full bg-(--md-sys-color-primary) text-white text-xs font-bold cursor-pointer"
                   >
-                    {language === "vi" ? "Xác nhận" : "Confirm"}
+                    {language === 'vi' ? 'Xác nhận' : 'Confirm'}
                   </button>
                 </div>
               </div>
@@ -852,22 +1119,21 @@ I am here to assist you with:
               {messages.map((m, idx) => {
                 const isLatestAi = m.sender === 'ai' && idx === messages.length - 1;
                 const isCurrentlyStreaming = isLatestAi && chatStatus === 'streaming';
-                const isReported = reportedMessageIds.includes(m.id);
+                const reportRec = reportStatusByMessageId[m.id];
                 const isHidden = hiddenMessageIds.includes(m.id);
                 const canReport =
                   m.sender === 'ai' &&
                   !m.isError &&
+                  !m.isWelcome &&
                   !isCurrentlyStreaming &&
                   m.text.trim().length > 0;
 
                 return (
                   <div
                     key={m.id}
-                    className={`flex flex-col ${
-                      m.sender === 'user' ? 'items-end' : 'items-start'
-                    }`}
+                    className={`flex flex-col ${m.sender === 'user' ? 'items-end' : 'items-start'}`}
                   >
-                    {/* Normal message or hidden placeholder */}
+                    {/* Hidden placeholder */}
                     {!m.isError && isHidden && (
                       <div className="max-w-[92%] sm:max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs bg-(--md-sys-color-surface-container) border border-(--md-sys-color-outline-variant) text-(--md-sys-color-on-surface-variant) flex flex-wrap items-center justify-between gap-2.5">
                         <span className="inline-flex items-center gap-1.5">
@@ -885,6 +1151,7 @@ I am here to assist you with:
                       </div>
                     )}
 
+                    {/* Message Bubble */}
                     {!m.isError && !isHidden && (
                       <div
                         className={`max-w-[92%] sm:max-w-[85%] rounded-[20px] px-3.5 py-3 text-sm leading-relaxed ${
@@ -896,6 +1163,40 @@ I am here to assist you with:
                         {m.sender === 'ai'
                           ? renderFormattedMessage(m.text, isCurrentlyStreaming)
                           : m.text}
+
+                        {/* Local reference mode subtle indicator */}
+                        {m.sender === 'ai' && m.isOfflineMode && !isCurrentlyStreaming && (
+                          <div className="mt-2 pt-2 border-t border-slate-100 flex items-center gap-1.5 text-[11px] text-teal-800">
+                            <BookOpen className="w-3.5 h-3.5 shrink-0 text-teal-600" />
+                            <span>
+                              {language === 'vi'
+                                ? 'Đối chiếu từ dữ liệu tham khảo CHẠM VIỆC'
+                                : 'Grounded in CHẠM VIỆC reference data'}
+                            </span>
+                          </div>
+                        )}
+
+                        {/* Actionable Tab / 3D Lab Navigation Chip */}
+                        {m.sender === 'ai' &&
+                          m.suggestedAction &&
+                          !isCurrentlyStreaming &&
+                          (onNavigateTab || onOpenLab) && (
+                            <div className="mt-2.5 pt-2 border-t border-slate-100 flex flex-wrap gap-2">
+                              <button
+                                type="button"
+                                onClick={() => handleSuggestedActionClick(m.suggestedAction!)}
+                                className="inline-flex items-center gap-1.5 min-h-10 px-3.5 py-1.5 rounded-full bg-(--md-sys-color-primary-container) text-(--md-sys-color-on-primary-container) hover:brightness-95 text-xs font-bold transition-all cursor-pointer"
+                              >
+                                {m.suggestedAction.type === 'lab' ? (
+                                  <Box className="w-3.5 h-3.5 shrink-0" />
+                                ) : (
+                                  <Compass className="w-3.5 h-3.5 shrink-0" />
+                                )}
+                                <span>{m.suggestedAction.label}</span>
+                                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                              </button>
+                            </div>
+                          )}
                       </div>
                     )}
 
@@ -906,14 +1207,21 @@ I am here to assist you with:
                           <AlertCircle className="w-4 h-4 text-(--cv-amber) shrink-0 mt-0.5" />
                           <div className="space-y-1">
                             <p className="font-bold text-sm leading-snug">
-                              {m.errorMessage || (language === 'vi' ? 'AI đang bận, em vui lòng thử lại sau ít phút.' : 'AI is currently busy. Please try again in a few moments.')}
+                              {m.errorMessage ||
+                                (language === 'vi'
+                                  ? 'AI đang bận, em vui lòng thử lại sau ít phút.'
+                                  : 'AI is currently busy. Please try again in a few moments.')}
                             </p>
                             {m.failedPrompt && (
                               <div className="text-xs text-(--md-sys-color-on-surface) bg-white/80 p-2 rounded-xl border border-(--md-sys-color-outline-variant) mt-1">
                                 <span className="font-semibold block text-xs text-(--md-sys-color-primary)">
-                                  {language === 'vi' ? 'Câu hỏi của em được giữ nguyên:' : 'Your question was preserved:'}
+                                  {language === 'vi'
+                                    ? 'Câu hỏi của em được giữ nguyên:'
+                                    : 'Your question was preserved:'}
                                 </span>
-                                <span className="italic line-clamp-3 mt-0.5">"{m.failedPrompt}"</span>
+                                <span className="italic line-clamp-3 mt-0.5">
+                                  "{m.failedPrompt}"
+                                </span>
                               </div>
                             )}
                           </div>
@@ -932,31 +1240,62 @@ I am here to assist you with:
                               onClick={() => handleEditFailedPrompt(m.failedPrompt)}
                               className="flex items-center gap-1.5 min-h-11 px-4 rounded-full bg-white text-(--md-sys-color-on-surface) font-semibold text-xs border border-(--md-sys-color-outline-variant) transition-colors cursor-pointer"
                             >
-                              <span>{language === 'vi' ? 'Chỉnh sửa câu hỏi' : 'Edit question'}</span>
+                              <span>
+                                {language === 'vi' ? 'Chỉnh sửa câu hỏi' : 'Edit question'}
+                              </span>
                             </button>
                           </div>
                         )}
                       </div>
                     )}
 
+                    {/* Message Footer: timestamp + honest report / draft retry badge */}
                     <div className="flex flex-wrap items-center gap-1.5 mt-1 text-xs text-(--md-sys-color-on-surface-variant) px-1">
                       <span>{m.timestamp}</span>
                       {canReport && !isHidden && (
-                        isReported ? (
-                          <>
-                            <span className="inline-flex items-center gap-1 text-(--md-sys-color-on-primary-container) bg-(--md-sys-color-primary-container) px-2 py-1 rounded-full font-medium">
-                              <Check className="w-3.5 h-3.5" />
-                              <span>{t.chatbot.reportedBadge}</span>
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleHideMessage(m.id)}
-                              className="inline-flex items-center gap-1 min-h-9 text-(--md-sys-color-on-surface-variant) px-2.5 rounded-full hover:bg-(--md-sys-color-surface-container-high) transition-colors cursor-pointer"
-                            >
-                              <EyeOff className="w-3 h-3" />
-                              <span>{t.chatbot.reportHideMessage}</span>
-                            </button>
-                          </>
+                        reportRec ? (
+                          reportRec.status === 'sent' ? (
+                            <>
+                              <span className="inline-flex items-center gap-1 text-(--md-sys-color-on-primary-container) bg-(--md-sys-color-primary-container) px-2 py-1 rounded-full font-medium">
+                                <Check className="w-3.5 h-3.5" />
+                                <span>
+                                  {language === 'vi' ? 'Đã gửi báo cáo' : 'Report sent'}
+                                </span>
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleHideMessage(m.id)}
+                                className="inline-flex items-center gap-1 min-h-9 text-(--md-sys-color-on-surface-variant) px-2.5 rounded-full hover:bg-(--md-sys-color-surface-container-high) transition-colors cursor-pointer"
+                              >
+                                <EyeOff className="w-3 h-3" />
+                                <span>{t.chatbot.reportHideMessage}</span>
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <span className="inline-flex items-center gap-1 text-amber-900 bg-amber-100 px-2 py-1 rounded-full font-medium">
+                                <CloudOff className="w-3.5 h-3.5" />
+                                <span>
+                                  {language === 'vi'
+                                    ? 'Đã lưu nháp trên máy'
+                                    : 'Saved draft locally'}
+                                </span>
+                              </span>
+                              <button
+                                type="button"
+                                disabled={retryingReportId === m.id}
+                                onClick={() => handleRetryDraftReport(m.id)}
+                                className="inline-flex items-center gap-1 min-h-9 text-(--md-sys-color-primary) font-semibold px-2.5 rounded-full hover:bg-(--md-sys-color-primary-container)/60 transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                <RefreshCw
+                                  className={`w-3 h-3 ${retryingReportId === m.id ? 'animate-spin' : ''}`}
+                                />
+                                <span>
+                                  {language === 'vi' ? 'Thử gửi lại' : 'Retry sending'}
+                                </span>
+                              </button>
+                            </>
+                          )
                         ) : (
                           <button
                             type="button"
@@ -978,13 +1317,12 @@ I am here to assist you with:
                 );
               })}
 
-              {/* Sending status when no chunk arrived yet */}
               {chatStatus === 'sending' && (
                 <div className="flex items-center gap-2.5 px-3.5 py-3 rounded-[20px] bg-white border border-(--md-sys-color-outline-variant) text-xs text-(--md-sys-color-primary) w-fit">
                   <div className="flex gap-1">
-                    <span className="w-2 h-2 rounded-full bg-teal-600 animate-bounce"></span>
-                    <span className="w-2 h-2 rounded-full bg-teal-500 animate-bounce [animation-delay:0.2s]"></span>
-                    <span className="w-2 h-2 rounded-full bg-amber-500 animate-bounce [animation-delay:0.4s]"></span>
+                    <span className="w-2 h-2 rounded-full bg-teal-600 animate-bounce" />
+                    <span className="w-2 h-2 rounded-full bg-teal-500 animate-bounce [animation-delay:0.2s]" />
+                    <span className="w-2 h-2 rounded-full bg-amber-500 animate-bounce [animation-delay:0.4s]" />
                   </div>
                   <span className="font-medium">{loadingStatus}</span>
                 </div>
@@ -992,22 +1330,30 @@ I am here to assist you with:
 
               {chatStatus === 'interrupted' && (
                 <div className="p-3 rounded-2xl bg-(--md-sys-color-surface-container) border border-(--md-sys-color-outline-variant) text-(--md-sys-color-on-surface-variant) text-xs flex items-center justify-between gap-2">
-                  <span>{language === "vi" ? "Đã dừng câu trả lời theo yêu cầu của em." : "Generation paused upon request."}</span>
-                  <button
-                    onClick={() => handleRetry(messages[messages.length - 1]?.text)}
-                    className="min-h-11 text-(--md-sys-color-primary) font-bold hover:underline"
-                  >
-                    {language === "vi" ? "Tiếp tục hỏi →" : "Continue asking →"}
-                  </button>
+                  <span>
+                    {language === 'vi'
+                      ? 'Đã dừng câu trả lời theo yêu cầu của em.'
+                      : 'Generation stopped as requested.'}
+                  </span>
+                  {lastUserPromptRef.current && (
+                    <button
+                      onClick={() => handleRetry(lastUserPromptRef.current)}
+                      className="min-h-11 text-(--md-sys-color-primary) font-bold hover:underline cursor-pointer"
+                    >
+                      {language === 'vi' ? 'Gửi lại câu hỏi →' : 'Resend question →'}
+                    </button>
+                  )}
                 </div>
               )}
 
               <div ref={messagesEndRef} />
             </div>
 
-            {/* Quick Prompts Chips */}
+            {/* Quick Prompts Chips (User starters, distinct from server editorial presets) */}
             <div className="px-3 py-2 bg-(--md-sys-color-surface-container-low) border-t border-(--md-sys-color-outline-variant) overflow-x-auto scrollbar-none flex items-center gap-2 shrink-0">
-              <span className="text-xs text-(--md-sys-color-on-surface-variant) font-semibold shrink-0 hidden sm:inline">{language === "vi" ? "Gợi ý câu hỏi:" : "Suggested Questions:"}</span>
+              <span className="text-xs text-(--md-sys-color-on-surface-variant) font-semibold shrink-0 hidden sm:inline">
+                {language === 'vi' ? 'Gợi ý mở lời:' : 'Quick starters:'}
+              </span>
               {quickPrompts.map((btn, idx) => (
                 <button
                   key={idx}
@@ -1031,8 +1377,12 @@ I am here to assist you with:
                   onKeyDown={handleKeyDown}
                   placeholder={
                     isBusy
-                      ? (language === 'vi' ? 'AI đang phản hồi... bấm Dừng để ngừng' : 'AI is replying... tap Stop to pause')
-                      : (language === 'vi' ? 'Nhập câu hỏi cho CHẠM AI...' : 'Ask CHẠM AI a question...')
+                      ? language === 'vi'
+                        ? 'CHẠM AI đang phản hồi... bấm Dừng để ngừng'
+                        : 'CHẠM AI is replying... tap Stop to pause'
+                      : language === 'vi'
+                        ? 'Nhập câu hỏi tự nhiên cho CHẠM AI...'
+                        : 'Ask CHẠM AI a question...'
                   }
                   disabled={isBusy}
                   className="flex-1 min-h-12 px-4 py-3 rounded-3xl bg-white border border-(--md-sys-color-outline) text-base sm:text-sm text-(--md-sys-color-on-surface) placeholder:text-(--md-sys-color-on-surface-variant) focus:border-(--md-sys-color-secondary) focus:ring-2 focus:ring-(--md-sys-color-secondary) focus:outline-none resize-none max-h-28 overflow-y-auto leading-relaxed disabled:bg-(--md-sys-color-surface-container)"
@@ -1047,7 +1397,7 @@ I am here to assist you with:
                     title="Dừng phản hồi"
                   >
                     <Square className="w-3.5 h-3.5 fill-current" />
-                    <span>{language === "vi" ? "Dừng" : "Stop"}</span>
+                    <span>{language === 'vi' ? 'Dừng' : 'Stop'}</span>
                   </button>
                 ) : (
                   <button
@@ -1062,12 +1412,18 @@ I am here to assist you with:
                 )}
               </div>
               <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-(--md-sys-color-on-surface-variant) px-1">
-                <span className="hidden sm:inline">{language === "vi" ? "Shift + Enter để xuống dòng" : "Shift + Enter for new line"}</span>
-                <span>{language === "vi" ? "CHẠM AI • Đồng hành hướng nghiệp" : "CHẠM AI • Career Companion"}</span>
+                <span className="hidden sm:inline">
+                  {language === 'vi' ? 'Shift + Enter để xuống dòng' : 'Shift + Enter for new line'}
+                </span>
+                <span>
+                  {language === 'vi'
+                    ? 'CHẠM AI • Đồng hành hướng nghiệp'
+                    : 'CHẠM AI • Career Companion'}
+                </span>
               </div>
             </div>
 
-            {/* AI Response Report Overlay */}
+            {/* Honest AI Response Report Overlay */}
             {reportingMessage && (
               <div
                 role="dialog"
@@ -1099,42 +1455,92 @@ I am here to assist you with:
                     </button>
                   </div>
 
-                  {reportSubmittedForId === reportingMessage.id ? (
-                    <div className="space-y-4 py-2 text-center">
-                      <div className="w-11 h-11 rounded-full bg-(--md-sys-color-primary-container) text-(--md-sys-color-on-primary-container) flex items-center justify-center mx-auto">
-                        <Check className="w-5 h-5" />
+                  {reportModalResult && reportModalResult.messageId === reportingMessage.id ? (
+                    reportModalResult.status === 'sent' ? (
+                      <div className="space-y-4 py-2 text-center">
+                        <div className="w-11 h-11 rounded-full bg-(--md-sys-color-primary-container) text-(--md-sys-color-on-primary-container) flex items-center justify-center mx-auto">
+                          <Check className="w-5 h-5" />
+                        </div>
+                        <p className="text-sm font-bold text-(--md-sys-color-on-surface) leading-relaxed">
+                          {language === 'vi'
+                            ? 'Đã gửi báo cáo tới đội ngũ CHẠM VIỆC — Cảm ơn bạn!'
+                            : 'Report sent to the CHẠM VIỆC team — Thank you!'}
+                        </p>
+                        <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              handleHideMessage(reportingMessage.id);
+                              handleCloseReport();
+                            }}
+                            className="min-h-11 px-4 rounded-full bg-(--md-sys-color-surface-container-high) text-(--md-sys-color-on-surface) font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <EyeOff className="w-3.5 h-3.5" />
+                            <span>{t.chatbot.reportHideMessage}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleCloseReport}
+                            className="min-h-11 px-5 rounded-full bg-(--md-sys-color-primary) text-white font-bold text-xs cursor-pointer"
+                          >
+                            {t.common.close}
+                          </button>
+                        </div>
                       </div>
-                      <p className="text-sm font-bold text-(--md-sys-color-on-surface) leading-relaxed">
-                        {t.chatbot.reportSuccessTitle}
-                      </p>
-                      <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            handleHideMessage(reportingMessage.id);
-                            handleCloseReport();
-                          }}
-                          className="min-h-11 px-4 rounded-full bg-(--md-sys-color-surface-container-high) text-(--md-sys-color-on-surface) font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <EyeOff className="w-3.5 h-3.5" />
-                          <span>{t.chatbot.reportHideMessage}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleCloseReport}
-                          className="min-h-11 px-5 rounded-full bg-(--md-sys-color-primary) text-white font-bold text-xs cursor-pointer"
-                        >
-                          {t.common.close}
-                        </button>
+                    ) : (
+                      <div className="space-y-4 py-2 text-center">
+                        <div className="w-11 h-11 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center mx-auto">
+                          <CloudOff className="w-5 h-5" />
+                        </div>
+                        <div className="space-y-1">
+                          <p className="text-sm font-bold text-(--md-sys-color-on-surface) leading-relaxed">
+                            {language === 'vi'
+                              ? 'Chưa gửi được tới máy chủ — đã lưu nháp trên máy'
+                              : 'Could not send to server — saved locally as a draft'}
+                          </p>
+                          <p className="text-xs text-(--md-sys-color-on-surface-variant) leading-relaxed">
+                            {language === 'vi'
+                              ? 'Báo cáo chưa được gửi lên hệ thống do mất kết nối hoặc kho lưu máy chủ tạm gián đoạn. Em có thể bấm thử gửi lại ngay bên dưới.'
+                              : 'The report was not received by the server because you are offline or report storage is temporarily unavailable. You can retry sending below.'}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            disabled={retryingReportId === reportingMessage.id}
+                            onClick={() => handleRetryDraftReport(reportingMessage.id)}
+                            className="min-h-11 px-4 rounded-full bg-(--md-sys-color-primary) text-white font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                          >
+                            <RefreshCw
+                              className={`w-3.5 h-3.5 ${
+                                retryingReportId === reportingMessage.id ? 'animate-spin' : ''
+                              }`}
+                            />
+                            <span>
+                              {language === 'vi' ? 'Thử gửi lại' : 'Retry sending'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleCloseReport}
+                            className="min-h-11 px-4 rounded-full border border-(--md-sys-color-outline) text-(--md-sys-color-on-surface) font-semibold text-xs cursor-pointer"
+                          >
+                            {t.common.close}
+                          </button>
+                        </div>
                       </div>
-                    </div>
+                    )
                   ) : (
                     <form onSubmit={handleSubmitReport} className="space-y-3.5 text-sm">
                       <p className="text-(--md-sys-color-on-surface-variant) leading-relaxed">
                         {t.chatbot.reportModalSubtitle}
                       </p>
 
-                      <div className="space-y-2" role="radiogroup" aria-label={t.chatbot.reportModalTitle}>
+                      <div
+                        className="space-y-2"
+                        role="radiogroup"
+                        aria-label={t.chatbot.reportModalTitle}
+                      >
                         {reportReasonOptions.map((option) => {
                           const selected = reportReason === option.key;
                           return (
@@ -1170,11 +1576,15 @@ I am here to assist you with:
                         <textarea
                           id="cham-ai-report-note"
                           rows={2}
+                          maxLength={500}
                           value={reportNote}
                           onChange={(e) => setReportNote(e.target.value)}
                           placeholder={t.chatbot.reportNotePlaceholder}
                           className="w-full p-3 rounded-2xl border border-(--md-sys-color-outline) text-base sm:text-sm text-(--md-sys-color-on-surface) focus:ring-2 focus:ring-(--md-sys-color-secondary) focus:border-(--md-sys-color-secondary) focus:outline-none resize-none"
                         />
+                        <p className="text-[11px] text-(--md-sys-color-on-surface-variant) text-right">
+                          {reportNote.length}/500
+                        </p>
                       </div>
 
                       <div className="flex items-center justify-end gap-2 pt-1">
@@ -1187,9 +1597,14 @@ I am here to assist you with:
                         </button>
                         <button
                           type="submit"
-                          className="min-h-11 px-5 rounded-full bg-(--md-sys-color-primary) text-white font-bold cursor-pointer"
+                          disabled={reportSubmitting}
+                          className="min-h-11 px-5 rounded-full bg-(--md-sys-color-primary) text-white font-bold cursor-pointer disabled:opacity-50"
                         >
-                          {t.chatbot.reportSubmit}
+                          {reportSubmitting
+                            ? language === 'vi'
+                              ? 'Đang gửi...'
+                              : 'Sending...'
+                            : t.chatbot.reportSubmit}
                         </button>
                       </div>
                     </form>

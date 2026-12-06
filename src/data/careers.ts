@@ -1,11 +1,21 @@
 import { Career } from '../types/index.ts';
+import { normalizeCareerGroup } from './careerTaxonomy.ts';
+import { getPrimaryLabForCareer } from './labRegistry.ts';
+import { MAJORS_DATA } from './majors.ts';
+import {
+  CAREER_DEEPENING_PATCHES,
+  CAREER_LINKED_MAJOR_OVERRIDES,
+  GROUP_DEFAULT_LINKED_MAJOR_IDS,
+  MODERN_CAREERS,
+} from './modernCareers.ts';
 
 /**
- * CƠ SỞ DỮ LIỆU CHUẨN HÓA 200 NGHỀ NGHIỆP - CHẠM VIỆC
- * Phân bố chuẩn xác trên 20 nhóm điều hướng (mỗi nhóm 10 nghề).
- * Đầy đủ trường dữ liệu: englishTitle, synonyms, deliverables, entryPathways, trialActivity, status, experienceType.
+ * CƠ SỞ DỮ LIỆU CHUẨN HÓA NGHỀ NGHIỆP - CHẠM VIỆC
+ * Giữ nguyên toàn bộ ID nghề hiện hữu để bảo toàn hồ sơ đã lưu của học sinh,
+ * đồng thời hợp nhất hồ sơ nghề kỹ thuật hiện đại, bản làm sâu chuyên môn,
+ * ánh xạ ngành đào tạo chuẩn hóa và trạng thái phòng thực hành 3D từ `labRegistry.ts`.
  */
-export const CAREERS_DATA: Career[] = [
+const BASE_CAREERS_DATA: Career[] = [
   {
     "id": "phien-dich-vien-hoi-nghi",
     "title": "Phiên dịch hội nghị (Simultaneous Interpreter)",
@@ -14369,3 +14379,92 @@ export const CAREERS_DATA: Career[] = [
     "lastUpdated": "2026-11-28"
   }
 ];
+
+function buildNormalizedCareersCatalog(): Career[] {
+  const validMajorIds = new Set(MAJORS_DATA.map((major) => major.id));
+  const majorIdsByCareer = new Map<string, string[]>();
+
+  for (const major of MAJORS_DATA) {
+    for (const careerId of major.linkedCareerIds || []) {
+      const existing = majorIdsByCareer.get(careerId) || [];
+      if (!existing.includes(major.id)) {
+        existing.push(major.id);
+        majorIdsByCareer.set(careerId, existing);
+      }
+    }
+  }
+
+  const normalizeCareerEntry = (raw: Career): Career => {
+    const patch = CAREER_DEEPENING_PATCHES[raw.id];
+    const merged: Career = patch ? { ...raw, ...patch, id: raw.id } : { ...raw };
+    const normalizedGroup = normalizeCareerGroup(merged.group) || merged.group || 'phan-mem-ai';
+    const primaryLab = getPrimaryLabForCareer(merged.id);
+    const has3D = Boolean(primaryLab);
+
+    const linkedSet = new Set<string>();
+    for (const id of majorIdsByCareer.get(merged.id) || []) {
+      if (validMajorIds.has(id)) linkedSet.add(id);
+    }
+    for (const id of merged.linkedMajorIds || []) {
+      if (validMajorIds.has(id)) linkedSet.add(id);
+    }
+    for (const id of CAREER_LINKED_MAJOR_OVERRIDES[merged.id] || []) {
+      if (validMajorIds.has(id)) linkedSet.add(id);
+    }
+    if (linkedSet.size === 0) {
+      for (const id of GROUP_DEFAULT_LINKED_MAJOR_IDS[normalizedGroup] || []) {
+        if (validMajorIds.has(id)) linkedSet.add(id);
+      }
+    }
+
+    const experienceType: Career['experienceType'] = has3D
+      ? '3D_INTERACTIVE'
+      : merged.experienceType === '3D_INTERACTIVE'
+        ? merged.simulationTaskId
+          ? 'SCENARIO_SIMULATION'
+          : 'CAREER_PROFILE'
+        : merged.experienceType;
+
+    const cleanCategoryLabel =
+      merged.categoryLabel === 'Luat, quan hệ công chúng và chính sách'
+        ? 'Luật, quan hệ công chúng và chính sách'
+        : merged.categoryLabel;
+
+    return {
+      ...merged,
+      group: normalizedGroup,
+      categoryLabel: cleanCategoryLabel,
+      has3D,
+      primaryLabId: primaryLab?.labId,
+      experienceType,
+      linkedMajorIds: Array.from(linkedSet),
+      provenance: merged.provenance || {
+        source: merged.dataSource || 'CHẠM VIỆC Editorial Career Catalog',
+        checkedAt: merged.lastUpdated || '2025-05-01',
+        verificationStatus: 'editorial_curated',
+        scope:
+          'Hồ sơ mô tả nghề phục vụ định hướng học sinh THPT; môn học nêu trong hồ sơ mang tính gợi ý nền tảng.',
+      },
+    };
+  };
+
+  const seenIds = new Set<string>();
+  const catalog: Career[] = [];
+
+  for (const item of BASE_CAREERS_DATA) {
+    if (seenIds.has(item.id)) continue;
+    seenIds.add(item.id);
+    catalog.push(normalizeCareerEntry(item));
+  }
+
+  for (const modern of MODERN_CAREERS) {
+    if (seenIds.has(modern.id)) continue;
+    seenIds.add(modern.id);
+    catalog.push(normalizeCareerEntry(modern));
+  }
+
+  return catalog;
+}
+
+export const CAREERS_DATA: Career[] = buildNormalizedCareersCatalog();
+

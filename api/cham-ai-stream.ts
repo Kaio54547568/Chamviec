@@ -1,7 +1,15 @@
 import { applyApiCors } from '../src/server/database.ts';
-import { streamChamAiChat } from '../src/server/chamAiService.ts';
+import { streamChamAiChat, type ChamAiPersona } from '../src/server/chamAiService.ts';
 
-// Vercel Serverless Function handler for SSE streaming
+function resolvePersona(req: any, rawPersona: unknown): ChamAiPersona {
+  if (rawPersona === 'co_phuong') return 'co_phuong';
+  if (rawPersona === 'cham_ai') return 'cham_ai';
+  const url = String(req?.url || '');
+  if (url.includes('phuong-chat')) return 'co_phuong';
+  return 'cham_ai';
+}
+
+// Vercel Serverless Function handler for UTF-8 SSE streaming
 export default async function handler(req: any, res: any) {
   if (applyApiCors(req, res)) {
     return;
@@ -12,67 +20,106 @@ export default async function handler(req: any, res: any) {
       success: false,
       error: 'METHOD_NOT_ALLOWED',
       errorMessage: 'Chỉ chấp nhận phương thức POST',
-      canRetry: false
+      canRetry: false,
     });
   }
 
+  let body: any;
   try {
-    const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
-    const { message, language, profile, currentContext, chatHistory } = body;
-
-    if (!message || !message.trim()) {
-      return res.status(400).json({
-        success: false,
-        error: 'EMPTY_MESSAGE',
-        errorMessage: 'Tin nhắn không được để trống.',
-        canRetry: false,
-      });
-    }
-
-    res.setHeader('Content-Type', 'text/event-stream');
-    res.setHeader('Cache-Control', 'no-cache, no-transform');
-    res.setHeader('Connection', 'keep-alive');
-    res.setHeader('X-Accel-Buffering', 'no');
-    res.flushHeaders?.();
-
-    const abortController = new AbortController();
-    req.on('close', () => {
-      abortController.abort();
+    body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
+  } catch {
+    return res.status(400).json({
+      success: false,
+      error: 'INVALID_JSON',
+      errorMessage: 'Nội dung yêu cầu không hợp lệ.',
+      canRetry: false,
     });
+  }
 
+  const { message, language, profile, currentContext, chatHistory } = body;
+  const lang = language === 'en' ? 'en' : 'vi';
+  const persona = resolvePersona(req, body.persona);
+
+  if (!message || typeof message !== 'string' || !message.trim()) {
+    return res.status(400).json({
+      success: false,
+      error: 'EMPTY_MESSAGE',
+      errorMessage: lang === 'en' ? 'Message cannot be empty.' : 'Tin nhắn không được để trống.',
+      canRetry: false,
+    });
+  }
+
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+
+  const abortController = new AbortController();
+  let ended = false;
+  let emittedChunk = false;
+
+  const safeWrite = (payload: Record<string, unknown>) => {
+    if (ended || abortController.signal.aborted || res.writableEnded) return;
+    res.write(`data: ${JSON.stringify(payload)}\n\n`);
+  };
+
+  const safeEnd = () => {
+    if (ended || res.writableEnded) return;
+    ended = true;
+    res.end();
+  };
+
+  const handleDisconnect = () => {
+    if (!ended && !res.writableEnded) {
+      abortController.abort();
+    }
+  };
+  res.on?.('close', handleDisconnect);
+  req.on?.('aborted', () => abortController.abort());
+
+  try {
     await streamChamAiChat({
       message,
-      language: language === 'en' ? 'en' : 'vi',
+      language: lang,
+      persona,
       profile,
       currentContext,
       chatHistory,
       signal: abortController.signal,
       onStart: (info) => {
-        res.write(`data: ${JSON.stringify({ type: 'start', ...info })}\n\n`);
+        safeWrite({ type: 'start', ...info });
       },
       onChunk: (chunkText) => {
-        res.write(`data: ${JSON.stringify({ type: 'chunk', text: chunkText })}\n\n`);
+        emittedChunk = true;
+        safeWrite({ type: 'chunk', text: chunkText });
       },
       onError: (errData) => {
-        res.write(`data: ${JSON.stringify({ type: 'error', ...errData })}\n\n`);
-        res.end();
+        if (!emittedChunk) {
+          safeWrite({ type: 'error', ...errData });
+        }
+        safeEnd();
       },
       onDone: (summary) => {
-        res.write(`data: ${JSON.stringify({ type: 'done', ...summary })}\n\n`);
-        res.end();
+        safeWrite({ type: 'done', ...summary });
+        safeEnd();
       },
     });
   } catch (error: any) {
-    if(error?.status === 401) return res.status(401).json({success:false,message:'Vui lòng đăng nhập.'});
-    console.error('Unhandled Vercel streaming error:', error);
-    res.write(
-      `data: ${JSON.stringify({
+    if (!abortController.signal.aborted && !ended && !emittedChunk) {
+      console.error('Unhandled serverless streaming error:', error?.message || error);
+      safeWrite({
         type: 'error',
         error: 'AI_OVERLOADED_503',
-        errorMessage: 'AI đang bận, em vui lòng thử lại sau ít phút.',
+        errorMessage:
+          lang === 'en'
+            ? 'AI is currently busy. Please try again in a few moments.'
+            : 'AI đang bận, em vui lòng thử lại sau ít phút.',
         canRetry: true,
-      })}\n\n`
-    );
-    res.end();
+      });
+    }
+  } finally {
+    res.off?.('close', handleDisconnect);
+    safeEnd();
   }
 }

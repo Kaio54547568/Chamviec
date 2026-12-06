@@ -1,7 +1,13 @@
-import { University, AdmissionRecord, Major, Career } from '../types';
+import type {
+  AdmissionRecord,
+  Career,
+  Major,
+  University,
+  UniversityProgram,
+} from '../types/index.ts';
 
 /**
- * Remove Vietnamese accents/diacritics and convert to clean lowercase search string
+ * Remove Vietnamese accents/diacritics and convert to clean lowercase search string.
  */
 export function removeVietnameseTones(str: string): string {
   if (!str) return '';
@@ -19,44 +25,103 @@ export function removeVietnameseTones(str: string): string {
 }
 
 /**
- * Checks if search text matches target text (both accented and unaccented)
+ * Accent-folded, punctuation-relaxed search normalizer (useful for codes, acronyms, hyphenated terms).
  */
-export function matchQuery(target: string | undefined | null, query: string): boolean {
-  if (!target || !query) return false;
-  const cleanTarget = removeVietnameseTones(target);
-  const cleanQuery = removeVietnameseTones(query);
-  return cleanTarget.includes(cleanQuery);
+export function normalizeSearchText(str: string | undefined | null): string {
+  if (!str) return '';
+  return removeVietnameseTones(str)
+    .replace(/[–—/_.,:;()[\]{}+|&]+/g, ' ')
+    .replace(/-/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /**
- * Matches a University against a search query across officialName, shortName, aliases, institutionCode, and province
+ * Controlled search-only synonym/alias expansions.
+ * Used exclusively to improve query recall (e.g., "HVAC" -> "ky thuat nhiet", "dien" -> "ky thuat dien");
+ * NEVER alters official degree titles, major codes, or program classifications.
  */
-export function matchUniversity(uni: University, query: string): boolean {
-  if (!query || !query.trim()) return true;
+const SEARCH_ALIAS_MAP: Record<string, string[]> = {
+  hvac: ['nhiet lanh', 'dieu hoa khong khi', 'ky thuat nhiet', 'thong gio'],
+  bms: ['quan ly toa nha', 'tu dong hoa toa nha', 'dieu khien va tu dong hoa'],
+  'kho lanh': ['chuoi lanh', 'ky thuat nhiet', 'nhiet lanh'],
+  'lo hoi': ['nhiet cong nghiep', 'ky thuat nhiet'],
+  'data center': ['trung tam du lieu', 'lam mat trung tam du lieu'],
+  'dien cong nghiep': ['ky thuat dien', 'tu dien', 'he thong dien'],
+  dien: ['ky thuat dien', 'dien cong nghiep', 'he thong dien'],
+  solar: ['dien mat troi', 'nang luong mat troi', 'nang luong tai tao'],
+  'dien mat troi': ['solar', 'nang luong tai tao', 'quang dien'],
+  ev: ['xe dien', 'o to dien', 'pin xe dien', 'tram sac'],
+  'xe dien': ['ev', 'o to dien', 'pin xe dien', 'tram sac'],
+  cntt: ['cong nghe thong tin'],
+  khmt: ['khoa hoc may tinh'],
+  ktpm: ['ky thuat phan mem'],
+  attt: ['an toan thong tin', 'an ninh mang'],
+  ai: ['tri tue nhan tao', 'machine learning'],
+  tmdt: ['thuong mai dien tu'],
+  qtkd: ['quan tri kinh doanh'],
+  kdqt: ['kinh doanh quoc te'],
+  tckt: ['tai chinh ngan hang'],
+  tcnh: ['tai chinh ngan hang'],
+  logistics: ['chuoi cung ung', 'xuat nhap khau'],
+  tdh: ['tu dong hoa', 'dieu khien va tu dong hoa'],
+  dtvt: ['dien tu vien thong'],
+};
+
+/**
+ * Expands a normalized user query with controlled domain search aliases.
+ */
+export function expandSearchTerms(query: string): string[] {
+  const clean = normalizeSearchText(query);
+  if (!clean) return [];
+  const terms = new Set<string>([clean]);
+  const directAliases = SEARCH_ALIAS_MAP[clean];
+  if (directAliases) {
+    for (const alias of directAliases) terms.add(alias);
+  }
+  return Array.from(terms);
+}
+
+/**
+ * Checks if search text matches target text (both accented and unaccented, punctuation-tolerant).
+ */
+export function matchQuery(target: string | undefined | null, query: string): boolean {
+  if (!target || !query) return false;
   const cleanQuery = removeVietnameseTones(query);
+  if (!cleanQuery) return false;
+  const cleanTarget = removeVietnameseTones(target);
+  if (cleanTarget.includes(cleanQuery)) return true;
 
-  // Match institution code directly (e.g. BKA, FTU, NEU)
-  if (uni.institutionCode && removeVietnameseTones(uni.institutionCode).includes(cleanQuery)) {
-    return true;
+  const normQuery = normalizeSearchText(query);
+  if (!normQuery) return false;
+  const normTarget = normalizeSearchText(target);
+  return normTarget.includes(normQuery);
+}
+
+/**
+ * Matches a query (plus controlled domain aliases) across multiple candidate fields.
+ * For multi-word queries, checks direct/alias phrase match first, then verifies all tokens appear across fields.
+ */
+export function matchFieldsWithAliases(
+  fields: Array<string | undefined | null>,
+  query: string,
+): boolean {
+  if (!query || !query.trim()) return true;
+  const validFields = fields.filter((f): f is string => typeof f === 'string' && f.trim().length > 0);
+  if (!validFields.length) return false;
+
+  const expanded = expandSearchTerms(query);
+  const combinedNorm = validFields.map((f) => normalizeSearchText(f)).join(' ');
+
+  for (const term of expanded) {
+    if (combinedNorm.includes(term)) return true;
   }
 
-  // Match official name
-  if (matchQuery(uni.officialName, cleanQuery)) {
-    return true;
-  }
-
-  // Match short name
-  if (matchQuery(uni.shortName, cleanQuery)) {
-    return true;
-  }
-
-  // Match aliases (e.g. ['HUST', 'Bách khoa Hà Nội', 'Dai hoc Bach khoa Ha Noi'])
-  if (uni.aliases && uni.aliases.some((alias) => matchQuery(alias, cleanQuery))) {
-    return true;
-  }
-
-  // Match province
-  if (matchQuery(uni.province, cleanQuery)) {
+  // Token-level AND fallback for multi-word queries (e.g., "hust dien", "ky thuat nhiet")
+  const tokens = normalizeSearchText(query)
+    .split(' ')
+    .filter((token) => token.length >= 2);
+  if (tokens.length > 1 && tokens.every((token) => combinedNorm.includes(token))) {
     return true;
   }
 
@@ -64,24 +129,132 @@ export function matchUniversity(uni: University, query: string): boolean {
 }
 
 /**
- * Matches an AdmissionRecord against a search query across major name, major code, university, combinations
+ * Matches a University against a search query across officialName, shortName, aliases, institutionCode, and province.
  */
-export function matchAdmissionRecord(rec: AdmissionRecord, query: string, university?: University): boolean {
+export function matchUniversity(uni: University, query: string): boolean {
   if (!query || !query.trim()) return true;
-  const cleanQuery = removeVietnameseTones(query);
+  return matchFieldsWithAliases(
+    [
+      uni.institutionCode,
+      uni.code,
+      uni.officialName,
+      uni.shortName,
+      uni.name,
+      uni.province,
+      uni.city,
+      ...(uni.aliases || []),
+    ],
+    query,
+  );
+}
 
-  if (matchQuery(rec.majorName, cleanQuery)) return true;
-  if (matchQuery(rec.majorCode, cleanQuery)) return true;
-  if (matchQuery(rec.admissionCode || '', cleanQuery)) return true;
-  if (matchQuery(rec.programName || '', cleanQuery)) return true;
-  if (matchQuery(rec.campus || '', cleanQuery)) return true;
-  if (matchQuery(rec.universityName, cleanQuery)) return true;
-  if (rec.subjectCombination && matchQuery(rec.subjectCombination, cleanQuery)) return true;
-  if (rec.subjectCombinations && rec.subjectCombinations.some((c) => matchQuery(c, cleanQuery))) return true;
+/**
+ * Matches a Canonical Major against a search query across official code, official name, display name, aliases, and field.
+ */
+export function matchMajor(major: Major, query: string): boolean {
+  if (!query || !query.trim()) return true;
+  return matchFieldsWithAliases(
+    [
+      major.id,
+      major.code,
+      major.officialCode || '',
+      major.officialName || '',
+      major.name,
+      major.nameEn || '',
+      major.field,
+      major.fieldCode || '',
+      major.categoryName,
+      ...(major.aliases || []),
+    ],
+    query,
+  );
+}
 
+/**
+ * Matches a Career against a search query across title, English title, synonyms, skills, tools, subjects, and summary.
+ */
+export function matchCareer(career: Career, query: string): boolean {
+  if (!query || !query.trim()) return true;
+  return matchFieldsWithAliases(
+    [
+      career.id,
+      career.title,
+      career.englishTitle || '',
+      career.categoryLabel,
+      career.group || '',
+      career.shortSummary,
+      ...(career.synonyms || []),
+      ...(career.coreSkills || []),
+      ...(career.toolsUsed || []),
+      ...(career.highSchoolSubjects || []),
+    ],
+    query,
+  );
+}
+
+/**
+ * Matches an AdmissionRecord against a search query across major name, codes, university, campus, method, and combinations.
+ */
+export function matchAdmissionRecord(
+  rec: AdmissionRecord,
+  query: string,
+  university?: University,
+): boolean {
+  if (!query || !query.trim()) return true;
+  if (
+    matchFieldsWithAliases(
+      [
+        rec.majorName,
+        rec.majorCode,
+        rec.admissionCode || '',
+        rec.programName || '',
+        rec.campus || '',
+        rec.campusProvince || '',
+        rec.universityName,
+        rec.method || '',
+        rec.subjectCombination || '',
+        ...(rec.subjectCombinations || []),
+      ],
+      query,
+    )
+  ) {
+    return true;
+  }
   if (university && matchUniversity(university, query)) {
     return true;
   }
+  return false;
+}
 
+/**
+ * Matches a UniversityProgram against a search query across program name, code, parent name, campus, and university.
+ */
+export function matchUniversityProgram(
+  program: UniversityProgram,
+  query: string,
+  university?: University,
+  canonicalMajor?: Major,
+): boolean {
+  if (!query || !query.trim()) return true;
+  if (
+    matchFieldsWithAliases(
+      [
+        program.name,
+        program.admissionCode,
+        program.parentName,
+        program.campus,
+        canonicalMajor?.officialCode || '',
+        canonicalMajor?.officialName || '',
+        canonicalMajor?.name || '',
+        ...(canonicalMajor?.aliases || []),
+      ],
+      query,
+    )
+  ) {
+    return true;
+  }
+  if (university && matchUniversity(university, query)) {
+    return true;
+  }
   return false;
 }

@@ -1,24 +1,17 @@
 import { authFetch } from '../utils/authSession';
 import React, { useState, useRef, useEffect } from 'react';
-import { 
-  X, 
-  Send, 
-  Sparkles, 
-  Bot, 
-  ShieldCheck, 
-  HelpCircle, 
-  RefreshCw,
-  MessageSquare,
-  AlertCircle
-} from 'lucide-react';
-import { StudentProfile } from '../types';
+import { X, Send, Bot, ShieldCheck, ArrowRight, Compass, Box } from 'lucide-react';
+import type { LabId, StudentProfile } from '../types';
 import { useLanguage } from '../i18n/LanguageContext';
+import type { ChatSuggestedAction } from './ChamAiChatbot';
 
 interface PhuongAssistantModalProps {
   isOpen: boolean;
   onClose: () => void;
   profile: StudentProfile;
   currentTab: string;
+  onNavigateTab?: (tab: string) => void;
+  onOpenLab?: (labId: LabId) => void;
 }
 
 interface ChatMessage {
@@ -26,108 +19,204 @@ interface ChatMessage {
   sender: 'phuong' | 'student';
   text: string;
   timestamp: string;
+  isWelcome?: boolean;
   isOfflineNote?: boolean;
+  suggestedAction?: ChatSuggestedAction;
 }
 
 export const PhuongAssistantModal: React.FC<PhuongAssistantModalProps> = ({
   isOpen,
   onClose,
   profile,
-  currentTab
+  currentTab,
+  onNavigateTab,
+  onOpenLab,
 }) => {
   const { language } = useLanguage();
+
+  const initialWelcome =
+    language === 'vi'
+      ? 'Chào em! Cô Phượng (trợ lý ảo AI của CHẠM VIỆC) rất vui được đồng hành cùng em. Em chưa cần biết ngay mình sẽ làm nghề gì đâu — hôm nay em đang băn khoăn điều gì nhất?'
+      : 'Hello! Ms. Phuong (CHẠM VIỆC AI Mentor) is happy to support you. You do not need to know your exact career right away—what is on your mind today?';
+
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'm1',
       sender: 'phuong',
-      text: language === 'vi'
-        ? 'Chào em! Cô Phượng rất vui được đồng hành cùng em. Em chưa cần biết ngay mình sẽ làm nghề gì đâu, hãy bắt đầu bằng một trải nghiệm nhỏ nhé. Hôm nay em đang băn khoăn điều gì nhất?'
-        : 'Hello! Ms. Phuong is delighted to accompany you. You do not need to know your exact career right away—let us start with a small hands-on experience. What is on your mind today?',
-      timestamp: language === 'vi' ? 'Vừa xong' : 'Just now'
-    }
+      text: initialWelcome,
+      timestamp: language === 'vi' ? 'Vừa xong' : 'Just now',
+      isWelcome: true,
+    },
   ]);
+
+  useEffect(() => {
+    setMessages((prev) => {
+      if (prev.length === 1 && prev[0].isWelcome) {
+        return [
+          {
+            ...prev[0],
+            text: initialWelcome,
+            timestamp: language === 'vi' ? 'Vừa xong' : 'Just now',
+          },
+        ];
+      }
+      return prev;
+    });
+  }, [language, initialWelcome]);
+
   const [inputText, setInputText] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
-  const quickPrompts = language === 'vi'
-    ? [
-        'Cô Phượng ơi, em phân vân giữa ngành Công nghệ thông tin và Sư phạm?',
-        'Nếu điểm học tập của em ở mức trung bình thì em nên chọn hướng đi nào?',
-        'Làm sao để biết mình có thật sự thích một nghề hay chỉ là cảm xúc nhất thời?',
-        'Cô Phượng gợi ý giúp em một nhiệm vụ mô phỏng phù hợp với em nhé!'
-      ]
-    : [
-        'Ms. Phuong, how do I choose between Information Technology and Education?',
-        'What career paths suit a student with average academic grades?',
-        'How do I know if I truly fit a profession or if it is just a passing interest?',
-        'Can you suggest a career simulation task that matches my profile?'
-      ];
+  const quickPrompts =
+    language === 'vi'
+      ? [
+          'Cô Phượng ơi, em phân vân giữa ngành Công nghệ thông tin và Sư phạm?',
+          'Nếu học lực của em ở mức trung bình thì nên chọn hướng đi nào?',
+          'Em thích điện nhưng sợ học nặng Toán thì bắt đầu từ đâu?',
+          'Cô gợi ý giúp em một phòng mô phỏng 3D phù hợp nhé!',
+        ]
+      : [
+          'Ms. Phuong, how do I compare Information Technology and Education?',
+          'What practical paths suit a student with average academic grades?',
+          'I like electrical systems but worry about heavy math—where should I start?',
+          'Can you suggest a 3D lab that matches my curiosity?',
+        ];
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isLoading]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
+
   if (!isOpen) return null;
 
+  const handleSuggestedAction = (action: ChatSuggestedAction) => {
+    if (action.type === 'lab') {
+      if (onOpenLab) onOpenLab(action.target as LabId);
+      else if (onNavigateTab) onNavigateTab('tasks');
+      onClose();
+      return;
+    }
+    if (action.type === 'tab' && onNavigateTab) {
+      onNavigateTab(action.target);
+      onClose();
+    }
+  };
+
   const handleSendMessage = async (textToSend?: string) => {
-    const text = textToSend || inputText;
-    if (!text.trim() || isLoading) return;
+    const text = (textToSend ?? inputText).trim();
+    if (!text || isLoading) return;
+
+    // Build full normalized chatHistory for the shared CHẠM AI pipeline (excluding initial welcome)
+    const chatHistory = messages
+      .filter((m) => !m.isWelcome && m.text.trim())
+      .slice(-8)
+      .map((m) => ({
+        sender: m.sender === 'student' ? ('user' as const) : ('ai' as const),
+        text: m.text,
+      }));
 
     const studentMsg: ChatMessage = {
       id: 'msg_' + Date.now(),
       sender: 'student',
-      text: text.trim(),
-      timestamp: language === 'vi' ? 'Vừa xong' : 'Just now'
+      text,
+      timestamp: language === 'vi' ? 'Vừa xong' : 'Just now',
     };
 
     setMessages((prev) => [...prev, studentMsg]);
     setInputText('');
     setIsLoading(true);
 
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    const completedCount = profile.riasecAnswerCount;
+    const hasCompletedSurvey = completedCount === undefined || completedCount >= 24;
+    const topRiasec = hasCompletedSurvey
+      ? Object.entries(profile.riasecScores || {})
+          .filter(([, val]) => val > 0)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 3)
+          .map(([code, val]) => `Nhóm ${code} (${val} điểm)`)
+      : [];
+
     try {
-      const response = await authFetch('/api/phuong-chat', {
+      // Route through the SAME shared CHẠM AI pipeline with explicit `persona: 'co_phuong'`, `language`, and full `chatHistory`
+      const response = await authFetch('/api/cham-ai', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
-          message: text.trim(),
+          message: text,
+          language,
+          persona: 'co_phuong',
           profile: {
             grade: profile.grade,
             favoriteSubjects: profile.favoriteSubjects,
-            topRiasec: Object.entries(profile.riasecScores || {})
-              .sort((a, b) => b[1] - a[1])
-              .slice(0, 2)
-              .map(([code, val]) => `Group ${code} (${val} pts)`),
-            priorityValues: profile.priorityValues
+            academicStrengths: profile.academicStrengths,
+            riasecAnswerCount: profile.riasecAnswerCount,
+            topRiasec,
+            riasecScores: hasCompletedSurvey ? profile.riasecScores : undefined,
+            priorityValues: profile.priorityValues,
+            preferredRegions: profile.preferredRegions,
+            preferredProvinces: profile.preferredProvinces,
+            budgetRange: profile.budgetRange,
+            scholarshipInterest: profile.scholarshipInterest,
+            estimatedScore: profile.estimatedScore,
+            targetCombinations: profile.targetCombinations,
           },
-          currentContext: `Active tab: ${currentTab} (Language: ${language})`
-        })
+          currentContext: currentTab,
+          chatHistory,
+        }),
       });
 
       const data = await response.json();
       const phuongReply: ChatMessage = {
         id: 'msg_phuong_' + Date.now(),
         sender: 'phuong',
-        text: data.reply || (language === 'vi'
-          ? 'Cô Phượng đang lắng nghe em đây. Em hãy thử làm một nhiệm vụ trong phần Chạm Nghề để có thêm trải nghiệm nhé!'
-          : 'Ms. Phuong is listening. Try completing a hands-on task in Career Sim to gain practical insight!'),
+        text:
+          data?.reply ||
+          data?.errorMessage ||
+          (language === 'vi'
+            ? 'Trợ lý AI đang tạm bận, em vui lòng thử gửi lại sau ít phút nhé.'
+            : 'The AI mentor is briefly busy—please try sending your question again in a moment.'),
         timestamp: language === 'vi' ? 'Vừa xong' : 'Just now',
-        isOfflineNote: data.isOfflineMode
+        isOfflineNote: Boolean(data?.isOfflineMode),
+        suggestedAction: data?.suggestedAction,
       };
       setMessages((prev) => [...prev, phuongReply]);
-    } catch (err) {
-      // Offline fallback
+    } catch (err: any) {
+      if (controller.signal.aborted) return;
       const fallbackReply: ChatMessage = {
         id: 'msg_fallback_' + Date.now(),
         sender: 'phuong',
-        text: language === 'vi'
-          ? 'Chào em, hiện tại kết nối mạng đang bị gián đoạn hoặc em đang ở chế độ ngoại tuyến. Em hãy yên tâm nhé: mọi dữ liệu hồ sơ, kết quả khám phá sở thích RIASEC và các nhiệm vụ mô phỏng Chạm Nghề vẫn chạy tốt trên thiết bị của em.\n\nCô Phượng gợi ý em: Hãy thử ngay 1 nhiệm vụ mô phỏng trong phần Chạm Nghề trước khi đưa ra quyết định nhé!'
-          : 'Hello! Your network connection appears interrupted or offline. Rest assured that your profile, RIASEC assessment, and interactive Career Sim tasks continue to work seamlessly on your device.\n\nSuggestion: Try completing a hands-on task in the Career Sim tab before making your next decision!',
+        text:
+          language === 'vi'
+            ? 'Hiện tại kết nối mạng tới máy chủ AI đang gián đoạn. Hồ sơ cá nhân lưu trên thiết bị và các nội dung đóng gói (khám phá nghề, khảo sát RIASEC, phòng thử nghề) vẫn dùng được cục bộ, còn đồng bộ đám mây và phản hồi AI trực tuyến sẽ cần kết nối mạng trở lại.'
+            : 'The connection to the AI server is currently interrupted. Your locally saved profile and bundled exploration modules remain usable on-device, while cloud account sync and live AI replies require an internet connection.',
         timestamp: language === 'vi' ? 'Vừa xong' : 'Just now',
-        isOfflineNote: true
+        isOfflineNote: true,
       };
       setMessages((prev) => [...prev, fallbackReply]);
     } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
       setIsLoading(false);
     }
   };
@@ -152,15 +241,16 @@ export const PhuongAssistantModal: React.FC<PhuongAssistantModalProps> = ({
               </div>
               <p className="text-[11px] text-teal-200">
                 {language === 'vi'
-                  ? 'Lắng nghe • Đặt câu hỏi phản tư • Gợi ý trải nghiệm'
-                  : 'Active Listening • Reflective Questions • Experiential Guidance'}
+                  ? 'Chung lõi hội thoại CHẠM AI • Lắng nghe & gợi ý trải nghiệm'
+                  : 'Powered by CHẠM AI core • Reflective & experiential guidance'}
               </p>
             </div>
           </div>
 
           <button
             onClick={onClose}
-            className="p-2 rounded-xl text-white/80 hover:text-white hover:bg-white/10 transition-colors"
+            aria-label={language === 'vi' ? 'Đóng cửa sổ' : 'Close dialog'}
+            className="p-2 rounded-xl text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -171,8 +261,8 @@ export const PhuongAssistantModal: React.FC<PhuongAssistantModalProps> = ({
           <ShieldCheck className="w-3.5 h-3.5 text-amber-700 shrink-0" />
           <span>
             {language === 'vi'
-              ? 'Cô Phượng là trợ lý ảo hỗ trợ gợi ý và phản tư. Mọi dữ liệu điểm chuẩn và thông tin tuyển sinh chính thức được lưu cố định từ đề án trường.'
-              : 'Ms. Phuong is an AI mentor supporting reflection and exploration. All cutoff scores and admission records are strictly sourced from official university schemes.'}
+              ? 'Cô Phượng là trợ lý ảo AI hỗ trợ gợi ý hướng nghiệp tham khảo. Hãy luôn đối chiếu thông báo tuyển sinh chính thức từ website các trường.'
+              : 'Ms. Phuong is an AI mentor for career guidance reference. Always verify official admissions notices directly on university websites.'}
           </span>
         </div>
 
@@ -193,10 +283,29 @@ export const PhuongAssistantModal: React.FC<PhuongAssistantModalProps> = ({
                 }`}
               >
                 {m.text}
+                {m.sender === 'phuong' && m.suggestedAction && (onNavigateTab || onOpenLab) && (
+                  <div className="mt-2.5 pt-2 border-t border-slate-200/80">
+                    <button
+                      type="button"
+                      onClick={() => handleSuggestedAction(m.suggestedAction!)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-teal-700 text-white text-xs font-semibold hover:bg-teal-800 transition-colors cursor-pointer"
+                    >
+                      {m.suggestedAction.type === 'lab' ? (
+                        <Box className="w-3.5 h-3.5" />
+                      ) : (
+                        <Compass className="w-3.5 h-3.5" />
+                      )}
+                      <span>{m.suggestedAction.label}</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
               </div>
               {m.isOfflineNote && (
                 <span className="text-[10px] text-amber-700 font-medium mt-1">
-                  {language === 'vi' ? '(Chế độ hỗ trợ ngoại tuyến an toàn)' : '(Safe offline support mode)'}
+                  {language === 'vi'
+                    ? '(Chế độ dữ liệu tham khảo cục bộ)'
+                    : '(Local reference data mode)'}
                 </span>
               )}
             </div>
@@ -204,8 +313,12 @@ export const PhuongAssistantModal: React.FC<PhuongAssistantModalProps> = ({
 
           {isLoading && (
             <div className="flex items-center gap-2 text-xs text-slate-400 font-medium">
-              <span className="w-2 h-2 rounded-full bg-teal-500 animate-ping"></span>
-              <span>{language === 'vi' ? 'Cô Phượng đang suy nghĩ để trả lời em...' : 'Ms. Phuong is thinking...'}</span>
+              <span className="w-2 h-2 rounded-full bg-teal-500 animate-ping" />
+              <span>
+                {language === 'vi'
+                  ? 'Cô Phượng đang suy nghĩ để trả lời em...'
+                  : 'Ms. Phuong is thinking...'}
+              </span>
             </div>
           )}
 
@@ -218,7 +331,8 @@ export const PhuongAssistantModal: React.FC<PhuongAssistantModalProps> = ({
             <button
               key={i}
               onClick={() => handleSendMessage(prompt)}
-              className="text-[11px] font-medium text-slate-700 bg-white hover:bg-teal-50 hover:text-teal-900 px-3 py-1.5 rounded-full border border-slate-200 whitespace-nowrap transition-colors"
+              disabled={isLoading}
+              className="text-[11px] font-medium text-slate-700 bg-white hover:bg-teal-50 hover:text-teal-900 px-3 py-1.5 rounded-full border border-slate-200 whitespace-nowrap transition-colors cursor-pointer disabled:opacity-50"
             >
               {prompt}
             </button>
@@ -238,13 +352,18 @@ export const PhuongAssistantModal: React.FC<PhuongAssistantModalProps> = ({
               type="text"
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
-              placeholder={language === 'vi' ? 'Chia sẻ băn khoăn của em với Cô Phượng...' : 'Share your thoughts or questions with Ms. Phuong...'}
+              placeholder={
+                language === 'vi'
+                  ? 'Chia sẻ băn khoăn của em với Cô Phượng...'
+                  : 'Share your thoughts or questions with Ms. Phuong...'
+              }
               className="flex-1 px-4 py-2.5 rounded-2xl border border-slate-300 text-xs sm:text-sm focus:ring-2 focus:ring-teal-500 focus:outline-none"
             />
             <button
               type="submit"
               disabled={!inputText.trim() || isLoading}
-              className="w-10 h-10 rounded-2xl bg-teal-600 hover:bg-teal-700 disabled:opacity-40 text-white flex items-center justify-center shrink-0 shadow-xs transition-colors"
+              aria-label={language === 'vi' ? 'Gửi tin nhắn' : 'Send message'}
+              className="w-10 h-10 rounded-2xl bg-teal-600 hover:bg-teal-700 disabled:opacity-40 text-white flex items-center justify-center shrink-0 shadow-xs transition-colors cursor-pointer"
             >
               <Send className="w-4 h-4" />
             </button>

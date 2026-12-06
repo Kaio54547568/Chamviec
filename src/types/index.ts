@@ -2,6 +2,161 @@
  * Data models for CHẠM VIỆC - Hướng Nghiệp & Tuyển Sinh
  */
 
+export type VerificationStatus =
+  | 'verified_official'
+  | 'reference_only'
+  | 'editorial_curated'
+  | 'unverified';
+
+export interface DataProvenance {
+  source: string;
+  sourceUrl?: string;
+  checkedAt: string; // ISO date e.g. '2026-12-06'
+  verificationStatus: VerificationStatus;
+  scope?: string;
+  notes?: string;
+}
+
+export type LabId =
+  | 'semiconductor'
+  | 'automotive'
+  | 'architecture'
+  | 'agriculture'
+  | 'circuit'
+  | 'quantum'
+  | 'industrial_electrical'
+  | 'hvac_thermal'
+  | 'solar_energy'
+  | 'ev_battery_charging';
+
+export type LabAvailabilityStatus = 'available' | 'coming_soon';
+export type LabDifficulty = 'co_ban' | 'trung_binh' | 'nang_cao';
+
+export interface LabMetadata {
+  labId: LabId;
+  title: string;
+  titleEn: string;
+  shortTitle: string;
+  shortTitleEn: string;
+  subtitle: string;
+  subtitleEn: string;
+  careerIds: string[];
+  thumbnail: string;
+  thumbnailAlt?: string;
+  status: LabAvailabilityStatus;
+  category: string;
+  categoryEn?: string;
+  estimatedMinutes: number;
+  difficulty: LabDifficulty;
+  safetyNote: string;
+  safetyNoteEn?: string;
+  assumptionsNote: string;
+  assumptionsNoteEn?: string;
+  licenseNote: string;
+  provenance: DataProvenance;
+}
+
+export interface LabCompletionRecord {
+  labId: LabId | string;
+  completedAt: string;
+  summary: string;
+  reflection?: string;
+  metrics?: Record<string, string | number | boolean>;
+  careerId?: string;
+  mode?: '3d';
+}
+
+export interface CareerGroupTaxonomyItem {
+  id: string;
+  labelVi: string;
+  labelEn: string;
+  shortLabelVi: string;
+  shortLabelEn: string;
+  descriptionVi: string;
+  descriptionEn: string;
+  taxonomyKind: 'editorial_navigation';
+  iconName: string;
+  accentColor: string;
+  aliases: string[];
+  legacyGroupIds?: string[];
+  priorityTheme?: boolean;
+}
+
+export type AdmissionExamMethod =
+  | 'THPT'
+  | 'HOC_BA'
+  | 'TSA'
+  | 'HSA'
+  | 'DGNL_HCM'
+  | 'SPT'
+  | 'COMBINED'
+  | 'OTHER';
+
+export type SubjectCombinationCode = string;
+
+export type AdmissionScoreType = 'cutoff' | 'floor';
+
+export type ProgramMappingConfidence = 'exact_code' | 'verified_override' | 'unmapped';
+
+export interface ProgramMajorMappingResult {
+  canonicalMajorId: string | null;
+  matchConfidence: ProgramMappingConfidence;
+  reason: string;
+  officialCodeMatched?: string | null;
+}
+
+export type ExpertPublishStatus = 'draft' | 'published' | 'unpublished';
+
+export interface ConsultationExpert {
+  id: string;
+  slug: string;
+  name: string;
+  avatarUrl?: string;
+  avatarAlt?: string;
+  title?: string;
+  organization?: string;
+  specialties?: string[];
+  bio?: string;
+  verifiedCredentials?: string[];
+  languages?: string[];
+  formats?: string[];
+  publishStatus: ExpertPublishStatus;
+  provenance?: DataProvenance;
+}
+
+export type AiReportReason = 'inaccurate' | 'inappropriate' | 'unsafe' | 'other';
+
+export interface AiReportSubmission {
+  messageId: string;
+  reason: AiReportReason;
+  note?: string;
+  assistantExcerpt?: string;
+  language?: 'vi' | 'en';
+  contextTab?: string;
+}
+
+export interface AiReportReceipt {
+  success: boolean;
+  delivered: boolean;
+  reportId?: string;
+  receivedAt?: string;
+  code?: string;
+  message?: string;
+}
+
+export type CatalogReconciliationMode =
+  | 'preserve_admin_edits'
+  | 'seed_fill_missing_only'
+  | 'force_overwrite_admin';
+
+export interface CatalogSyncEnvelope {
+  schemaVersion: number;
+  contentVersion: string;
+  updatedAt: string;
+  reconciliationMode: CatalogReconciliationMode;
+  source?: 'database' | 'bundled' | 'unavailable';
+}
+
 export type CanonicalGrade = '10' | '11' | '12' | 'tu_do';
 
 export type GradeLevel =
@@ -68,6 +223,8 @@ export interface StudentProfile {
   estimatedScore?: number; // Điểm thi tốt nghiệp dự kiến (ví dụ: 25.5)
   targetCombinations?: string[]; // Tổ hợp xét tuyển dự kiến (ví dụ: ['D01', 'A00'])
   reflections: ReflectionRecord[];
+  /** Completed 3D interactive career labs. Strictly separate from RIASEC scores. */
+  labCompletions?: LabCompletionRecord[];
 }
 
 export interface ReflectionRecord {
@@ -111,34 +268,57 @@ export interface Career {
   linkedMajorIds?: string[];
   simulationTaskId?: string | null;
   has3D?: boolean;
+  primaryLabId?: LabId;
+  editorialTag?: 'modern_priority' | 'core';
   experienceType?: '3D_INTERACTIVE' | 'SCENARIO_SIMULATION' | 'CAREER_PROFILE';
   status?: 'HOAN_THANH' | 'NHAP';
   imageUrl?: string;
   imageAlt?: string;
   dataSource: string;
   lastUpdated: string;
+  provenance?: DataProvenance;
 }
 
 export interface MajorCategory {
   id: string;
   name: string;
+  nameEn?: string;
   description: string;
   iconName: string;
+  fieldCodes?: string[];
 }
 
 export interface Major {
   id: string;
   code: string;
+  /** Verified 7-digit MOET code under Circular 09/2022/TT-BGDĐT, or null when composite/unverified. */
+  officialCode?: string | null;
+  /** Official Vietnamese major title under Circular 09/2022/TT-BGDĐT. */
+  officialName?: string;
   name: string;
+  nameEn?: string;
   category: string; // 'cong-nghe', 'kinh-te', 'ngon-ngu', 'xa-hoi', 'suc-khoe', 'su-pham', 'nong-nghiep'
   categoryName: string;
   field: string;
+  /** 3-digit MOET field code (e.g., '748', '752', '758'). */
+  fieldCode?: string;
+  /** Official MOET field label. */
+  fieldName?: string;
+  /** True for editorial/composite labels (e.g., "AI & Data Science", "Quantum") that do not map to one 7-digit MOET code. */
+  isCompositeLabel?: boolean;
+  /** Search aliases only; never alter official degree or program classification. */
+  aliases?: string[];
   durationYears: number;
+  durationNote?: string;
   description: string;
+  /** Helpful high-school subjects for orientation (NOT official admission subject combinations). */
   suitableSubjects: string[];
   suitableRiasec: RiasecCode[];
   linkedCareerIds: string[];
+  provenance?: DataProvenance;
 }
+
+export type CanonicalMajor = Major;
 
 export interface University {
   id: string;
@@ -173,7 +353,9 @@ export interface AdmissionRecord {
   programName: string; // "Chuẩn", "Chất lượng cao", "Tiên tiến", "Song bằng"
   program?: string; // alias for programName
   year: number;
-  scoreType?: 'cutoff' | 'floor';
+  scoreType?: AdmissionScoreType;
+  examMethod?: AdmissionExamMethod;
+  canonicalMajorId?: string | null;
   admissionCode?: string; // Institutional application code; may differ from MOET major code
   sourcePage?: number;
   sourceSha256?: string;
@@ -216,6 +398,8 @@ export interface UniversityProgram {
   isVerifiedOfficial: boolean;
   verifiedDate: string;
   sourceSha256: string;
+  canonicalMajorId?: string | null;
+  mappingConfidence?: ProgramMappingConfidence;
 }
 
 export interface AdmissionCoverage {

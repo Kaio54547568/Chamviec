@@ -6,7 +6,10 @@ import {
   CareerTask,
   VideoStory,
   EnterpriseBatch,
+  LabDifficulty,
+  LabMetadata,
 } from '../types';
+import { getCareerGroupLabel } from '../data/careerTaxonomy';
 import {
   AdmissionTickerItem,
   MoetRegulationItem,
@@ -117,7 +120,94 @@ const CATEGORY_EN_MAP: Record<string, string> = {
   'Công nghệ Lượng tử & Điện toán tiên tiến': 'Quantum Technology & Advanced Computing',
   'Công nghệ Lượng tử & Bán dẫn': 'Quantum Hardware & Semiconductors',
   'An ninh mạng & Mật mã Lượng tử': 'Cybersecurity & Post-Quantum Cryptography',
+  'Điện công nghiệp, Nhiệt lạnh & Hệ thống công trình': 'Industrial Electrical, Thermal & HVAC Systems',
+  'Năng lượng, Kiểm toán Năng lượng & Môi trường': 'Energy, Energy Audit & Environment',
+  'Ô tô, Xe điện, Cơ điện tử & Robot': 'Automotive, EV, Mechatronics & Robotics',
+  'Phần mềm, Trí tuệ nhân tạo & Dữ liệu': 'Software, AI & Data',
+  'Bán dẫn, Vi mạch & Phần cứng': 'Semiconductors, IC Design & Hardware',
+  'An toàn thông tin & Mạng máy tính': 'Cybersecurity & Computer Networks',
+  'Xây dựng & Hạ tầng kỹ thuật': 'Civil Engineering & Infrastructure',
+  'Kiến trúc, Quy hoạch & Nội thất': 'Architecture, Urban Planning & Interior Design',
+  'Nông nghiệp Công nghệ cao & Thủy sản': 'High-Tech Agriculture & Fisheries',
+  'Y tế, Chăm sóc Sức khỏe & Phục hồi': 'Medicine, Healthcare & Rehabilitation',
+  'Dược phẩm & Công nghệ Sinh học': 'Pharmacy & Biotechnology',
+  'Tài chính, Ngân hàng & Fintech': 'Finance, Banking & Fintech',
+  'Thương mại điện tử & Kinh doanh hiện đại': 'E-Commerce & Modern Retail Business',
+  'Logistics, Chuỗi cung ứng & Ngoại thương': 'Logistics, Supply Chain & Foreign Trade',
+  'Truyền thông, Marketing & Báo chí': 'Media, Marketing & Journalism',
+  'Thiết kế, Mỹ thuật & Sáng tạo Số': 'Design, Fine Arts & Digital Creativity',
+  'Ngôn ngữ & Giao tiếp Quốc tế': 'Languages & International Communication',
+  'Giáo dục, Sư phạm & Đào tạo': 'Education, Pedagogy & Training',
+  'Luật học, Pháp chế & Chính sách công': 'Law, Legal Compliance & Public Policy',
+  'Tâm lý học, Công tác Xã hội & Cộng đồng': 'Psychology, Social Work & Community Services',
+  'Du lịch, Khách sạn & Ẩm thực': 'Tourism, Hospitality & Culinary Arts',
+  'Công nghệ – Kỹ thuật': 'Engineering & Technology',
+  'Kinh tế – Kinh doanh – Quản lý': 'Economics, Business & Management',
+  'Ngôn ngữ & Quốc tế học': 'Languages & International Studies',
+  'Xã hội – Nhân văn – Pháp luật – Nghệ thuật': 'Social Sciences, Law, Media & Arts',
+  'Sức khỏe & Y Dược': 'Medicine, Pharmacy & Health Sciences',
+  'Sư phạm & Giáo dục': 'Education & Teacher Training',
+  'Nông nghiệp & Môi trường': 'Agriculture & Environment',
+  'Máy tính và công nghệ thông tin': 'Computing & Information Technology',
+  'Toán và thống kê': 'Mathematics & Statistics',
+  'Kỹ thuật': 'Engineering',
+  'Công nghệ kỹ thuật': 'Engineering Technology',
+  'Công nghệ kỹ thuật (Nhóm Quản lý công nghiệp)': 'Engineering Technology (Industrial Management)',
+  'Kiến trúc và xây dựng': 'Architecture & Construction',
+  'Kinh doanh và quản lý': 'Business & Management',
+  'Du lịch, khách sạn, thể thao và dịch vụ cá nhân': 'Tourism, Hospitality, Sports & Personal Services',
+  'Nhân văn': 'Humanities',
+  'Khoa học xã hội và hành vi': 'Social & Behavioral Sciences',
+  'Báo chí và thông tin': 'Journalism & Information',
+  'Nghệ thuật': 'Arts',
+  'Pháp luật': 'Law',
+  'Sức khỏe': 'Health Sciences',
+  'Khoa học giáo dục và đào tạo giáo viên': 'Education Science & Teacher Training',
+  'Nông, lâm nghiệp và thủy sản': 'Agriculture, Forestry & Fisheries',
+  'Khoa học sự sống': 'Life Sciences',
 };
+
+export function localizeCareerGroupLabel(
+  groupId: string | undefined | null,
+  lang: 'vi' | 'en',
+): string {
+  return getCareerGroupLabel(groupId, lang);
+}
+
+export function localizeEditorialTag(
+  tag: Career['editorialTag'],
+  lang: 'vi' | 'en',
+): string {
+  if (tag === 'modern_priority') {
+    return lang === 'en'
+      ? 'Modern Career · Editorial Priority'
+      : 'Ngành hiện đại · Nhóm ưu tiên biên tập';
+  }
+  return lang === 'en' ? 'Core Catalog' : 'Danh mục chuẩn';
+}
+
+export function localizeLabDifficulty(
+  difficulty: LabDifficulty,
+  lang: 'vi' | 'en',
+): string {
+  if (difficulty === 'co_ban') return lang === 'en' ? 'Beginner' : 'Cơ bản';
+  if (difficulty === 'nang_cao') return lang === 'en' ? 'Advanced' : 'Nâng cao';
+  return lang === 'en' ? 'Intermediate' : 'Trung bình';
+}
+
+export function localizeLabMetadata(lab: LabMetadata, lang: 'vi' | 'en') {
+  const en = lang === 'en';
+  return {
+    ...lab,
+    displayTitle: en ? lab.titleEn : lab.title,
+    displayShortTitle: en ? lab.shortTitleEn : lab.shortTitle,
+    displaySubtitle: en ? lab.subtitleEn : lab.subtitle,
+    displayCategory: en ? lab.categoryEn || localizeCategoryLabel(lab.category, 'en') : lab.category,
+    displaySafetyNote: en ? lab.safetyNoteEn || lab.safetyNote : lab.safetyNote,
+    displayAssumptionsNote: en ? lab.assumptionsNoteEn || lab.assumptionsNote : lab.assumptionsNote,
+    difficultyLabel: localizeLabDifficulty(lab.difficulty, lang),
+  };
+}
 
 export function localizeCategoryLabel(label: string, lang: 'vi' | 'en'): string {
   if (lang === 'vi' || !label) return label;
@@ -179,13 +269,381 @@ export function hasVietnameseChars(str: string): boolean {
   return /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(str || '');
 }
 
+const MODERN_CAREER_EN_OVERRIDES: Record<string, Partial<Career>> = {
+  'ky-su-dien-cong-nghiep-tu-dieu-khien': {
+    shortSummary:
+      'Designs, assembles, tests, and maintains 3-phase power distribution systems and motor control panels (MCCBs, contactors, VFDs, thermal overload relays) to keep factory lines running safely.',
+    workEnvironment:
+      'Switchgear fabrication workshops, industrial plant utilities rooms (food, textile, electronics, manufacturing), and MEP construction sites.',
+    typicalTasks: [
+      'Read and draft single-line diagrams, 3-phase power circuits, and motor starter control schematics.',
+      'Size conductors, copper busbars, circuit breakers (MCCB/MCB), contactors, and thermal overload trip settings for real load currents.',
+      'Wire panels, verify continuity and insulation resistance, and perform Factory/Site Acceptance Testing (FAT/SAT).',
+      'Measure branch currents with a clamp meter to isolate overloads, phase loss, or ground faults safely.',
+    ],
+    deliverables: [
+      'Electrical schematic and panel layout drawings (EPLAN / AutoCAD Electrical)',
+      'Tested and certified industrial distribution and motor control panels',
+      'Protection sizing sheets, FAT/SAT commissioning logs, and fault root-cause reports',
+    ],
+    toolsUsed: [
+      'EPLAN Electric P8 / AutoCAD Electrical',
+      'True-RMS Clamp Meter & Digital Multimeter',
+      'Insulation Resistance Tester (Megohmmeter) & Thermal Imaging Camera',
+      'Industrial Switchgear (MCCB, Contactor, Thermal Overload Relay, VFD)',
+      'VDE 1000V Insulated Tools & Lockout/Tagout (LOTO) Safety Kit',
+    ],
+    difficultiesAndTradeoffs: [
+      'Strict electrical safety discipline (de-energize, verify zero voltage, LOTO) is mandatory—mistakes on 380V/400V systems carry severe hazard.',
+      'High pressure during production line outages to diagnose root causes accurately rather than blindly resetting tripped breakers.',
+      'Work often takes place in hot/noisy plant rooms or during scheduled night/weekend maintenance shutdowns.',
+    ],
+    coreSkills: [
+      '3-phase power & motor control schematic literacy',
+      'Structured electrical fault isolation using diagnostic instruments',
+      'Electrical safety, grounding, and overcurrent protection coordination',
+      'Cross-team collaboration with PLC automation and production operations',
+    ],
+    entryPathway:
+      'University (Electrical Engineering 7520201 / Control & Automation 7520216) | Industrial Electrical College / Vocational Track | Electrical safety & VFD/EPLAN practical certifications (high-school subjects are helpful foundations, not fixed admission combos).',
+    trialActivity:
+      'Open the 3D Industrial Electrical & Control Panel studio on CHẠM VIỆC to measure 3-phase current with a clamp meter, set overload protection, and clear a conveyor jam fault.',
+    dailyRoutine: [
+      '07:30 — Review shift handover logs, main switchboard (MSB) alarms, and scheduled motor inspections.',
+      '09:00 — Inspect busbar/lug temperatures with a thermal camera and clamp-measure 3-phase conveyor branch loads.',
+      '13:30 — Wire and cold-test a new control panel against EPLAN drawings, checking interlocks and E-Stop circuits before energizing.',
+      '16:00 — Update as-built schematics, log insulation test readings, and stage spare contactors/relays for the next shift.',
+    ],
+  },
+  'ky-su-nhiet-lanh-hvac': {
+    shortSummary:
+      'Calculates cooling/heating loads and designs, commissions, and optimizes air-conditioning, ventilation, and chiller systems (Chiller, VRV/VRF, AHU) for buildings, hospitals, and cleanrooms.',
+    workEnvironment:
+      'MEP design consultancies, rooftop/basement chiller plant rooms in commercial towers, hospitals, malls, and industrial cleanrooms.',
+    typicalTasks: [
+      'Calculate thermal/humidity loads, supply/return airflows, and duct/chilled-water pressure drops for each zone.',
+      'Lay out chillers, cooling towers, AHUs, and ductwork in Revit MEP while resolving spatial clashes.',
+      'Supervise installation, pressure-test piping, and perform Testing, Adjusting & Balancing (TAB) for airflow and comfort.',
+      'Diagnose warm zones, diffuser condensation, or high kW draw caused by clogged filters or fouled heat-exchange coils.',
+    ],
+    deliverables: [
+      'Cooling load calculations and equipment sizing schedules (Chiller, AHU, FCU)',
+      'Coordinated 2D/3D Revit MEP HVAC shop drawings',
+      'Testing, Adjusting & Balancing (TAB) commissioning reports and preventive maintenance plans',
+    ],
+    toolsUsed: [
+      'Carrier HAP / Trane TRACE Thermal Load Software',
+      'Revit MEP & AutoCAD MEP',
+      'Anemometer / Airflow Balometer & Thermo-Hygrometer',
+      'Thermal Camera & Refrigeration Manifold Gauges',
+      'Psychrometric Chart & Energy Spreadsheets',
+    ],
+    difficultiesAndTradeoffs: [
+      'Site inspections often require working in cramped ceiling voids, hot rooftops, or noisy chiller plant rooms.',
+      'Requires balancing thermal comfort, indoor air quality (fresh air/CO₂), noise limits, and building electricity costs.',
+      'Tight MEP spatial coordination is needed to avoid clashes with structural beams and electrical trays.',
+    ],
+    coreSkills: [
+      'Applied thermodynamics, heat transfer, and fluid mechanics',
+      '2D/3D MEP drafting and BIM clash coordination',
+      'Field measurement of airflow, differential pressure, and temperature/humidity',
+      'Ventilation standards, filtration, and safe refrigerant handling awareness',
+    ],
+    entryPathway:
+      'University (Thermal Engineering 7520115 / Mechanical Engineering) | Refrigeration & Air-Conditioning College | Revit MEP & HVAC TAB practical training.',
+    trialActivity:
+      'Open the 3D HVAC & Thermal studio on CHẠM VIỆC to trace the 4-stage refrigeration cycle, clear a clogged air filter, and balance 24–26°C comfort against kW power draw.',
+    dailyRoutine: [
+      '08:00 — Check chiller/AHU logs: chilled water supply/return delta-T, filter pressure drop, and electrical kW draw.',
+      '09:30 — Survey warm office zones with an anemometer and thermo-hygrometer to trace blocked filters or closed dampers.',
+      '13:30 — Update Revit MEP duct routing and thermal load spreadsheets for a tenant renovation floor.',
+      '16:00 — Coordinate condenser coil cleaning schedules with facilities technicians and log seasonal setpoint adjustments.',
+    ],
+  },
+  'ky-su-nhiet-cong-nghiep-lo-hoi': {
+    shortSummary:
+      'Designs, operates, and optimizes industrial process-heating systems, steam boilers, heat exchangers, and waste-heat recovery units in food, textile, paper, and materials manufacturing.',
+    workEnvironment:
+      'Boiler houses and plant utilities zones in food/beverage, textile dyeing, paper, rubber, cement factories, or industrial thermal engineering firms.',
+    typicalTasks: [
+      'Perform heat and mass balance calculations for steam boilers, steam headers, steam traps, and industrial heat exchangers.',
+      'Monitor fuel-to-steam efficiency, boiler feedwater chemistry (hardness, pH, TDS), and flue-gas exit temperatures.',
+      'Engineer waste-heat recovery loops from exhaust gas, condensate return, or hot air compressors to preheat process water/air.',
+      'Coordinate statutory pressure-vessel inspections, safety valve tests, and cleaner-fuel transitions.',
+    ],
+    deliverables: [
+      'Plant thermal balance diagrams (Sankey) and boiler efficiency audit reports',
+      'Sizing specifications for boilers, economizers, insulated steam lines, and heat exchangers',
+      'Waste-heat recovery proposals backed by measured fuel/steam data and pressure-vessel SOPs',
+    ],
+    toolsUsed: [
+      'Flue-Gas Combustion Analyzer (O₂, CO, stack temperature)',
+      'Thermal Imaging Camera & Ultrasonic Steam-Trap Tester',
+      'Boiler Feedwater Chemistry Kit (pH, hardness, TDS)',
+      'AutoCAD / SolidWorks (P&ID) & Thermal Balance Spreadsheets',
+    ],
+    difficultiesAndTradeoffs: [
+      'High-temperature, high-pressure equipment demands strict adherence to pressure-vessel safety codes and periodic statutory inspection.',
+      'Boiler rooms can be hot, noisy, and dusty (especially with biomass fuels).',
+      'Justifying waste-heat recovery investments requires patient, multi-week field measurements.',
+    ],
+    coreSkills: [
+      'Engineering thermodynamics, combustion, heat transfer, and fluid flow',
+      'Reading and drafting P&ID process piping schematics',
+      'Thermal efficiency diagnostics and steam-loss detection',
+      'Pressure-equipment safety compliance and emissions awareness',
+    ],
+    entryPathway:
+      'University (Thermal Engineering 7520115 / Mechanical Engineering 7520103) | Thermal Technology College | Licensed industrial boiler & pressure-vessel safety training.',
+    trialActivity:
+      'Explore how fouled heat-exchange surfaces degrade heat transfer and raise energy draw in the 3D HVAC & Thermal studio on CHẠM VIỆC.',
+    dailyRoutine: [
+      '07:30 — Review overnight steam pressure, drum water level, feedwater TDS/pH readings, and fuel consumption per ton of steam.',
+      '09:30 — Measure excess O₂ and stack temperature with a flue-gas analyzer to tune combustion airflow safely.',
+      '13:30 — Walk factory steam headers with an ultrasonic tester and thermal camera to spot leaking steam traps or damaged insulation.',
+      '16:00 — Log fuel-efficiency ratios and plan heat-exchanger descaling for the upcoming maintenance window.',
+    ],
+  },
+  'ky-thuat-vien-kho-lanh-chuoi-lanh': {
+    shortSummary:
+      'Operates, monitors, and maintains industrial refrigeration equipment for seafood/agri export cold storage, pharmaceutical/vaccine warehouses, and cold-chain logistics.',
+    workEnvironment:
+      'Cold-chain logistics hubs, seafood and agricultural export processors, GSP pharmaceutical warehouses, and refrigerated container yards.',
+    typicalTasks: [
+      'Monitor 24/7 temperature/humidity logs and defrost schedules across chilled rooms (2–8°C) and deep-freeze rooms (-18°C to -25°C).',
+      'Check compressor suction/discharge pressures, oil levels, evaporator frost buildup, and cold-room door gaskets.',
+      'Calibrate automated temperature data loggers for food-safety (HACCP) and pharmaceutical (GSP) traceability.',
+      'Respond promptly to temperature excursion alarms, clean condenser coils, and coordinate dock loading to limit cold-air loss.',
+    ],
+    deliverables: [
+      'Batch temperature compliance logs for cold-chain quality traceability',
+      'Compressor, condenser, evaporator, and defrost inspection checklists',
+      'Sensor calibration records and cold-room seal maintenance reports',
+    ],
+    toolsUsed: [
+      'Industrial Refrigeration Controllers (Dixell / Carel / Danfoss)',
+      'IoT Temperature Monitoring & Data Logger Systems',
+      'Refrigeration Pressure Gauges, Probe Thermometers & Leak Detectors',
+      'Clamp Ammeter & Sub-Zero Cold-Storage Protective Gear',
+    ],
+    difficultiesAndTradeoffs: [
+      'Frequent transitions between sub-zero cold chambers (-18°C to -25°C) and warm compressor plant rooms require proper cold PPE and stamina.',
+      'High accountability for perishable cargo where prolonged cooling outages can spoil valuable food or vaccines.',
+      'Shift work for 24/7 logistics operations and strict industrial refrigerant safety rules.',
+    ],
+    coreSkills: [
+      'Practical mastery of industrial refrigeration cycles and defrost controls',
+      'Electrical/refrigeration control panel diagnostics and sensor calibration',
+      'Disciplined safety and traceability recordkeeping',
+      'Calm, methodical troubleshooting under temperature-alarm pressure',
+    ],
+    entryPathway:
+      'Refrigeration & Air-Conditioning College / Vocational Diploma | University (Thermal Engineering 7520115 for large-scale design) | Cold-chain safety & GSP/HACCP operational training.',
+    trialActivity:
+      'Use the 3D HVAC & Thermal studio on CHẠM VIỆC to observe how blocked airflow and condenser fouling degrade cooling performance and raise power draw.',
+    dailyRoutine: [
+      '07:00 — Review 24-hour temperature trends across all chilled and frozen chambers to verify zero overnight excursions.',
+      '08:30 — Patrol the compressor room: record suction/discharge pressures, motor amps, oil sight glasses, and post-defrost evaporator coils.',
+      '13:30 — Gear up in cold-storage PPE to inspect loading-dock door gaskets, strip curtains, and backup probes.',
+      '16:00 — Export compliance logs for QA/Logistics, wash condenser screens, and update weekly maintenance tasks.',
+    ],
+  },
+  'ky-su-van-hanh-bms-toa-nha': {
+    shortSummary:
+      'Programs, integrates, and operates Building Management Systems (BMS) connecting HVAC, lighting, pumps, backup generators, and fire-safety interlocks into one central control platform.',
+    workEnvironment:
+      'Central BMS control rooms in office towers, hospitals, airports, shopping malls, resorts, or MEP system-integration contractors.',
+    typicalTasks: [
+      'Define I/O point schedules and configure Direct Digital Controllers (DDC) connected to temperature, pressure, and power sensors.',
+      'Integrate multi-vendor MEP equipment over open building protocols (BACnet, Modbus, KNX) into a unified supervisory interface.',
+      'Configure automated equipment schedules for chillers, AHUs, basement exhaust fans, and lighting to cut off-hours energy waste.',
+      'Monitor real-time alarms from the central control room and guide field technicians to resolve faulty actuators or sensors.',
+    ],
+    deliverables: [
+      'BMS network architecture diagrams and complete I/O point schedules',
+      'Interactive supervisory dashboards for building MEP operations',
+      'Normal, energy-saving, and fire-alarm interlock control sequences',
+    ],
+    toolsUsed: [
+      'BMS Platforms (Schneider EcoStruxure, Siemens Desigo, Honeywell Niagara / Tridium)',
+      'DDC Controllers & BACnet / Modbus Diagnostic Tools',
+      'Digital Multimeter for 0–10V / 4–20mA Sensor Signal Verification',
+      'AutoCAD MEP Schematics',
+    ],
+    difficultiesAndTradeoffs: [
+      'Cross-disciplinary scope covering electrical panels, HVAC hydraulics/airflow, and control networks—involves both software and plant-room fieldwork.',
+      'New-building commissioning phases require intense coordination across many subcontractors.',
+      'Misconfigured schedules or drifted sensors quickly affect comfort for hundreds of occupants.',
+    ],
+    coreSkills: [
+      'Working understanding of building electrical, HVAC, pumping, and safety interlocks',
+      'DDC control logic and BACnet / Modbus communication troubleshooting',
+      'Analog/digital sensor wiring diagnostics (DI/DO/AI/AO)',
+      'Clear operational communication with property management teams',
+    ],
+    entryPathway:
+      'University (Control & Automation 7520216 / Electrical 7520201 / Thermal 7520115 / Mechatronics 7520114) | Automation or MEP College | BMS/DDC & BACnet/Modbus hands-on training.',
+    trialActivity:
+      'Try both core sides of a BMS engineer on CHẠM VIỆC: open the 3D Industrial Electrical studio and the 3D HVAC & Thermal studio to see how power protection and thermal sensors work together.',
+    dailyRoutine: [
+      '08:00 — Inspect the central BMS Alarm Summary and confirm chiller, pump, and ventilation readiness before morning occupancy peak.',
+      '10:00 — Visit rooftop plant rooms with a field technician to troubleshoot an intermittent 4–20mA return-air temperature sensor.',
+      '13:30 — Adjust AHU and corridor lighting schedules to match updated tenant office hours and reduce idle power draw.',
+      '16:00 — Back up DDC/BMS configurations, review zone electricity sub-metering trends, and brief building management.',
+    ],
+  },
+  'ky-su-ha-tang-lam-mat-trung-tam-du-lieu': {
+    shortSummary:
+      'Designs and operates 24/7 mission-critical precision cooling (CRAC/CRAH, hot/cold aisle containment, liquid cooling) and backup power systems (UPS, ATS, generators) for cloud and AI data centers.',
+    workEnvironment:
+      'Server halls (White Space) and critical power/cooling plant areas (Grey Space) in telecom, banking, and cloud data centers.',
+    typicalTasks: [
+      'Monitor server rack intake temperatures/humidity and balance hot/cold aisle containment to prevent server thermal throttling.',
+      'Track and optimize Power Usage Effectiveness (PUE) between IT server load and cooling/power overhead.',
+      'Operate and test redundant power paths (N+1/2N UPS, automatic transfer switches, standby generators).',
+      'Execute concurrent-maintainability procedures (MOP/SOP) so maintenance never interrupts hosted IT workloads.',
+    ],
+    deliverables: [
+      'Server hall thermal maps and monthly PUE optimization reports',
+      'Standard, Method, and Emergency Operating Procedures (SOP/MOP/EOP)',
+      'Integrated Systems Testing (IST) records and remaining kW/cooling capacity reports',
+    ],
+    toolsUsed: [
+      'DCIM & Mission-Critical BMS Platforms',
+      'Airflow/Thermal CFD Modeling Tools',
+      'Thermal Cameras, Rack Sensors & Power Quality Analyzers',
+      'Precision CRAC/CRAH Units, Redundant Chillers, UPS & ATS Switchgear',
+    ],
+    difficultiesAndTradeoffs: [
+      'Extreme 24/7 reliability expectations: minutes of cooling or power loss can disrupt thousands of hosted services.',
+      'High fan noise, sharp hot/cold aisle temperature contrasts, and rotating shift schedules including holidays.',
+      'Rising AI server heat densities require continual learning in liquid cooling and high-density power distribution.',
+    ],
+    coreSkills: [
+      'Precision cooling, airflow containment, and psychrometric control',
+      'Redundant critical power topology (UPS, ATS, N+1/2N)',
+      'Strict SOP/MOP/EOP discipline and change-risk assessment',
+      'Technical English for ASHRAE, TIA-942, and Uptime operational standards',
+    ],
+    entryPathway:
+      'University (Thermal Engineering 7520115 / Electrical 7520201 / Control & Automation 7520216) | Electrical/HVAC College (Facilities Technician track) | Data center operations training (CDCP).',
+    trialActivity:
+      'Practice controlling cooling airflow and power draw under load in the 3D HVAC & Thermal studio, then explore 3-phase power protection in the 3D Industrial Electrical studio.',
+    dailyRoutine: [
+      '07:30 — Take over operations shift, verifying N+1 redundancy across chillers, UPS modules, and high-density rack thermal alarms in DCIM.',
+      '09:00 — Conduct White Space and Grey Space rounds with a thermal camera to verify hot-aisle containment integrity.',
+      '13:30 — Review a Method of Procedure (MOP) for preventive maintenance on one CRAC unit while keeping rack intake within ASHRAE limits.',
+      '16:00 — Calculate daily PUE, update kW power/cooling allocation for incoming IT racks, and hand over shift notes.',
+    ],
+  },
+  'chuyen-vien-kiem-toan-nang-luong': {
+    shortSummary:
+      'Measures real electricity, thermal, compressed-air, and water flows at factories and commercial buildings to uncover energy losses, establish baselines, and recommend feasible efficiency projects.',
+    workEnvironment:
+      'Split between on-site measurement campaigns at industrial plants, hospitals, hotels, or office towers and office data analysis / advisory reporting.',
+    typicalTasks: [
+      'Compile utility bills and production outputs to establish an Energy Baseline for major energy-using facilities.',
+      'Deploy field measurement instruments (3-phase power loggers, thermal cameras, ultrasonic leak detectors) to quantify real losses.',
+      'Break down consumption by subsystem (motors, compressed air, HVAC, lighting, boilers) and prioritize no-cost, low-cost, and capital energy-conservation measures.',
+      'Calculate transparent kWh/fuel saving estimates and simple payback periods, presenting findings to facility management.',
+    ],
+    deliverables: [
+      'Statutory / ISO 50002 energy audit reports with verified baseline data',
+      'Prioritized list of Energy Conservation Opportunities (ECOs) and energy balance charts',
+      'Transparent kWh/CO₂e saving models and ISO 50001 implementation guidance',
+    ],
+    toolsUsed: [
+      '3-Phase Power Quality Analyzer / Power Logger (Fluke / Hioki)',
+      'Thermal Camera, Luxmeter, Ultrasonic Flow & Compressed-Air Leak Detectors',
+      'Flue-Gas Combustion Analyzer',
+      'Baseline Regression Spreadsheets, RETScreen & PVSyst',
+    ],
+    difficultiesAndTradeoffs: [
+      'Frequent travel to industrial parks; installing current clamps inside live plant switchgear requires strict electrical safety coordination.',
+      'Facility utility and production records are often fragmented, demanding careful cross-checking.',
+      'Sound engineering recommendations can still stall unless operational practicality and financial payback are communicated clearly.',
+    ],
+    coreSkills: [
+      'Cross-domain grasp of electrical systems, HVAC, boilers, compressed air, and lighting',
+      'Field instrumentation, energy baseline statistics, and payback analysis',
+      'Knowledge of energy-efficiency regulations and ISO 50001/50002 frameworks',
+      'Evidence-based technical writing and stakeholder presentation',
+    ],
+    entryPathway:
+      'University (Energy Management 7510602 / Electrical 7520201 / Thermal 7520115 / Environmental Engineering 7520320) → Certified Energy Auditor examination / ISO 50001 training.',
+    trialActivity:
+      'Open the 3D Rooftop Solar & Energy Management studio on CHẠM VIỆC to explore trade-offs between roof area, building load profiles, and modeled energy savings.',
+    dailyRoutine: [
+      '08:00 — Kick off an on-site plant audit, cross-checking 12 months of electricity/fuel bills against electrical and steam diagrams.',
+      '09:30 — Coordinate with plant engineers to mount 3-phase power loggers on compressor feeders and thermal-scan electrical panels and steam pipes.',
+      '13:30 — Download 24–72h logged power curves into spreadsheets to separate idle base loads from production loads.',
+      '16:00 — Draft prioritized efficiency proposals (such as VFD retrofits or self-consumed rooftop PV) with explicit modeling assumptions.',
+    ],
+  },
+  'ky-su-quan-ly-nang-luong-cong-trinh-vi-luoi': {
+    shortSummary:
+      'Designs and operates Energy Management Systems (EMS) integrating rooftop solar PV, battery storage (BESS), smart meters, and flexible load scheduling for factories, industrial parks, and campuses.',
+    workEnvironment:
+      'Energy Service Companies (ESCOs), commercial & industrial rooftop solar developers, eco-industrial parks, and corporate facility energy teams.',
+    typicalTasks: [
+      'Survey rooftop layouts, shading obstacles, and hourly load profiles to size self-consumption solar PV and BESS storage.',
+      'Configure EMS controllers and hybrid/grid-tied inverters for battery charge/discharge scheduling, peak shaving, and zero-export limits.',
+      'Monitor live Performance Ratio (PR) to detect string degradation from dust, partial shading, or DC connector faults.',
+      'Coordinate with electrical and HVAC teams to align major flexible loads with peak solar generation or off-peak tariffs.',
+    ],
+    deliverables: [
+      'PV + BESS yield and self-consumption simulation reports matched to hourly load profiles',
+      'Smart-metering architecture and EMS microgrid control logic',
+      'Performance Ratio (PR) monitoring dashboards and area/cost/load trade-off analyses',
+    ],
+    toolsUsed: [
+      'PVSyst & HOMER Pro (Solar PV and Microgrid/BESS Modeling)',
+      'SCADA / EMS Monitoring Platforms & Smart Sub-Meters (Modbus/IEC)',
+      'Grid-Tied / Hybrid Inverters & Zero-Export Controllers',
+      'AutoCAD / SketchUp Daylight & Shading Simulation',
+    ],
+    difficultiesAndTradeoffs: [
+      'Must balance multiple constraints simultaneously: usable roof area, water-tank/parapet shadows, roof structural load, and budget.',
+      'Weather-driven solar variability requires careful storage sizing and grid-backup coordination.',
+      'Grid-connection rules, direct power purchase frameworks, and BESS fire-safety codes evolve over time and require continuous monitoring.',
+    ],
+    coreSkills: [
+      'Solar PV engineering, inverter power electronics, and BESS storage fundamentals',
+      'Hourly time-series analysis of power (kW) and energy (kWh)',
+      'Shading/yield modeling and industrial telemetry configuration',
+      'Multi-objective optimization across technical safety, area, and cost',
+    ],
+    entryPathway:
+      'University (Energy Management 7510602 / Electrical 7520201 / Control & Automation 7520216 / Thermal 7520115) | Industrial Electrical College (Solar O&M track) | PVSyst & EMS/BESS practical training.',
+    trialActivity:
+      'Open the 3D Rooftop Solar & Energy Management studio on CHẠM VIỆC to place PV arrays outside shadow zones, tune tilt/azimuth across 06:00–18:00, and balance load with BESS storage.',
+    dailyRoutine: [
+      '08:00 — Check SCADA/EMS dashboards for rooftop PV generation curves, BESS state-of-charge (SoC), and inverter status across plant roofs.',
+      '10:00 — Investigate why one PV string underperforms peer strings by checking seasonal shading geometry, soiling, or DC connector thermal alerts.',
+      '13:30 — Run HOMER/PVSyst simulations evaluating a BESS expansion to shave afternoon peak electrical demand.',
+      '16:00 — Review grid/microgrid protection settings with facility electrical engineers and publish weekly self-consumption KPIs.',
+    ],
+  },
+};
+
 export function localizeCareer(career: Career, lang: 'vi' | 'en'): Career {
   if (lang === 'vi') return career;
 
+  const enOverride = MODERN_CAREER_EN_OVERRIDES[career.id];
   const enTitle = career.englishTitle || career.title;
   const enCat = localizeCategoryLabel(career.categoryLabel, 'en');
   const enSubjects = career.highSchoolSubjects.map((s) => localizeSubject(s, 'en'));
   const riasecStr = career.riasecCodes.join('-');
+
+  if (enOverride) {
+    return {
+      ...career,
+      ...enOverride,
+      title: enTitle,
+      categoryLabel: enCat,
+      highSchoolSubjects: enSubjects,
+    };
+  }
 
   const shortSummaryEn = !hasVietnameseChars(career.shortSummary)
     ? career.shortSummary
@@ -275,32 +733,45 @@ const MAJOR_NAME_EN_MAP: Record<string, string> = {
   'Khoa học máy tính': 'Computer Science',
   'Kỹ thuật phần mềm': 'Software Engineering',
   'Công nghệ thông tin': 'Information Technology',
-  'Trí tuệ nhân tạo': 'Artificial Intelligence & Data Science',
+  'Trí tuệ nhân tạo': 'Artificial Intelligence',
+  'Khoa học dữ liệu': 'Data Science',
   'An toàn thông tin': 'Information Security (Cybersecurity)',
   'Hệ thống thông tin quản lý': 'Management Information Systems (MIS)',
+  'Kỹ thuật máy tính': 'Computer Engineering',
   'Kỹ thuật máy tính & Thiết kế vi mạch': 'Computer Engineering & IC Design',
   'Thiết kế vi mạch bán dẫn': 'Semiconductor IC Design',
+  'Kỹ thuật điện tử - viễn thông': 'Electronics & Telecommunications Engineering',
   'Kỹ thuật Điện tử - Viễn thông': 'Electronics & Telecommunications Engineering',
+  'Kỹ thuật điều khiển và tự động hóa': 'Control & Automation Engineering',
   'Kỹ thuật Điều khiển và Tự động hóa': 'Control & Automation Engineering',
+  'Kỹ thuật cơ điện tử': 'Mechatronics Engineering',
   'Kỹ thuật Cơ điện tử': 'Mechatronics Engineering',
+  'Kỹ thuật ô tô': 'Automotive Engineering',
   'Kỹ thuật Ô tô': 'Automotive Engineering',
   'Công nghệ kỹ thuật ô tô': 'Automotive Engineering Technology',
+  'Kỹ thuật cơ khí': 'Mechanical Engineering',
   'Kỹ thuật Cơ khí': 'Mechanical Engineering',
+  'Kỹ thuật điện': 'Electrical Engineering',
   'Kỹ thuật Điện': 'Electrical Engineering',
+  'Kỹ thuật nhiệt': 'Thermal Engineering',
+  'Kỹ thuật Nhiệt': 'Thermal Engineering',
+  'Quản lý năng lượng': 'Energy Management',
+  'Kỹ thuật môi trường': 'Environmental Engineering',
+  'Kỹ thuật xây dựng': 'Civil Engineering',
   'Kỹ thuật Xây dựng': 'Civil & Structural Engineering',
   'Kiến trúc': 'Architecture & Urban Design',
   'Quản trị kinh doanh': 'Business Administration',
   'Tài chính - Ngân hàng': 'Finance & Banking',
-  'Kế toán': 'Accounting & Auditing',
+  'Kế toán': 'Accounting',
   'Kinh tế quốc tế': 'International Economics',
   'Kinh doanh quốc tế': 'International Business',
   'Thương mại điện tử': 'E-Commerce',
-  'Marketing': 'Marketing & Brand Management',
+  'Marketing': 'Marketing',
   'Logistics và Quản lý chuỗi cung ứng': 'Logistics & Supply Chain Management',
-  'Y khoa': 'General Medicine (Doctor of Medicine)',
+  'Y khoa': 'Medicine',
   'Y đa khoa': 'General Medicine (Doctor of Medicine)',
-  'Dược học': 'Pharmacy & Pharmaceutical Sciences',
-  'Điều dưỡng': 'Nursing & Patient Care',
+  'Dược học': 'Pharmacy',
+  'Điều dưỡng': 'Nursing',
   'Kỹ thuật xét nghiệm y học': 'Medical Laboratory Technology',
   'Răng - Hàm - Mặt': 'Odonto-Stomatology (Dentistry)',
   'Sư phạm Toán học': 'Mathematics Teacher Education',
@@ -308,19 +779,19 @@ const MAJOR_NAME_EN_MAP: Record<string, string> = {
   'Sư phạm Tiếng Anh': 'English Teacher Education',
   'Giáo dục Tiểu học': 'Primary Education',
   'Giáo dục Mầm non': 'Early Childhood Education',
-  'Ngôn ngữ Anh': 'English Language & Translation Studies',
-  'Ngôn ngữ Trung Quốc': 'Chinese Language Studies',
+  'Ngôn ngữ Anh': 'English Language',
+  'Ngôn ngữ Trung Quốc': 'Chinese Language',
   'Ngôn ngữ Nhật': 'Japanese Language Studies',
   'Ngôn ngữ Hàn Quốc': 'Korean Language Studies',
-  'Báo chí': 'Journalism & News Media',
+  'Báo chí': 'Journalism',
   'Truyền thông đa phương tiện': 'Multimedia Communications',
   'Quan hệ công chúng': 'Public Relations (PR)',
-  'Thiết kế đồ họa': 'Graphic & Interactive Design',
-  'Luật': 'Law & Legal Studies',
+  'Thiết kế đồ họa': 'Graphic Design',
+  'Luật': 'Law',
   'Luật kinh tế': 'Economic Law',
   'Tâm lý học': 'Psychology',
   'Công tác xã hội': 'Social Work',
-  'Quản trị dịch vụ du lịch và lữ hành': 'Tourism & Travel Management',
+  'Quản trị dịch vụ du lịch và lữ hành': 'Tourism & Travel Services Management',
   'Quản trị khách sạn': 'Hospitality & Hotel Management',
   'Nông nghiệp công nghệ cao': 'High-Tech Agriculture',
   'Khoa học cây trồng': 'Crop Science & Agronomy',
@@ -352,8 +823,13 @@ export function localizeMajorName(name: string, lang: 'vi' | 'en'): string {
 
 export function localizeMajor(major: Major, lang: 'vi' | 'en'): Major {
   if (lang === 'vi') return major;
-  const enName = localizeMajorName(major.name, 'en');
+  const enName = major.nameEn || localizeMajorName(major.name, 'en');
   const enCatName = localizeCategoryLabel(major.categoryName, 'en');
+  const codeText = major.officialCode
+    ? `MOET Code: ${major.officialCode}`
+    : major.code
+      ? `Code: ${major.code}`
+      : 'Interdisciplinary / composite orientation group (verify official code per university)';
   return {
     ...major,
     name: enName,
@@ -361,7 +837,7 @@ export function localizeMajor(major: Major, lang: 'vi' | 'en'): Major {
     field: localizeCategoryLabel(major.field, 'en'),
     description: !hasVietnameseChars(major.description)
       ? major.description
-      : `Academic program in ${enName} (${enCatName}, MOET Code: ${major.code}). Equips students with foundational theory, practical lab skills, and professional competencies over ${major.durationYears} years.`,
+      : `Academic program in ${enName} (${enCatName}; ${codeText}). Equips students with foundational theory, practical lab skills, and professional competencies over typically ${major.durationYears} years (duration varies by university and program).`,
     suitableSubjects: major.suitableSubjects.map((s) => localizeSubject(s, 'en')),
   };
 }

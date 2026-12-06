@@ -12,6 +12,7 @@ import {
   Sliders,
   Home,
   UserRound,
+  UserCheck,
   ShieldCheck,
   Bot,
   LogOut,
@@ -38,7 +39,7 @@ interface NavItem {
   icon: LucideIcon;
 }
 
-const MORE_TABS = ["recommendations", "enterprise", "videos", "report", "privacy", "admin"];
+const MORE_TABS = ["recommendations", "consultation", "enterprise", "videos", "report", "privacy", "admin"];
 
 export const Navbar: React.FC<NavbarProps> = ({
   currentTab,
@@ -91,6 +92,11 @@ export const Navbar: React.FC<NavbarProps> = ({
       icon: Compass,
     },
     {
+      id: "consultation",
+      label: vi ? "Tư vấn chuyên gia" : "Expert Consultation",
+      icon: UserCheck,
+    },
+    {
       id: "videos",
       label: vi ? "Chuyện nghề thật" : "Career stories",
       icon: BookOpen,
@@ -125,6 +131,14 @@ export const Navbar: React.FC<NavbarProps> = ({
       label: vi ? "Kho nghề & Gợi ý" : "Career Directory & Matches",
       subtitle: vi ? "Khám phá nghề và ngành phù hợp với em" : "Explore careers that fit you",
       icon: Compass,
+    },
+    {
+      id: "consultation",
+      label: vi ? "Tư vấn chuyên gia" : "Expert Consultation",
+      subtitle: vi
+        ? "Giới thiệu dịch vụ & danh sách chuyên gia đang chuẩn bị"
+        : "Service overview & upcoming verified experts",
+      icon: UserCheck,
     },
     {
       id: "enterprise",
@@ -168,6 +182,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     tasks: vi ? "Thử nghề 3D" : "3D Career Labs",
     admissions: vi ? "Điểm chuẩn & Trường" : "Cutoffs & Universities",
     recommendations: vi ? "Kho nghề & Gợi ý" : "Career Directory",
+    consultation: vi ? "Tư vấn chuyên gia" : "Expert Consultation",
     enterprise: vi ? "Trải nghiệm doanh nghiệp" : "Enterprise Visits",
     videos: vi ? "Chuyện nghề thật" : "Career Stories",
     report: vi ? "Báo cáo hướng nghiệp" : "Career Report",
