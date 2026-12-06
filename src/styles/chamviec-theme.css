@@ -135,22 +135,26 @@ body {
     }
   }
 
-  /* CHẠM AI floating launcher (App.tsx + ChamAiChatbot.tsx) */
+  /* Đom đóm LUMI floating launcher (App.tsx + ChamAiChatbot.tsx) */
   .cv-ai-fab {
     display: inline-flex;
     align-items: center;
     gap: 10px;
-    min-height: 52px;
-    padding: 0 18px 0 10px;
-    border-radius: 16px;
-    background: var(--md-sys-color-primary);
-    color: var(--md-sys-color-on-primary);
-    box-shadow: var(--md-sys-elevation-level3);
+    min-height: 54px;
+    padding: 6px 18px 6px 8px;
+    border-radius: 9999px;
+    background: #0e3a38;
+    color: #ffffff;
+    border: 1.5px solid rgba(233, 185, 73, 0.55);
+    box-shadow: 0 12px 28px rgba(14, 58, 56, 0.28);
     font-family: var(--font-body);
     font-size: 14px;
     font-weight: 700;
     cursor: pointer;
-    transition: transform 150ms var(--md-sys-motion-easing-standard, ease);
+    transition: transform 150ms var(--md-sys-motion-easing-standard, ease), box-shadow 150ms ease;
+  }
+  .cv-ai-fab:hover {
+    box-shadow: 0 14px 32px rgba(14, 58, 56, 0.36);
   }
   .cv-ai-fab:active {
     transform: scale(0.96);
@@ -159,28 +163,32 @@ body {
     position: relative;
     display: grid;
     place-items: center;
-    width: 34px;
-    height: 34px;
-    border-radius: 12px;
-    background: #fff;
+    width: 40px;
+    height: 40px;
+    border-radius: 9999px;
+    background: #dff2ec;
+    border: 2px solid #e9b949;
+    flex: none;
   }
   .cv-ai-fab__logo img {
-    width: 28px;
-    height: 28px;
-    object-fit: contain;
+    width: 100%;
+    height: 100%;
+    border-radius: 9999px;
+    object-fit: cover;
   }
   .cv-ai-fab__dot {
     position: absolute;
-    top: -3px;
-    right: -3px;
+    bottom: -1px;
+    right: -1px;
     width: 11px;
     height: 11px;
     border-radius: 9999px;
-    background: #f59e0b;
-    border: 2px solid var(--md-sys-color-primary);
+    background: #37d67a;
+    border: 2px solid #0e3a38;
   }
   .cv-ai-fab__label {
     letter-spacing: 0.01em;
+    color: #fff8e6;
   }
 
   .footer-link {

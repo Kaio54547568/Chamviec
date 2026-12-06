@@ -1467,7 +1467,7 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
                               className="cv-btn cv-btn--tonal !min-h-[44px] !px-4 !text-[13px]"
                             >
                               <Sparkles className="w-4 h-4" aria-hidden="true" />
-                              <span>{vi ? 'Hỏi CHẠM AI' : 'Ask CHẠM AI'}</span>
+                              <span>{vi ? 'Hỏi Lumi' : 'Ask Lumi'}</span>
                             </button>
                           )}
                         </div>
@@ -1766,7 +1766,7 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
                                   className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 px-2 py-0.5 rounded border border-amber-200"
                                 >
                                   <Sparkles className="w-2.5 h-2.5" aria-hidden="true" />
-                                  <span>{vi ? 'Hỏi CHẠM AI' : 'Ask CHẠM AI'}</span>
+                                  <span>{vi ? 'Hỏi Lumi' : 'Ask Lumi'}</span>
                                 </button>
                               )}
                             </td>

@@ -14,7 +14,6 @@ import {
   UserRound,
   UserCheck,
   ShieldCheck,
-  Bot,
   LogOut,
   type LucideIcon,
 } from "lucide-react";
@@ -511,13 +510,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onOpenAssistant();
               }}
             >
-              <span className="more-sheet__badge" aria-hidden="true">
-                <Bot size={20} />
+              <span className="more-sheet__badge overflow-hidden bg-[#DFF2EC] border border-[#E9B949]" aria-hidden="true">
+                <img src="/avatar-lumi.webp" alt="" className="w-full h-full object-cover" />
               </span>
               <span className="more-sheet__text">
-                <strong>{vi ? "Hỏi CHẠM AI" : "Ask CHẠM AI"}</strong>
+                <strong>{vi ? "Đom đóm LUMI" : "Ask Firefly LUMI"}</strong>
                 <small>
-                  {vi ? "Trợ lý hướng nghiệp trả lời ngay" : "Your career assistant, on demand"}
+                  {vi ? "Trợ lý AI gợi mở & cung cấp thông tin hướng nghiệp" : "AI assistant for career exploration & info"}
                 </small>
               </span>
             </button>

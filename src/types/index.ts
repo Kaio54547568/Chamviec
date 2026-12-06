@@ -225,6 +225,31 @@ export interface StudentProfile {
   reflections: ReflectionRecord[];
   /** Completed 3D interactive career labs. Strictly separate from RIASEC scores. */
   labCompletions?: LabCompletionRecord[];
+  coachProgress?: CoachProgress | null;
+}
+
+export interface CoachTrialEntry {
+  careerId: string;
+  careerTitle: string;
+  taskTitle: string;
+  choiceIndex: number;
+  choiceLabel: string;
+  feedback: string;
+  fitHint: string;
+  reflectionIndex: number;
+  feeling: string;
+  completedAt: string;
+}
+
+export interface CoachProgress {
+  version: number;
+  updatedAt: string;
+  intake: {
+    careerId: string;
+    motiveIndex: number;
+    barrierIndex: number;
+  } | null;
+  completedCareers: CoachTrialEntry[];
 }
 
 export interface ReflectionRecord {

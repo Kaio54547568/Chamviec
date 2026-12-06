@@ -73,8 +73,8 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({ onBack }) 
           </h1>
           <p className="text-sm leading-relaxed max-w-2xl text-[var(--md-sys-color-on-surface-variant)]">
             {vi
-              ? 'Minh bạch về cách ứng dụng CHẠM VIỆC xử lý dữ liệu học sinh THPT: duyệt tự do ở Chế độ Khách, tài khoản Email/Mật khẩu tùy chọn (Supabase Auth), lưu trữ cục bộ, trợ lý CHẠM AI, biểu mẫu đăng ký và quyền xóa tài khoản.'
-              : 'Transparent overview of how CHẠM VIỆC handles high school student data: free Guest Mode browsing, optional Email/Password accounts (Supabase Auth), on-device storage, CHẠM AI, registration forms, and account deletion.'}
+              ? 'Minh bạch về cách ứng dụng CHẠM VIỆC xử lý dữ liệu học sinh THPT: duyệt tự do ở Chế độ Khách, tài khoản Email/Mật khẩu tùy chọn (Supabase Auth), lưu trữ cục bộ, trợ lý Đom đóm LUMI, biểu mẫu đăng ký và quyền xóa tài khoản.'
+              : 'Transparent overview of how CHẠM VIỆC handles high school student data: free Guest Mode browsing, optional Email/Password accounts (Supabase Auth), on-device storage, Firefly LUMI assistant, registration forms, and account deletion.'}
           </p>
         </div>
 
@@ -108,8 +108,8 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({ onBack }) 
           </div>
           <p className="text-sm text-[var(--md-sys-color-on-surface)] leading-relaxed">
             {vi
-              ? 'Học sinh có thể làm trắc nghiệm RIASEC, thử nghề 3D, tra cứu điểm chuẩn và hỏi CHẠM AI mà không cần đăng nhập; hoặc tạo tài khoản Email/Mật khẩu tùy chọn để đồng bộ hồ sơ & đăng ký giữa Web và Android.'
-              : 'Students can take RIASEC, try 3D labs, browse cutoffs, and chat with CHẠM AI without signing in; or optionally create an Email/Password account to sync profiles and registrations across Web and Android.'}
+              ? 'Học sinh có thể làm trắc nghiệm RIASEC, thử nghề 3D, tra cứu điểm chuẩn và trò chuyện với Đom đóm LUMI mà không cần đăng nhập; hoặc tạo tài khoản Email/Mật khẩu tùy chọn để đồng bộ hồ sơ & đăng ký giữa Web và Android.'
+              : 'Students can take RIASEC, try 3D labs, browse cutoffs, and chat with Firefly LUMI without signing in; or optionally create an Email/Password account to sync profiles and registrations across Web and Android.'}
           </p>
         </div>
 
@@ -170,8 +170,8 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({ onBack }) 
             <code className="bg-[var(--md-sys-color-surface-container)] px-1.5 py-0.5 rounded text-xs break-all">cham_lab_quality</code>,{' '}
             <code className="bg-[var(--md-sys-color-surface-container)] px-1.5 py-0.5 rounded text-xs break-all">cham_viec_ai_reports</code>):{' '}
             {vi
-              ? 'Ngôn ngữ hiển thị, chất lượng đồ họa xưởng 3D và lịch sử các phản hồi CHẠM AI bạn đã báo cáo/ẩn trên thiết bị.'
-              : 'Interface language, 3D lab graphics quality, and local records of CHẠM AI replies you have reported or hidden.'}
+              ? 'Ngôn ngữ hiển thị, chất lượng đồ họa xưởng 3D, nhật ký thử nghề Đom đóm LUMI và các phản hồi AI bạn đã báo cáo/ẩn trên thiết bị.'
+              : 'Interface language, 3D lab graphics quality, local Firefly LUMI coaching journal, and local records of AI replies you have reported or hidden.'}
           </li>
         </ul>
       </section>
@@ -226,7 +226,7 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({ onBack }) 
         </div>
       </section>
 
-      {/* Section 3: CHẠM AI */}
+      {/* Section 3: Đom đóm LUMI */}
       <section className="cv-surface-card p-5 sm:p-7 space-y-3">
         <div className="flex items-center gap-2.5">
           <div className="w-10 h-10 rounded-xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
@@ -234,21 +234,21 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({ onBack }) 
           </div>
           <h2 className="cv-heading text-base sm:text-lg">
             {vi
-              ? '3. Trợ lý CHẠM AI & Google Gemini API'
-              : '3. CHẠM AI Assistant & Google Gemini API'}
+              ? '3. Trợ lý Đom đóm LUMI & Google Gemini API'
+              : '3. Firefly LUMI Assistant & Google Gemini API'}
           </h2>
         </div>
         <p className="text-sm text-[var(--md-sys-color-on-surface)] leading-relaxed">
           {vi
-            ? 'Khi bạn gửi câu hỏi trong CHẠM AI, nội dung câu hỏi, lịch sử trò chuyện gần nhất trong phiên (tối đa 6–10 lượt), ngữ cảnh mục đang xem, ngôn ngữ và các thông số hướng nghiệp không định danh (khối lớp, môn yêu thích, điểm RIASEC, mục đã lưu, khu vực/học phí tham khảo — không gửi tên, email, SĐT hay CCCD) được gửi qua HTTPS tới máy chủ CHẠM VIỆC và chuyển tiếp tới Google Gemini API để tạo câu trả lời. Nội dung chat không được lưu trữ vĩnh viễn thành hồ sơ trò chuyện trên máy chủ.'
-            : 'When you ask CHẠM AI a question, your message, recent in-session history (up to 6–10 turns), active screen context, language, and non-identifying career profile data (grade, favorite subjects, RIASEC scores, saved items, preferred region/budget — never name, email, phone, or ID) are sent over HTTPS to CHẠM VIỆC servers and forwarded to the Google Gemini API to generate guidance. Chat logs are not permanently stored in our server database.'}
+            ? 'Mặc định Đom đóm LUMI hoạt động ở chế độ "Tư vấn theo kịch bản" nội bộ. Chỉ khi bạn tự bật công tắc "Dùng Gemini để tư vấn" và gửi câu hỏi hoặc phản tư, nội dung câu hỏi cùng ngữ cảnh hướng nghiệp không định danh (khối lớp, điểm RIASEC, mục đã lưu, tiến độ thử nghề — tuyệt đối không gửi họ tên, email, SĐT hay CCCD) được gửi qua HTTPS tới máy chủ CHẠM VIỆC và chuyển tiếp tới Google Gemini API để tạo gợi mở. Nội dung trò chuyện không được lưu trữ vĩnh viễn thành hồ sơ trò chuyện trên máy chủ.'
+            : 'By default, Firefly LUMI operates in rule-based guided mode. Only when you explicitly enable "Use Gemini for guidance" and submit a prompt, your message plus non-identifying study context (grade level, RIASEC summary, saved interests, simulation progress — never full name, email, phone, or national ID) are sent over HTTPS to CHẠM VIỆC servers and forwarded to the Google Gemini API. Chat logs are not permanently stored in our server database.'}
         </p>
         <div className="p-4 rounded-2xl bg-[var(--cv-amber-container)] text-[var(--cv-on-amber-container)] text-sm leading-relaxed flex items-start gap-2.5">
           <AlertTriangle className="w-4 h-4 text-[var(--cv-amber)] shrink-0 mt-0.5" />
           <span>
             {vi
-              ? 'Khuyến cáo: Không nhập thông tin cá nhân nhạy cảm (họ tên đầy đủ, số CCCD, số điện thoại, địa chỉ nhà, mật khẩu) vào CHẠM AI. Phản hồi AI chỉ mang tính tham khảo; bạn có thể dùng nút "Báo cáo" trên mỗi tin nhắn AI để gắn cờ hoặc ẩn nội dung chưa phù hợp.'
-              : 'Advisory: Do not enter sensitive personal information (full name, national ID, phone number, home address, passwords) into CHẠM AI. AI responses are for reference only; use the "Report" button on AI messages to flag or hide inaccurate or inappropriate content.'}
+              ? 'Lưu ý vai trò: Lumi là trợ lý AI hỗ trợ gợi mở và cung cấp thông tin, không thay thế chuyên viên hướng nghiệp và không quyết định thay học sinh. Không nhập thông tin cá nhân nhạy cảm (họ tên đầy đủ, số CCCD, số điện thoại, địa chỉ nhà, mật khẩu) vào khung chat; bạn có thể dùng nút "Báo cáo" hoặc "Xóa nhật ký trên thiết bị này" bất cứ lúc nào.'
+              : 'Role Notice: Lumi is an AI assistant providing prompts and information, without replacing career counselors or making decisions for students. Do not enter sensitive personal data (full name, national ID, phone, home address, passwords); you can use "Report" or "Clear journal on this device" anytime.'}
           </span>
         </div>
       </section>
@@ -269,8 +269,8 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({ onBack }) 
           <li>
             <strong className="text-[var(--md-sys-color-ink)]">Google Gemini API (Google LLC):</strong>{' '}
             {vi
-              ? 'Tạo phản hồi tư vấn cho CHẠM AI từ câu hỏi và ngữ cảnh học tập không định danh.'
-              : 'Generates career guidance replies for CHẠM AI from prompts and non-identifying study context.'}
+              ? 'Tạo phản hồi tư vấn cho Đom đóm LUMI từ câu hỏi và ngữ cảnh học tập không định danh (khi người dùng bật chế độ Gemini).'
+              : 'Generates career guidance replies for Firefly LUMI from prompts and non-identifying study context (when Gemini mode is enabled).'}
           </li>
           <li>
             <strong className="text-[var(--md-sys-color-ink)]">Vercel Inc. &amp; Supabase Inc.:</strong>{' '}

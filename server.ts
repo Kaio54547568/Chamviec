@@ -2,6 +2,7 @@ import accountHandler from './api/account.ts';
 import aiReportsHandler from './api/ai-reports.ts';
 import chamAiHandler from './api/cham-ai.ts';
 import chamAiStreamHandler from './api/cham-ai-stream.ts';
+import { coachRouteHandler } from './src/server/coachEndpoint.ts';
 import { batchesHandler, quotaHandler, attemptsHandler, registerHandler } from './src/server/persistentHandlers.ts';
 import { enterpriseAdminHandler, grantCreditHandler, eieHandler } from './src/server/persistentHandlers.ts';
 import express from 'express';
@@ -20,8 +21,6 @@ dotenv.config({ path: path.resolve(process.cwd(), '.env') });
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use(express.json({ limit: '1mb' }));
-
 // CORS configuration (crucial for cross-origin preview, iframes, mobile clients, and Vercel)
 app.use((req, res, next) => {
   res.header('Access-Control-Allow-Origin', '*');
@@ -33,7 +32,31 @@ app.use((req, res, next) => {
   next();
 });
 
-// Unified CHẠM AI endpoints (all powered by the single shared pipeline in chamAiPipeline.ts)
+// Dedicated 12 KB JSON body limit for Đom đóm LUMI / Trợ lý AI đồng hành thử nghề coach endpoint
+app.post(
+  '/api/cham-viec/coach',
+  express.json({ limit: '12kb' }),
+  (err: any, _req: any, res: any, next: any) => {
+    if (!err) return next();
+    if (err.type === 'entity.too.large' || err.status === 413) {
+      return res.status(413).json({
+        ok: false,
+        error: 'PAYLOAD_TOO_LARGE',
+        message: 'Dữ liệu gửi lên vượt quá giới hạn 12 KB.',
+      });
+    }
+    return res.status(400).json({
+      ok: false,
+      error: 'INVALID_JSON',
+      message: 'Dữ liệu JSON không hợp lệ.',
+    });
+  },
+  coachRouteHandler
+);
+
+app.use(express.json({ limit: '1mb' }));
+
+// Unified AI assistant endpoints (powered by the single shared pipeline in chamAiPipeline.ts)
 app.all('/api/cham-ai/stream', chamAiStreamHandler);
 app.all(['/api/cham-ai', '/api/cham-ai/chat'], chamAiHandler);
 app.all('/api/phuong-chat', (req, res) => {

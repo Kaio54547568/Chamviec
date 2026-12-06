@@ -25,6 +25,7 @@ import type {
   AiReportReason,
   AiReportReceipt,
   AiReportSubmission,
+  CoachProgress,
   LabId,
   StudentProfile,
 } from '../types';
@@ -164,6 +165,9 @@ interface ChamAiChatbotProps {
   onClose: () => void;
   onOpen: () => void;
   profile: StudentProfile;
+  userId?: string | null;
+  onSyncCoachProgress?: (coachProgress: CoachProgress | null) => void;
+  onOpenEnterpriseVisits?: () => void;
   currentContext: string;
   initialPrompt?: string | null;
   onClearInitialPrompt?: () => void;
@@ -977,20 +981,28 @@ export const ChamAiChatbot: React.FC<ChamAiChatbotProps> = ({
       {/* FLOATING TRIGGER BUTTON */}
       {!isOpen && (
         <button
+          type="button"
           onClick={onOpen}
           aria-label={
             language === 'vi'
-              ? 'Mở CHẠM AI Trợ lý hướng nghiệp'
-              : 'Open CHẠM AI Career Assistant'
+              ? 'Mở Đom đóm LUMI — Chuyên gia hướng nghiệp AI'
+              : 'Open Firefly LUMI — AI Career Guide'
           }
           className="chat-launcher cv-ai-fab fixed bottom-[calc(84px+env(safe-area-inset-bottom))] right-4 md:bottom-6 md:right-6 z-40"
         >
           <span className="cv-ai-fab__logo">
-            <img src="/logo.png" alt="" width={32} height={32} />
+            <img src="/avatar-lumi.webp" alt="Đom đóm LUMI" width={40} height={40} />
             <span className="cv-ai-fab__dot" aria-hidden="true" />
           </span>
-          <span className="cv-ai-fab__label">CHẠM AI</span>
-          <Sparkles className="w-4 h-4 text-amber-200" aria-hidden="true" />
+          <span className="flex flex-col items-start text-left leading-tight">
+            <span className="cv-ai-fab__label">
+              {language === 'vi' ? 'Đom đóm LUMI' : 'Firefly LUMI'}
+            </span>
+            <span className="hidden sm:block text-[11px] font-medium text-[#DFF2EC]">
+              {language === 'vi' ? 'Hướng nghiệp AI' : 'AI Career Guide'}
+            </span>
+          </span>
+          <Sparkles className="w-4 h-4 text-[#E9B949]" aria-hidden="true" />
         </button>
       )}
 
@@ -1007,18 +1019,17 @@ export const ChamAiChatbot: React.FC<ChamAiChatbotProps> = ({
             {/* Header */}
             <div className="bg-(--md-sys-color-ink) text-white px-3 pb-3 pt-[calc(12px+env(safe-area-inset-top))] sm:pt-3.5 sm:px-4 flex items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-10 h-10 rounded-2xl bg-white p-1 flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-full overflow-hidden bg-[#DFF2EC] border border-[#E9B949] flex items-center justify-center shrink-0">
                   <img
-                    src="/logo.png"
-                    alt=""
-                    aria-hidden="true"
-                    className="w-full h-full object-contain"
+                    src="/avatar-lumi.webp"
+                    alt="Đom đóm LUMI"
+                    className="w-full h-full object-cover"
                   />
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <h3 className="cv-font-display font-bold text-base leading-snug text-white">
-                      CHẠM AI
+                      {language === 'vi' ? 'Đom đóm LUMI' : 'Firefly LUMI'}
                     </h3>
                     <span className="text-[11px] font-semibold bg-(--cv-amber-container) text-(--cv-on-amber-container) px-2 py-0.5 rounded-full leading-snug">
                       {language === 'vi' ? 'Đồng hành hướng nghiệp' : 'Career Companion'}
