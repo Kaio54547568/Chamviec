@@ -283,12 +283,13 @@ export const CATALOG_META_TIMEOUT_MS = 2_500;
  * Active fast + capable Gemini text generation fallback chain:
  * - Primary configured via `GEMINI_MODEL` env var
  * - Optional override fallback chain via `GEMINI_FALLBACK_MODELS` (comma-separated)
- * - Default puts fast + smart Gemini 4 / 3.x Flash models first
+ * - Default puts lowest-latency proven `gemini-3.5-flash-lite` (~1.6-1.9s live) first,
+ *   followed by `gemini-3.8-flash`, `gemini-4-hydrogen`, and `gemini-flash-latest`
  */
 const DEFAULT_GEMINI_FALLBACK_MODELS = [
-  'gemini-4-hydrogen',
   'gemini-3.5-flash-lite',
   'gemini-3.8-flash',
+  'gemini-4-hydrogen',
   'gemini-flash-latest',
 ];
 

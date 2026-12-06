@@ -413,7 +413,7 @@ function getServerGeminiClient() {
   if (!rawKey || rawKey === 'MY_GEMINI_API_KEY') {
     return null;
   }
-  const model = (process.env.GEMINI_MODEL || '').trim() || 'gemini-4-hydrogen';
+  const model = (process.env.GEMINI_MODEL || '').trim() || 'gemini-3.5-flash-lite';
   const ai = new GoogleGenAI({
     apiKey: rawKey,
     httpOptions: {
