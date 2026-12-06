@@ -1,8 +1,13 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { AlertTriangle, ArrowUpRight, CheckCircle2, Sparkles } from 'lucide-react';
 import { useLanguage } from '../../i18n/LanguageContext';
-import { getAvailableLabs, LAB_ACCENTS } from '../../data/labRegistry';
-import type { LabDifficulty, LabId, LabMetadata } from '../../types';
+import {
+  getAvailableLabs,
+  LAB_ACCENTS,
+  LAB_GALLERY_GROUPS,
+  type LabGalleryGroupId,
+} from '../../data/labRegistry';
+import type { LabDifficulty, LabId } from '../../types';
 import './labs.css';
 
 export interface LabGalleryProps {
@@ -11,30 +16,19 @@ export interface LabGalleryProps {
   webglAvailable?: boolean;
 }
 
-type GalleryFilter = 'all' | 'energy_power' | 'tech_engineering' | 'design_bio';
-
-const ENERGY_POWER_LABS: LabId[] = [
-  'industrial_electrical',
-  'hvac_thermal',
-  'solar_energy',
-  'ev_battery_charging',
-];
-const TECH_ENGINEERING_LABS: LabId[] = ['quantum', 'semiconductor', 'automotive', 'circuit'];
-const DESIGN_BIO_LABS: LabId[] = ['architecture', 'agriculture'];
-
-const NEW_LAB_IDS = new Set<LabId>(ENERGY_POWER_LABS);
+const NEW_LAB_IDS = new Set<LabId>([
+  'robotics_automation',
+  'medical_clinical',
+  'network_cybersec',
+  'smart_logistics',
+  'media_studio',
+  'civil_bridge',
+]);
 
 function difficultyLabel(difficulty: LabDifficulty, vi: boolean): string {
   if (difficulty === 'co_ban') return vi ? 'Cơ bản' : 'Intro';
   if (difficulty === 'nang_cao') return vi ? 'Nâng cao' : 'Advanced';
   return vi ? 'Trung bình' : 'Intermediate';
-}
-
-function matchesFilter(lab: LabMetadata, filter: GalleryFilter): boolean {
-  if (filter === 'all') return true;
-  if (filter === 'energy_power') return ENERGY_POWER_LABS.includes(lab.labId);
-  if (filter === 'tech_engineering') return TECH_ENGINEERING_LABS.includes(lab.labId);
-  return DESIGN_BIO_LABS.includes(lab.labId);
 }
 
 export function LabGallery({
@@ -44,40 +38,27 @@ export function LabGallery({
 }: LabGalleryProps) {
   const { language } = useLanguage();
   const vi = language === 'vi';
-  const [filter, setFilter] = useState<GalleryFilter>('all');
+  const [filter, setFilter] = useState<LabGalleryGroupId>('all');
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
   const availableLabs = useMemo(() => getAvailableLabs(), []);
-  const filteredLabs = useMemo(
-    () => availableLabs.filter((lab) => matchesFilter(lab, filter)),
-    [availableLabs, filter],
-  );
+  const filteredLabs = useMemo(() => {
+    if (filter === 'all') return availableLabs;
+    const group = LAB_GALLERY_GROUPS.find((g) => g.id === filter);
+    return availableLabs.filter((lab) => group?.labIds.includes(lab.labId));
+  }, [availableLabs, filter]);
   const completedSet = useMemo(() => new Set(completedLabIds), [completedLabIds]);
 
   const totalStr = String(availableLabs.length).padStart(2, '0');
 
-  const filterOptions: { id: GalleryFilter; label: string; count: number }[] = [
-    {
-      id: 'all',
-      label: vi ? 'Tất cả phòng' : 'All studios',
-      count: availableLabs.length,
-    },
-    {
-      id: 'energy_power',
-      label: vi ? 'Điện, Nhiệt & Năng lượng' : 'Power, HVAC & Energy',
-      count: availableLabs.filter((l) => matchesFilter(l, 'energy_power')).length,
-    },
-    {
-      id: 'tech_engineering',
-      label: vi ? 'Công nghệ & Kỹ thuật' : 'Tech & Engineering',
-      count: availableLabs.filter((l) => matchesFilter(l, 'tech_engineering')).length,
-    },
-    {
-      id: 'design_bio',
-      label: vi ? 'Kiến trúc & Sinh thái' : 'Architecture & Bio',
-      count: availableLabs.filter((l) => matchesFilter(l, 'design_bio')).length,
-    },
-  ];
+  const filterOptions = LAB_GALLERY_GROUPS.map((g) => ({
+    id: g.id,
+    label: vi ? g.labelVi : g.labelEn,
+    count:
+      g.id === 'all'
+        ? availableLabs.length
+        : availableLabs.filter((l) => g.labIds.includes(l.labId)).length,
+  }));
 
   return (
     <section
@@ -147,7 +128,7 @@ export function LabGallery({
       <div
         role="group"
         aria-label={vi ? 'Lọc nhóm phòng thực hành 3D' : 'Filter 3D studio groups'}
-        className="flex flex-wrap gap-2 mb-6"
+        className="lab-gallery-filters"
       >
         {filterOptions.map((opt) => {
           const active = filter === opt.id;
@@ -157,13 +138,10 @@ export function LabGallery({
               key={opt.id}
               aria-pressed={active}
               onClick={() => setFilter(opt.id)}
-              className={`min-h-[40px] px-3.5 py-1.5 rounded-full text-xs font-semibold transition border ${
-                active
-                  ? 'bg-[#84d5ca] text-[#081520] border-[#84d5ca]'
-                  : 'bg-[#132330] text-[#c7d6e2] border-[#ffffff1a] hover:border-[#84d5ca]/60'
-              }`}
+              className={`lab-gallery-chip${active ? ' is-active' : ''}`}
             >
-              {opt.label} ({opt.count})
+              {opt.label}
+              <span className="lab-gallery-chip-count">{opt.count}</span>
             </button>
           );
         })}

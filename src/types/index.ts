@@ -27,7 +27,13 @@ export type LabId =
   | 'industrial_electrical'
   | 'hvac_thermal'
   | 'solar_energy'
-  | 'ev_battery_charging';
+  | 'ev_battery_charging'
+  | 'robotics_automation'
+  | 'medical_clinical'
+  | 'network_cybersec'
+  | 'smart_logistics'
+  | 'media_studio'
+  | 'civil_bridge';
 
 export type LabAvailabilityStatus = 'available' | 'coming_soon';
 export type LabDifficulty = 'co_ban' | 'trung_binh' | 'nang_cao';

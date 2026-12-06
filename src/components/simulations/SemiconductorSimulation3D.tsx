@@ -33,6 +33,9 @@ export const SemiconductorSimulation3D: React.FC<SemiconductorSimulation3DProps>
   const { t, language } = useLanguage();
   const mountRef = useRef<HTMLDivElement>(null);
   const [webglError,setWebglError]=useState(false);
+  const [contextLost, setContextLost] = useState(false);
+  const contextLostRef = useRef(false);
+  contextLostRef.current = contextLost;
 
   // Simulation State
   const [selectedPhase, setSelectedPhase] = useState<ValueChainPhase>('testing');
@@ -501,9 +504,25 @@ export const SemiconductorSimulation3D: React.FC<SemiconductorSimulation3DProps>
 
     // Animation Loop
     const startTime = performance.now();
+    let animActive = true;
+    let isContextLost = false;
+    const handleContextLost = (e: Event) => {
+      e.preventDefault();
+      isContextLost = true;
+      setContextLost(true);
+    };
+    const handleContextRestored = () => {
+      isContextLost = false;
+      setContextLost(false);
+    };
+    domElement.addEventListener('webglcontextlost', handleContextLost, false);
+    domElement.addEventListener('webglcontextrestored', handleContextRestored, false);
+
     const studio = createLabStudio(scene, renderer, camera, mountRef.current!, 'semiconductor');
     const animate = () => {
+      if (!animActive) return;
       animFrameIdRef.current = requestAnimationFrame(animate);
+      if (isContextLost) return;
       const elapsedTime = (performance.now() - startTime) / 1000;
 
       // Smoothly interpolate chip placement, rotation, and robotic probes
@@ -559,7 +578,10 @@ export const SemiconductorSimulation3D: React.FC<SemiconductorSimulation3DProps>
 
     // Clean up
     return () => {
+      animActive = false;
       if (animFrameIdRef.current) cancelAnimationFrame(animFrameIdRef.current);
+      domElement.removeEventListener('webglcontextlost', handleContextLost);
+      domElement.removeEventListener('webglcontextrestored', handleContextRestored);
       domElement.removeEventListener('mousedown', onMouseDown);
       domElement.removeEventListener('touchstart',touchStart);
       domElement.removeEventListener('touchmove',touchMove);
@@ -678,7 +700,7 @@ export const SemiconductorSimulation3D: React.FC<SemiconductorSimulation3DProps>
             ? 'ATE TEST PASSED: Chip hoạt động hoàn hảo! Tần số xung nhịp: 3.2 GHz | Điện áp lõi: 1.05V | Công suất tiêu thụ: 12.4W | Nhiệt độ vận hành: 42°C.'
             : 'ATE TEST PASSED: IC operates within specification! Clock Frequency: 3.2 GHz | Core Voltage: 1.05V | Thermal Power: 12.4W | Operating Temp: 42°C.'
         );
-        if (onComplete) onComplete();
+        if (onComplete && !webglError && !contextLostRef.current) onComplete();
       } else {
         setDiagnosticState('failed');
         setDiagnosticMessage(
@@ -696,139 +718,96 @@ export const SemiconductorSimulation3D: React.FC<SemiconductorSimulation3DProps>
   };
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="MICROELECTRONICS" className="lab-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-2 sm:p-4">
-      <div className="lab-session lab-semiconductor relative w-full max-w-6xl h-[95vh] bg-slate-900 border border-slate-700 rounded-2xl flex flex-col overflow-hidden shadow-2xl">
-        <LabToolbar name="MICROELECTRONICS" onClose={onClose} />
-      {webglError&&<p role="alert" className="lab-webgl-error">{language==='vi'?'Thiết bị không khởi tạo được đồ họa 3D. Bạn vẫn có thể đọc hướng dẫn và sử dụng bảng điều khiển bên dưới. Hãy thử trình duyệt hỗ trợ WebGL để xem mô hình.':'3D graphics are unavailable on this device. Instructions and the control panel remain accessible. Try a WebGL-capable browser to view the model.'}</p>}
-        {/* Top Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-slate-900/90">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center border border-cyan-500/30">
-              <Cpu className="w-6 h-6" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-slate-400">
-                  {language === 'vi' ? 'Kỹ thuật bán dẫn' : 'Semiconductor engineering'}
-                </span>
-              </div>
-              <h2 className="text-lg font-bold text-white">
-                {language === 'vi'
-                  ? 'Đo kiểm & đóng gói vi mạch'
-                  : 'Microchip packaging & testing'}
-              </h2>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-2 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition"
-            title={language === 'vi' ? 'Đóng mô phỏng' : 'Close simulation'}
-          >
-            <X className="w-6 h-6" />
-          </button>
-        </div>
-
-        {/* 4 PHASES VALUE CHAIN SELECTOR */}
-        <div className="grid grid-cols-4 border-b border-slate-800 bg-slate-950 text-xs">
-          <button
-            onClick={() => { setSelectedPhase('design'); setActiveViewMode('testbed'); }}
-            className={`py-3 px-3 text-center border-b-2 transition ${
-              selectedPhase === 'design'
-                ? 'border-cyan-500 text-cyan-400 bg-cyan-950/20 font-bold'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            {language === 'vi' ? '1. Thiết kế' : '1. Design'}
-          </button>
-          <button
-            onClick={() => { setSelectedPhase('fab'); setActiveViewMode('wafer'); }}
-            className={`py-3 px-3 text-center border-b-2 transition ${
-              selectedPhase === 'fab'
-                ? 'border-cyan-500 text-cyan-400 bg-cyan-950/20 font-bold'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            {language === 'vi' ? '2. Chế tạo' : '2. Fabrication'}
-          </button>
-          <button
-            onClick={() => { setSelectedPhase('packaging'); setActiveViewMode('testbed'); }}
-            className={`py-3 px-3 text-center border-b-2 transition ${
-              selectedPhase === 'packaging'
-                ? 'border-cyan-500 text-cyan-400 bg-cyan-950/20 font-bold'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            {language === 'vi' ? '3. Đóng gói' : '3. Packaging'}
-          </button>
-          <button
-            onClick={() => { setSelectedPhase('testing'); setActiveViewMode('testbed'); }}
-            className={`py-3 px-3 text-center border-b-2 transition ${
-              selectedPhase === 'testing'
-                ? 'border-cyan-500 text-cyan-400 bg-cyan-950/20 font-bold'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            {language === 'vi' ? '4. Đo kiểm' : '4. Testing'}
-          </button>
-        </div>
+    <div role="dialog" aria-modal="true" aria-label="MICROELECTRONICS" className="lab-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-0 sm:p-3">
+      <div className="lab-session lab-semiconductor lab-legacy-compact relative w-full max-w-6xl h-[96dvh] rounded-none sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl">
+        <LabToolbar
+          compact
+          name={language === 'vi' ? 'Đo kiểm & Đóng gói Vi mạch' : 'Microchip Packaging & Testing'}
+          infoNote={
+            language === 'vi'
+              ? 'Kéo để xoay 360°, cuộn để thu phóng. Góc đỏ trên socket là vị trí chân số 1 chuẩn; xoay chip sao cho chấm vàng (Pin 1) trùng góc đỏ trước khi hạ vào socket và chạy kiểm thử ATE.'
+              : 'Drag to orbit 360°, scroll to zoom. Align the gold Pin 1 dot on the IC with the red corner marker on the socket before seating the chip and running ATE diagnostics.'
+          }
+          onClose={onClose}
+        />
+        {webglError && <p role="alert" className="lab-webgl-error">{language === 'vi' ? 'Thiết bị không khởi tạo được đồ họa 3D. Bạn vẫn có thể đọc hướng dẫn và sử dụng bảng điều khiển bên dưới. Hãy thử trình duyệt hỗ trợ WebGL để xem mô hình.' : '3D graphics are unavailable on this device. Instructions and the control panel remain accessible. Try a WebGL-capable browser to view the model.'}</p>}
+        {contextLost && <p role="alert" className="lab-webgl-error">{language === 'vi' ? 'Khung đồ họa 3D bị gián đoạn WebGL. Đang chờ khôi phục hoặc hãy tải lại phòng để hoàn thành trải nghiệm 3D.' : '3D WebGL context was lost. Waiting to restore or reopen the studio to record 3D completion.'}</p>}
 
         {/* Main Content Area */}
         <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0 overflow-hidden">
           {/* 3D WebGL Canvas (8 cols on lg) */}
-          <div className="lg:col-span-8 relative bg-slate-950 flex flex-col">
+          <div className="lg:col-span-8 relative bg-[#121820] flex flex-col">
             <div ref={mountRef} className="lab-viewport flex-1 w-full h-full cursor-grab active:cursor-grabbing" />
 
-            {/* In-canvas Guidance Overlay */}
-            <details className="lab-help absolute top-4 left-4 bg-slate-900/90 backdrop-blur-md border border-slate-700/60 p-3 rounded-xl max-w-sm text-xs text-slate-300">
-              <summary className="font-semibold text-cyan-400 cursor-pointer">
-                <Info className="w-4 h-4" /> {language === 'vi' ? 'Hướng dẫn thao tác 3D:' : '3D Controls & Alignment Guide:'}
-              </summary>
-              {language === 'vi' ? (
-                <>
-                  <p>• Kéo chuột để xoay 360° quan sát chân tiếp xúc.</p>
-                  <p>• Lăn chuột để phóng to / thu nhỏ linh kiện.</p>
-                  <p>• 🔴 Góc đỏ trên socket: Vị trí chân số 1 chuẩn.</p>
-                  <p>• 🟡 Chấm vàng trên chip: Điểm khuyết Pin 1 của chip.</p>
-                </>
-              ) : (
-                <>
-                  <p>• Drag to orbit 360° around the contact pins.</p>
-                  <p>• Scroll wheel to zoom in/out on the IC package.</p>
-                  <p>• 🔴 Red Socket Marker: Reference Pin 1 corner.</p>
-                  <p>• 🟡 Gold Chip Dot: IC Package Pin 1 index mark.</p>
-                </>
-              )}
-            </details>
+            {/* Slim Top-Left Status Strip */}
+            <div className="lab-ws-metrics" role="status" aria-live="polite">
+              <span className={`lab-ws-metric lab-ws-metric--${chipRotationDeg === 0 ? 'ok' : 'warn'}`}>
+                <i aria-hidden="true" />
+                <span>Pin 1</span>
+                <b>{chipRotationDeg}°</b>
+              </span>
+              <span className={`lab-ws-metric lab-ws-metric--${isChipPlaced ? 'ok' : 'neutral'}`}>
+                <i aria-hidden="true" />
+                <span>Socket</span>
+                <b>{isChipPlaced ? (language === 'vi' ? 'Đã gắn' : 'Seated') : (language === 'vi' ? 'Đang nhấc' : 'Lifted')}</b>
+              </span>
+              <span className={`lab-ws-metric lab-ws-metric--${probesConnected ? 'ok' : 'neutral'}`}>
+                <i aria-hidden="true" />
+                <span>ATE</span>
+                <b>{probesConnected ? (language === 'vi' ? 'Kết nối' : 'Engaged') : (language === 'vi' ? 'Chờ' : 'Idle')}</b>
+              </span>
+            </div>
 
-            {/* Quick View Switches */}
-            <div className="absolute bottom-4 left-4 flex gap-2">
+            {/* Clean Bottom-Left View & Phase Pills */}
+            <div className="lab-ws-cameras" role="group" aria-label={language === 'vi' ? 'Góc nhìn bán dẫn' : 'Semiconductor views'}>
               <button
-                onClick={() => setActiveViewMode('testbed')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition ${
-                  activeViewMode === 'testbed'
-                    ? 'bg-cyan-600 text-white border-cyan-400'
-                    : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
-                }`}
+                type="button"
+                onClick={() => { setSelectedPhase('testing'); setActiveViewMode('testbed'); }}
+                aria-pressed={activeViewMode === 'testbed'}
+                className={activeViewMode === 'testbed' ? 'is-active' : ''}
               >
-                {language === 'vi' ? 'Bo mạch kiểm thử ATE' : 'ATE Test Loadboard'}
+                {language === 'vi' ? 'Bo mạch ATE' : 'ATE Loadboard'}
               </button>
               <button
-                onClick={() => setActiveViewMode('wafer')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition ${
-                  activeViewMode === 'wafer'
-                    ? 'bg-cyan-600 text-white border-cyan-400'
-                    : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
-                }`}
+                type="button"
+                onClick={() => { setSelectedPhase('fab'); setActiveViewMode('wafer'); }}
+                aria-pressed={activeViewMode === 'wafer'}
+                className={activeViewMode === 'wafer' ? 'is-active' : ''}
               >
-                {language === 'vi' ? 'Phiến Wafer 300mm' : '300mm Silicon Wafer'}
+                {language === 'vi' ? 'Wafer 300mm' : '300mm Wafer'}
               </button>
             </div>
           </div>
 
           {/* Right Control & Diagnostics Panel (4 cols on lg) */}
-          <div className="lg:col-span-4 bg-slate-900/70 border-l border-slate-800 flex flex-col overflow-y-auto p-4 sm:p-5 gap-4">
+          <div className="lg:col-span-4 bg-[#19222c] border-l border-white/[0.08] flex flex-col overflow-y-auto p-4 gap-3">
+            {/* Compact Value-Chain Stage Pills */}
+            <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-[#121820] border border-white/[0.08] text-[11px]">
+              {(
+                [
+                  ['design', 'testbed', language === 'vi' ? '1. Thiết kế' : '1. Design'],
+                  ['fab', 'wafer', language === 'vi' ? '2. Chế tạo' : '2. Fab'],
+                  ['packaging', 'testbed', language === 'vi' ? '3. Đóng gói' : '3. Pack'],
+                  ['testing', 'testbed', language === 'vi' ? '4. Đo kiểm' : '4. Test'],
+                ] as const
+              ).map(([phaseId, mode, label]) => (
+                <button
+                  key={phaseId}
+                  type="button"
+                  onClick={() => { setSelectedPhase(phaseId); setActiveViewMode(mode); }}
+                  className={`py-2 px-1 rounded-xl text-center font-semibold transition ${
+                    selectedPhase === phaseId
+                      ? 'bg-[#0f766e] text-white'
+                      : 'text-[#b6c3cf] hover:text-white'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
             {/* Step-by-step Interactive Tasks */}
-            <div className="bg-slate-800/80 border border-slate-700 rounded-xl p-4">
+            <div className="bg-[#202b38] border border-white/[0.08] rounded-2xl p-4">
               <h3 className="text-sm font-bold text-white flex items-center gap-2 mb-3">
                 <Activity className="w-4 h-4 text-cyan-400" />
                 {language === 'vi' ? 'Nhiệm vụ kiểm thử chip:' : 'IC Testing Checklist:'}

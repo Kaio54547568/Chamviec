@@ -2,28 +2,18 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three';
 import {
   AlertTriangle,
-  Camera,
   CheckCircle2,
-  Eye,
   Fan,
   Flame,
-  Gauge,
-  HelpCircle,
   Info,
-  RefreshCw,
-  RotateCcw,
-  ShieldAlert,
   ShieldCheck,
   Snowflake,
-  Thermometer,
   Wind,
-  Wrench,
-  X,
-  Zap,
 } from 'lucide-react';
 import { beveledBox } from './labGeometry';
 import { createGlowSpriteTexture, createLabStudio } from './labStudio';
-import { LabToolbar } from './LabToolbar';
+import { LabWorkspaceLayout } from './LabWorkspaceLayout';
+import type { LabCameraPreset, LabLegendItem, LabMetricPill, LabStepItem } from './LabWorkspaceLayout';
 import { useLanguage } from '../../i18n/LanguageContext';
 import type { LabCompletionRecord } from '../../types';
 
@@ -52,8 +42,8 @@ interface HvacTelemetry {
 }
 
 const OUTDOOR_TEMP_C = 36.0;
-const BASELINE_INITIAL_KW = 2.85;
-const BASELINE_INITIAL_TEMP = 29.4;
+const BASELINE_INITIAL_KW = 3.33;
+const BASELINE_INITIAL_TEMP = 30.9;
 
 function paintThermostatDisplay(
   canvas: HTMLCanvasElement,
@@ -132,6 +122,7 @@ export const HvacThermalSimulation3D: React.FC<HvacThermalSimulation3DProps> = (
   const [freshAirPct, setFreshAirPct] = useState(35); // Starts too high (hot outdoor load)
 
   // Inspection & guided workflow tracking
+  const [activeStepIndex, setActiveStepIndex] = useState(0);
   const [workOrderAccepted, setWorkOrderAccepted] = useState(false);
   const [tracedStages, setTracedStages] = useState<HvacComponentId[]>([]);
   const [selectedComponent, setSelectedComponent] = useState<HvacComponentId>('evaporator_filter');
@@ -147,8 +138,8 @@ export const HvacThermalSimulation3D: React.FC<HvacThermalSimulation3DProps> = (
   }>({
     tone: 'warning',
     text: vi
-      ? 'Phiếu tiếp nhận sự cố: Phòng học 45 m² đang nóng (~29.4 °C) dù điều hòa chạy hết công suất (~2.85 kW). Hãy truy vết chu trình lạnh, kiểm tra dàn nóng/lọc gió và tối ưu cài đặt!'
-      : 'Service ticket: 45 m² room stays warm (~29.4 °C) while HVAC draws ~2.85 kW. Trace the refrigeration cycle, clear heat-exchange faults, and balance comfort with energy!',
+      ? `Phiếu tiếp nhận sự cố: Phòng học 45 m² đang nóng (${BASELINE_INITIAL_TEMP.toFixed(1)} °C) dù điều hòa chạy hết công suất (${BASELINE_INITIAL_KW.toFixed(2)} kW). Hãy truy vết chu trình lạnh, kiểm tra dàn nóng/lọc gió và tối ưu cài đặt!`
+      : `Service ticket: 45 m² room stays warm (${BASELINE_INITIAL_TEMP.toFixed(1)} °C) while HVAC draws ${BASELINE_INITIAL_KW.toFixed(2)} kW. Trace the refrigeration cycle, clear heat-exchange faults, and balance comfort with energy!`,
   });
 
   // Consistent deterministic educational HVAC model
@@ -312,22 +303,11 @@ export const HvacThermalSimulation3D: React.FC<HvacThermalSimulation3DProps> = (
     };
   }, [systemOn, filterDirty, condenserBlocked, setpointC, fanSpeed, freshAirPct]);
 
-  // 5-Step guided workflow milestones
-  const step1Done = workOrderAccepted;
-  const step2Done = tracedStages.length >= 3;
-  const step3Done = !filterDirty && !condenserBlocked;
-  const step4Done = step3Done && telemetry.isBalancedOptimal;
-  const step5Done = step1Done && step2Done && step3Done && step4Done && stabilityVerified;
-
-  // Android hardware back support
-  useEffect(() => {
-    const onBack = (event: Event) => {
-      event.preventDefault();
-      onClose();
-    };
-    window.addEventListener('chamviec:back', onBack, { capture: true });
-    return () => window.removeEventListener('chamviec:back', onBack, { capture: true });
-  }, [onClose]);
+  // 4-Step uncluttered workflow milestones (LabWorkspaceLayout handles chamviec:back + Escape)
+  const step1Done = tracedStages.length >= 3;
+  const step2Done = !filterDirty && !condenserBlocked;
+  const step3Done = step2Done && telemetry.isBalancedOptimal;
+  const step4Done = step1Done && step2Done && step3Done && stabilityVerified;
 
   // Live snapshot ref for Three.js loop
   const liveRef = useRef({
@@ -338,8 +318,8 @@ export const HvacThermalSimulation3D: React.FC<HvacThermalSimulation3DProps> = (
     fanSpeed: 'low' as FanSpeed,
     freshAirPct: 35,
     airflowM3h: 374,
-    roomTempC: 29.4,
-    powerKw: 2.85,
+    roomTempC: BASELINE_INITIAL_TEMP,
+    powerKw: BASELINE_INITIAL_KW,
     highPressureAlarm: true,
     comfortStatus: 'hot' as 'hot' | 'comfort' | 'overcooled',
     selectedComponent: 'evaporator_filter' as HvacComponentId,
@@ -895,7 +875,7 @@ export const HvacThermalSimulation3D: React.FC<HvacThermalSimulation3DProps> = (
     const thermoCanvas = document.createElement('canvas');
     thermoCanvas.width = 280;
     thermoCanvas.height = 176;
-    paintThermostatDisplay(thermoCanvas, 29.4, 20, 2.85, 'hot', true);
+    paintThermostatDisplay(thermoCanvas, BASELINE_INITIAL_TEMP, 20, BASELINE_INITIAL_KW, 'hot', true);
     const thermoTex = new THREE.CanvasTexture(thermoCanvas);
     thermoTex.colorSpace = THREE.SRGBColorSpace;
     const thermoMesh = registerClickable(
@@ -1346,21 +1326,21 @@ export const HvacThermalSimulation3D: React.FC<HvacThermalSimulation3DProps> = (
   };
 
   const handleVerifyStability = () => {
-    if (!step2Done) {
+    if (!step1Done) {
       setStatusNotice({
         tone: 'warning',
         text: vi
-          ? 'Hãy truy vết ít nhất 3 bước của chu trình lạnh (nhấp trên mô hình 3D hoặc bấm nút 4 bước chu trình) trước khi xác nhận!'
-          : 'Trace at least 3 stages of the refrigeration cycle (click in 3D or use the 4-stage buttons) before verifying!',
+          ? 'Hãy truy vết ít nhất 3 bộ phận trong chu trình lạnh (Bước 1) trước khi xác nhận ổn định!'
+          : 'Trace at least 3 stages of the refrigeration cycle (Step 1) before verifying!',
       });
       return;
     }
-    if (!step3Done) {
+    if (!step2Done) {
       setStatusNotice({
         tone: 'danger',
         text: vi
-          ? 'Còn sự cố cản trở trao đổi nhiệt! Hãy vệ sinh phin lọc gió VÀ gỡ vật che gió dàn nóng.'
-          : 'Heat-exchange faults remain! Clean the air filter AND clear the condenser obstruction.',
+          ? 'Còn sự cố cản trở trao đổi nhiệt! Hãy vệ sinh phin lọc gió VÀ gỡ vật che gió dàn nóng (Bước 2).'
+          : 'Heat-exchange faults remain! Clean the air filter AND clear the condenser obstruction (Step 2).',
       });
       return;
     }
@@ -1368,8 +1348,8 @@ export const HvacThermalSimulation3D: React.FC<HvacThermalSimulation3DProps> = (
       setStatusNotice({
         tone: 'warning',
         text: vi
-          ? `Chưa cân bằng tiện nghi & điện năng: Nhiệt độ phòng cần đạt 24–26 °C (hiện ${telemetry.roomTempC}°C), gió tươi 15–25% (hiện ${freshAirPct}%), và điện năng ≤ 1.85 kW (hiện ${telemetry.powerKw} kW).`
-          : `Comfort–energy balance not met yet: Room must be 24–26 °C (now ${telemetry.roomTempC}°C), fresh air 15–25% (now ${freshAirPct}%), and power ≤ 1.85 kW (now ${telemetry.powerKw} kW).`,
+          ? `Chưa đạt cân bằng: Phòng cần 24–26 °C (hiện ${telemetry.roomTempC}°C), gió tươi 15–25% (${freshAirPct}%) và công suất ≤ 1.85 kW (${telemetry.powerKw} kW).`
+          : `Target not met yet: Room 24–26 °C (now ${telemetry.roomTempC}°C), fresh air 15–25% (${freshAirPct}%), and power ≤ 1.85 kW (${telemetry.powerKw} kW).`,
       });
       return;
     }
@@ -1378,10 +1358,10 @@ export const HvacThermalSimulation3D: React.FC<HvacThermalSimulation3DProps> = (
     setStatusNotice({
       tone: 'success',
       text: vi
-        ? `XÁC NHẬN ỔN ĐỊNH ĐẠT! Phòng đạt ${telemetry.roomTempC}°C (vùng tiện nghi 24–26°C), công suất giảm từ ${BASELINE_INITIAL_KW} kW còn ${telemetry.powerKw} kW (tiết kiệm ~${savedPct}% mô phỏng).`
-        : `STEADY-STATE VERIFIED! Room stabilized at ${telemetry.roomTempC}°C (24–26°C comfort zone), cutting power from ${BASELINE_INITIAL_KW} kW to ${telemetry.powerKw} kW (~${savedPct}% simulated savings).`,
+        ? `ỔN ĐỊNH ĐẠT! Phòng ${telemetry.roomTempC}°C (24–26°C), công suất giảm ${BASELINE_INITIAL_KW} → ${telemetry.powerKw} kW (tiết kiệm ~${savedPct}% mô phỏng).`
+        : `STEADY-STATE VERIFIED! Room ${telemetry.roomTempC}°C (24–26°C), cutting power ${BASELINE_INITIAL_KW} → ${telemetry.powerKw} kW (~${savedPct}% simulated savings).`,
     });
-    if (!webglUnavailable && !completionFiredRef.current && onComplete) {
+    if (!webglUnavailable && !contextLost && !completionFiredRef.current && onComplete) {
       completionFiredRef.current = true;
       onComplete({
         labId: 'hvac_thermal',
@@ -1405,7 +1385,7 @@ export const HvacThermalSimulation3D: React.FC<HvacThermalSimulation3DProps> = (
   const handleSaveReflection = (e: React.FormEvent) => {
     e.preventDefault();
     setReflectionSaved(true);
-    if (!webglUnavailable && onComplete) {
+    if (!webglUnavailable && !contextLost && onComplete) {
       completionFiredRef.current = true;
       onComplete({
         labId: 'hvac_thermal',
@@ -1434,6 +1414,7 @@ export const HvacThermalSimulation3D: React.FC<HvacThermalSimulation3DProps> = (
     setWorkOrderAccepted(false);
     setTracedStages([]);
     setSelectedComponent('evaporator_filter');
+    setActiveStepIndex(0);
     setStabilityVerified(false);
     setReflectionSaved(false);
     completionFiredRef.current = false;
@@ -1441,684 +1422,527 @@ export const HvacThermalSimulation3D: React.FC<HvacThermalSimulation3DProps> = (
     setStatusNotice({
       tone: 'warning',
       text: vi
-        ? 'Đã đặt lại hệ thống HVAC về tình huống sự cố ban đầu (phòng ~29.4 °C, ~2.85 kW).'
-        : 'Reset HVAC system to initial faulted state (~29.4 °C room, ~2.85 kW draw).',
+        ? `Đã đặt lại HVAC về sự cố ban đầu (phòng ${BASELINE_INITIAL_TEMP.toFixed(1)} °C, ${BASELINE_INITIAL_KW.toFixed(2)} kW).`
+        : `Reset HVAC system to initial faulted state (${BASELINE_INITIAL_TEMP.toFixed(1)} °C room, ${BASELINE_INITIAL_KW.toFixed(2)} kW).`,
     });
   };
 
-  const workflowSteps = [
-    { id: 1, done: step1Done, label: vi ? '1. Nhận việc' : '1. Ticket' },
-    { id: 2, done: step2Done, label: vi ? '2. Truy vết 4 bước' : '2. Trace Cycle' },
-    { id: 3, done: step3Done, label: vi ? '3. Bảo trì dàn/lọc' : '3. Fix Faults' },
-    { id: 4, done: step4Done, label: vi ? '4. Cân bằng 24–26°C' : '4. Balance kW' },
-    { id: 5, done: step5Done, label: vi ? '5. Ổn định' : '5. Verified' },
+  const steps: LabStepItem[] = [
+    { id: 'trace', shortLabel: vi ? 'Truy vết 4 bộ phận chu trình lạnh' : 'Trace 4-stage cooling cycle', done: step1Done },
+    { id: 'maintain', shortLabel: vi ? 'Vệ sinh lọc gió & gỡ che dàn nóng' : 'Service filter & clear condenser', done: step2Done },
+    { id: 'balance', shortLabel: vi ? 'Cân bằng tiện nghi & điện năng' : 'Balance comfort & power', done: step3Done },
+    { id: 'verify', shortLabel: vi ? 'Tổng kết & phản tư' : 'Verify & reflect', done: step4Done },
   ];
 
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={vi ? 'Phòng 3D Nhiệt lạnh và HVAC' : 'Thermal & HVAC 3D Lab'}
-      className="lab-backdrop fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 overflow-y-auto"
-    >
-      <div
-        className="lab-session rounded-3xl max-w-6xl w-full flex flex-col overflow-hidden my-auto max-h-[96dvh] text-slate-100"
-        style={{ '--lab-accent': '#38bdf8' } as React.CSSProperties}
-      >
-        <LabToolbar name="THERMAL & HVAC STUDIO" onClose={onClose} />
+  const statusPillValue = !systemOn
+    ? vi ? 'Đã tắt' : 'OFF'
+    : telemetry.highPressureAlarm
+      ? vi ? 'Quá áp dàn nóng' : 'High Pressure'
+      : telemetry.lowAirflowAlarm
+        ? vi ? 'Nghẹt lọc gió' : 'Low Airflow'
+        : telemetry.isBalancedOptimal
+          ? vi ? 'Cân bằng tối ưu' : 'Balanced OK'
+          : vi ? 'Đang tinh chỉnh' : 'Tuning';
 
-        {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-3 border-b border-sky-500/20 bg-slate-950/75">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-sky-500/20 text-sky-300 flex items-center justify-center border border-sky-400/40 shrink-0">
-              <Snowflake className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <span className="text-[10px] sm:text-[11px] font-bold text-sky-300 uppercase tracking-wider block">
-                {vi ? 'KỸ THUẬT NHIỆT LẠNH & HVAC' : 'THERMAL ENGINEERING & HVAC'}
-              </span>
-              <h2 className="text-sm sm:text-lg font-bold text-white truncate">
-                {vi
-                  ? 'Chu trình lạnh nén hơi · Luồng gió & Cân bằng tiện nghi – điện năng'
-                  : 'Vapor-Compression Cycle · Airflow & Comfort–Energy Optimization'}
-              </h2>
-            </div>
-          </div>
+  const statusPillTone: LabMetricPill['tone'] = !systemOn
+    ? 'neutral'
+    : telemetry.highPressureAlarm || telemetry.lowAirflowAlarm
+      ? 'danger'
+      : telemetry.isBalancedOptimal
+        ? 'ok'
+        : 'warn';
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            {!webglUnavailable && (
-              <div className="hidden md:flex items-center gap-1 bg-slate-900/90 p-1 rounded-xl border border-sky-500/25 text-[11px]">
-                {(
-                  [
-                    ['overview', vi ? 'Toàn cảnh' : 'Overview'],
-                    ['outdoor', vi ? 'Dàn nóng' : 'Outdoor'],
-                    ['cycle', vi ? 'Chu trình/AHU' : 'Cycle/AHU'],
-                    ['room', vi ? 'Phòng lạnh' : 'Indoor Room'],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => applyCameraPreset(id)}
-                    className={`px-2.5 py-1 rounded-lg font-semibold transition ${
-                      cameraPreset === id
-                        ? 'bg-sky-500 text-slate-950'
-                        : 'text-slate-300 hover:bg-slate-800'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
+  const metrics: LabMetricPill[] = [
+    {
+      label: vi ? 'Phòng' : 'Room',
+      value: `${telemetry.roomTempC.toFixed(1)} °C`,
+      tone: telemetry.comfortStatus === 'comfort' ? 'ok' : telemetry.comfortStatus === 'hot' ? 'danger' : 'warn',
+    },
+    {
+      label: vi ? 'Công suất' : 'Power',
+      value: `${telemetry.powerKw.toFixed(2)} kW`,
+      tone: telemetry.powerKw <= 1.85 ? 'ok' : telemetry.powerKw > 2.2 ? 'danger' : 'warn',
+    },
+    {
+      label: vi ? 'Trạng thái' : 'Status',
+      value: statusPillValue,
+      tone: statusPillTone,
+    },
+  ];
 
-            <button
-              type="button"
-              onClick={handleResetAll}
-              className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center gap-1.5"
-              title={vi ? 'Đặt lại phòng thí nghiệm' : 'Reset lab'}
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{vi ? 'Đặt lại' : 'Reset'}</span>
-            </button>
+  const cameraPresets: LabCameraPreset[] = [
+    { id: 'overview', label: vi ? 'Toàn cảnh' : 'Overview' },
+    { id: 'outdoor', label: vi ? 'Dàn nóng' : 'Outdoor' },
+    { id: 'cycle', label: vi ? 'Chu trình / AHU' : 'Cycle / AHU' },
+    { id: 'room', label: vi ? 'Phòng lạnh' : 'Indoor' },
+  ];
 
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-2 rounded-xl bg-slate-800 hover:bg-rose-900/60 text-slate-300 hover:text-white"
-              aria-label={vi ? 'Đóng mô phỏng' : 'Close simulation'}
-              title={vi ? 'Đóng' : 'Close'}
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
+  const legend: LabLegendItem[] = [
+    { color: '#ef4444', label: vi ? 'Hơi nóng cao áp' : 'Hot HP Vapor' },
+    { color: '#f59e0b', label: vi ? 'Lỏng ấm' : 'Warm Liquid' },
+    { color: '#22d3ee', label: vi ? 'Lạnh hạ áp / Gió cấp' : 'Cold LP / Supply' },
+  ];
 
-        {/* Units, Assumptions & Safety Banner */}
-        <div className="px-4 sm:px-5 py-2 bg-sky-950/35 border-b border-sky-500/20 flex flex-wrap items-center justify-between gap-2 text-[11px] text-sky-100/90">
-          <span className="flex items-center gap-1.5">
-            <ShieldAlert className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-            <strong>{vi ? 'Giả định giáo dục:' : 'Educational Model:'}</strong>{' '}
+  const calloutClass =
+    statusNotice.tone === 'danger'
+      ? 'bg-rose-950/60 border-rose-500/45 text-rose-100'
+      : statusNotice.tone === 'warning'
+        ? 'bg-amber-950/55 border-amber-500/40 text-amber-100'
+        : statusNotice.tone === 'success'
+          ? 'bg-emerald-950/55 border-emerald-500/40 text-emerald-100'
+          : 'bg-slate-900/80 border-sky-500/30 text-slate-200';
+
+  const activeCallout = (
+    <div role="status" className={`p-3 rounded-xl border text-xs leading-relaxed flex items-start gap-2 ${calloutClass}`}>
+      {statusNotice.tone === 'danger' || statusNotice.tone === 'warning' ? (
+        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
+      ) : statusNotice.tone === 'success' ? (
+        <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
+      ) : (
+        <Info className="w-4 h-4 shrink-0 mt-0.5 text-sky-400" />
+      )}
+      <span>{statusNotice.text}</span>
+    </div>
+  );
+
+  const stepContent = (() => {
+    if (activeStepIndex === 0) {
+      return (
+        <div className="space-y-3">
+          <p className="text-xs text-slate-300 m-0">
             {vi
-              ? 'Phòng 45 m², ngoài trời 36 °C. Các chỉ số bar (mô phỏng), °C, m³/h, kW là mô hình xu hướng — KHÔNG phải phương trình nhiệt động chính xác hay hướng dẫn nạp môi chất thực tế.'
-              : '45 m² room, 36 °C outdoor ambient. Simulated bar, °C, m³/h, and kW illustrate heat-transfer trends — NOT exact thermodynamic calculations or refrigerant charging instructions.'}
-          </span>
-        </div>
-
-        {/* Main Workspace Grid */}
-        <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0 overflow-y-auto">
-          {/* Left 7 Cols: 3D Cutaway Viewport or Accessible Non-3D Fallback */}
-          <div className="lg:col-span-7 flex flex-col bg-slate-950 relative border-b lg:border-b-0 lg:border-r border-slate-800">
-            {webglUnavailable ? (
-              <div className="flex-1 p-5 flex flex-col justify-between gap-4 bg-slate-950">
-                <div role="alert" className="p-3.5 rounded-2xl bg-sky-950/60 border border-sky-500/40 text-xs text-sky-100 space-y-1">
-                  <div className="font-bold flex items-center gap-1.5 text-sky-300">
-                    <AlertTriangle className="w-4 h-4 shrink-0" />
-                    <span>
-                      {vi
-                        ? 'Chế độ thay thế không có đồ họa 3D (WebGL không khả dụng)'
-                        : 'Accessible Non-3D Fallback Mode (WebGL Unavailable)'}
-                    </span>
-                  </div>
-                  <p className="text-sky-100/85">
-                    {vi
-                      ? 'Bạn vẫn có thể truy vết sơ đồ 4 bước chu trình lạnh, xử lý lỗi lọc gió/dàn nóng và tối ưu cài đặt bên phải. Lưu ý: chế độ này KHÔNG đánh dấu hoàn thành phòng 3D.'
-                      : 'You can trace the 4-stage refrigeration diagram, fix heat-exchange faults, and balance settings on the right. Note: this mode does NOT mark the 3D lab as completed.'}
-                  </p>
-                </div>
-
-                {/* Accessible 4-Stage Refrigeration Cycle SVG */}
-                <div className="rounded-2xl border border-slate-800 bg-slate-900/90 p-4 space-y-3">
-                  <div className="text-xs font-bold text-sky-300 uppercase tracking-wider">
-                    {vi ? 'Sơ đồ chu trình lạnh 4 bước & Luồng gió phòng' : '4-Stage Refrigeration Cycle & Room Airflow'}
-                  </div>
-                  <svg viewBox="0 0 640 200" className="w-full h-auto" role="img" aria-label="HVAC 4-stage cycle schematic">
-                    {/* Cycle connecting pipes */}
-                    <path d="M130 60 L260 60" stroke="#ef4444" strokeWidth="5" fill="none" />
-                    <path d="M360 60 L490 60 L490 140" stroke="#f59e0b" strokeWidth="5" fill="none" />
-                    <path d="M440 140 L260 140" stroke="#22d3ee" strokeWidth="5" fill="none" />
-                    <path d="M160 140 L80 140 L80 85" stroke="#38bdf8" strokeWidth="5" fill="none" />
-                    {/* 1. Compressor */}
-                    <rect x="20" y="30" width="115" height="58" rx="10" fill="#1e293b" stroke="#f97316" strokeWidth="2.5" />
-                    <text x="77" y="55" textAnchor="middle" fill="#fff" fontSize="11" fontWeight="bold">1. Máy nén</text>
-                    <text x="77" y="74" textAnchor="middle" fill="#fdba74" fontSize="10">{telemetry.powerKw} kW</text>
-                    {/* 2. Condenser */}
-                    <rect x="260" y="30" width="125" height="58" rx="10" fill="#1e293b" stroke={condenserBlocked ? '#ef4444' : '#f59e0b'} strokeWidth="2.5" />
-                    <text x="322" y="55" textAnchor="middle" fill="#fff" fontSize="11" fontWeight="bold">2. Dàn ngưng</text>
-                    <text x="322" y="74" textAnchor="middle" fill={condenserBlocked ? '#fca5a5' : '#fde047'} fontSize="10">
-                      {telemetry.highPressureBar} bar {condenserBlocked ? '(Bị che!)' : '(Thông thoáng)'}
-                    </text>
-                    {/* 3. Expansion Valve */}
-                    <rect x="440" y="112" width="130" height="56" rx="10" fill="#1e293b" stroke="#22d3ee" strokeWidth="2.5" />
-                    <text x="505" y="137" textAnchor="middle" fill="#fff" fontSize="11" fontWeight="bold">3. Van tiết lưu</text>
-                    <text x="505" y="156" textAnchor="middle" fill="#67e8f9" fontSize="10">Hạ áp → {telemetry.lowPressureBar} bar</text>
-                    {/* 4. Evaporator & Room */}
-                    <rect x="145" y="112" width="150" height="56" rx="10" fill="#1e293b" stroke={filterDirty ? '#f59e0b' : '#10b981'} strokeWidth="2.5" />
-                    <text x="220" y="137" textAnchor="middle" fill="#fff" fontSize="11" fontWeight="bold">4. Dàn lạnh & Phòng</text>
-                    <text x="220" y="156" textAnchor="middle" fill="#a7f3d0" fontSize="10">
-                      {telemetry.roomTempC}°C · {telemetry.airflowM3h} m³/h
-                    </text>
-                  </svg>
-                </div>
-              </div>
-            ) : (
-              <div className="lab-viewport flex-1 min-h-[340px] lg:min-h-[450px] relative" ref={mountRef}>
-                {/* WebGL Context Lost Overlay */}
-                {contextLost && (
-                  <div role="alert" className="absolute inset-0 z-20 bg-slate-950/90 flex flex-col items-center justify-center p-6 text-center gap-3">
-                    <AlertTriangle className="w-8 h-8 text-sky-400" />
-                    <p className="text-sm font-bold text-white">
-                      {vi ? 'Kết nối đồ họa 3D tạm thời bị gián đoạn (WebGL Context Lost)' : '3D Graphics Context Temporarily Lost'}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setContextLost(false);
-                        setSceneEpoch((n) => n + 1);
-                      }}
-                      className="px-4 py-2 rounded-xl bg-sky-500 text-slate-950 font-bold text-xs flex items-center gap-1.5"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      {vi ? 'Khôi phục khung 3D' : 'Restore 3D Viewport'}
-                    </button>
-                  </div>
-                )}
-
-                {/* Top Live Sensor HUD Overlay */}
-                <div className="pointer-events-none absolute top-3 left-3 right-3 flex flex-wrap items-start justify-between gap-2 text-[11px]">
-                  <div className="bg-slate-950/80 backdrop-blur-md border border-sky-500/35 rounded-xl px-3 py-2 space-y-0.5">
-                    <div className="flex items-center gap-1.5 font-bold">
-                      <Thermometer
-                        className={`w-3.5 h-3.5 ${
-                          telemetry.comfortStatus === 'comfort'
-                            ? 'text-emerald-400'
-                            : telemetry.comfortStatus === 'hot'
-                              ? 'text-orange-400'
-                              : 'text-sky-300'
-                        }`}
-                      />
-                      <span className="text-white">{telemetry.roomTempC.toFixed(1)} °C</span>
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] ${
-                          telemetry.comfortStatus === 'comfort'
-                            ? 'bg-emerald-500/20 text-emerald-300'
-                            : telemetry.comfortStatus === 'hot'
-                              ? 'bg-orange-500/20 text-orange-300'
-                              : 'bg-sky-500/20 text-sky-300'
-                        }`}
-                      >
-                        {telemetry.comfortStatus === 'comfort'
-                          ? vi
-                            ? 'Tiện nghi 24–26°C'
-                            : 'Comfort 24–26°C'
-                          : telemetry.comfortStatus === 'hot'
-                            ? vi
-                              ? 'Phòng nóng'
-                              : 'Too Warm'
-                            : vi
-                              ? 'Quá lạnh'
-                              : 'Overcooled'}
-                      </span>
-                    </div>
-                    <div className="font-mono text-[10px] text-slate-300">
-                      {vi ? 'Gió cấp' : 'Supply'}: <strong className="text-cyan-300">{telemetry.supplyTempC.toFixed(1)}°C</strong> ·{' '}
-                      <strong className={telemetry.lowAirflowAlarm ? 'text-amber-300' : 'text-white'}>
-                        {telemetry.airflowM3h} m³/h
-                      </strong>
-                    </div>
-                  </div>
-
-                  <div className="bg-slate-950/80 backdrop-blur-md border border-orange-500/35 rounded-xl px-3 py-2 text-right font-mono text-[10px]">
-                    <div className="flex items-center justify-end gap-1.5 font-bold">
-                      <Zap className="w-3.5 h-3.5 text-amber-400" />
-                      <span className={telemetry.powerKw > 1.85 ? 'text-rose-300' : 'text-emerald-300'}>
-                        {telemetry.powerKw.toFixed(2)} kW
-                      </span>
-                    </div>
-                    <div className="text-slate-300">
-                      HP:{' '}
-                      <strong className={telemetry.highPressureAlarm ? 'text-rose-400' : 'text-amber-300'}>
-                        {telemetry.highPressureBar} bar
-                      </strong>{' '}
-                      · LP: <strong className="text-sky-300">{telemetry.lowPressureBar} bar</strong>{' '}
-                      <span className="text-slate-400">({vi ? 'mô phỏng' : 'sim'})</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Bottom Color Legend + Mobile Camera Presets */}
-                <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2">
-                  <div className="flex md:hidden items-center gap-1 bg-slate-950/85 p-1 rounded-xl border border-sky-500/30 text-[10px]">
-                    {(
-                      [
-                        ['overview', vi ? 'Toàn cảnh' : 'All'],
-                        ['outdoor', vi ? 'Dàn nóng' : 'Out'],
-                        ['cycle', 'AHU'],
-                        ['room', vi ? 'Phòng' : 'Room'],
-                      ] as const
-                    ).map(([id, label]) => (
-                      <button
-                        key={id}
-                        type="button"
-                        onClick={() => applyCameraPreset(id)}
-                        className={`px-2 py-1 rounded-lg font-semibold ${
-                          cameraPreset === id ? 'bg-sky-500 text-slate-950' : 'text-slate-300'
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="hidden sm:flex items-center gap-2.5 bg-slate-950/80 backdrop-blur-md border border-slate-700/80 rounded-xl px-3 py-1 text-[10px] text-slate-300 ml-auto">
-                    <span className="flex items-center gap-1">
-                      <span className="w-2 h-2 rounded-full bg-rose-500" />
-                      {vi ? 'Hơi nóng cao áp' : 'Hot HP Vapor'}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <span className="w-2 h-2 rounded-full bg-amber-400" />
-                      {vi ? 'Lỏng ấm' : 'Warm Liquid'}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <span className="w-2 h-2 rounded-full bg-cyan-400" />
-                      {vi ? 'Lạnh hạ áp / Gió cấp' : 'Cold LP / Supply Air'}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* 5-Step Guided Progress Bar */}
-            <div className="px-3.5 py-2.5 bg-slate-950/95 border-t border-slate-800 grid grid-cols-2 sm:grid-cols-5 gap-1.5 text-[10px]">
-              {workflowSteps.map((s) => (
-                <div
-                  key={s.id}
-                  className={`px-2 py-1.5 rounded-xl border flex items-center gap-1.5 ${
-                    s.done
-                      ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-300 font-semibold'
-                      : 'bg-slate-900 border-slate-800 text-slate-400'
+              ? `Phòng 45 m² hiện đang ${telemetry.roomTempC.toFixed(1)} °C và tiêu tốn ${telemetry.powerKw.toFixed(2)} kW. Chạm từng bộ phận (hoặc nhấp trực tiếp trên mô hình 3D) để truy vết chu trình lạnh.`
+              : `This 45 m² room is currently at ${telemetry.roomTempC.toFixed(1)} °C while drawing ${telemetry.powerKw.toFixed(2)} kW. Select each stage (or click in 3D) to trace the cooling loop.`}
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            {(
+              [
+                ['compressor', vi ? '1. Máy nén' : '1. Compressor', 'outdoor'],
+                ['condenser', vi ? '2. Dàn ngưng' : '2. Condenser', 'outdoor'],
+                ['expansion_valve', vi ? '3. Van tiết lưu' : '3. Expansion Valve', 'cycle'],
+                ['evaporator_filter', vi ? '4. Dàn lạnh & Lọc' : '4. Evaporator & Filter', 'cycle'],
+              ] as const
+            ).map(([id, label, cam]) => {
+              const visited = tracedStages.includes(id);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    handleInspectStage(id);
+                    applyCameraPreset(cam);
+                  }}
+                  className={`min-h-[44px] py-2 px-2.5 rounded-xl border text-left text-xs font-semibold transition flex items-center justify-between gap-1 ${
+                    selectedComponent === id
+                      ? 'bg-sky-500/25 border-sky-400 text-sky-100'
+                      : visited
+                        ? 'bg-emerald-950/40 border-emerald-500/35 text-emerald-200'
+                        : 'bg-slate-900/70 border-slate-700 text-slate-200 hover:bg-slate-800'
                   }`}
                 >
-                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{s.label}</span>
-                </div>
+                  <span className="truncate">{label}</span>
+                  {visited && <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-400" />}
+                </button>
+              );
+            })}
+          </div>
+          <div className="text-[11px] text-slate-400 flex items-center justify-between">
+            <span>{vi ? 'Đã kiểm tra chu trình:' : 'Cycle stages traced:'}</span>
+            <strong className="font-mono text-sky-300">{tracedStages.length}/4 ({vi ? 'cần ≥ 3' : 'need ≥ 3'})</strong>
+          </div>
+          {activeCallout}
+        </div>
+      );
+    }
+
+    if (activeStepIndex === 1) {
+      return (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-slate-300 m-0">
+              {vi
+                ? 'Khắc phục cả 2 cản trở trao đổi nhiệt ở dàn lạnh và dàn nóng.'
+                : 'Clear both heat-exchange faults on the indoor filter and outdoor condenser.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => setSystemOn((prev) => !prev)}
+              className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                systemOn
+                  ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
+                  : 'bg-slate-800 border-slate-600 text-slate-400'
+              }`}
+            >
+              {systemOn ? 'ON' : 'OFF'}
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              handleToggleFilterClean();
+              applyCameraPreset('cycle');
+            }}
+            className={`w-full min-h-[54px] p-3 rounded-xl border text-left transition space-y-0.5 ${
+              filterDirty
+                ? 'bg-amber-950/60 hover:bg-amber-900/65 border-amber-500/50 text-amber-100'
+                : 'bg-emerald-950/45 hover:bg-emerald-900/55 border-emerald-500/45 text-emerald-200'
+            }`}
+          >
+            <div className="font-bold flex items-center gap-2 text-xs">
+              <Wind className="w-4 h-4 shrink-0" />
+              <span>
+                {filterDirty
+                  ? vi ? 'Vệ sinh phin lọc gió bám bụi' : 'Clean Clogged Air Filter'
+                  : vi ? '✓ Phin lọc gió đã sạch' : '✓ Air Filter Cleaned'}
+              </span>
+            </div>
+            <div className="text-[11px] opacity-85 pl-6">
+              {filterDirty
+                ? vi ? `Lưu lượng gió đang tụt còn ${telemetry.airflowM3h} m³/h` : `Airflow restricted to ${telemetry.airflowM3h} m³/h`
+                : vi ? `Gió cấp thông suốt (${telemetry.airflowM3h} m³/h) · Bấm lại để so sánh` : `Airflow restored (${telemetry.airflowM3h} m³/h) · Click to compare`}
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              handleToggleCondenserClear();
+              applyCameraPreset('outdoor');
+            }}
+            className={`w-full min-h-[54px] p-3 rounded-xl border text-left transition space-y-0.5 ${
+              condenserBlocked
+                ? 'bg-rose-950/60 hover:bg-rose-900/65 border-rose-500/50 text-rose-100'
+                : 'bg-emerald-950/45 hover:bg-emerald-900/55 border-emerald-500/45 text-emerald-200'
+            }`}
+          >
+            <div className="font-bold flex items-center gap-2 text-xs">
+              <Flame className="w-4 h-4 shrink-0" />
+              <span>
+                {condenserBlocked
+                  ? vi ? 'Gỡ vật cản che gió dàn nóng' : 'Clear Condenser Obstruction'
+                  : vi ? '✓ Dàn nóng đã thông thoáng' : '✓ Condenser Unblocked'}
+              </span>
+            </div>
+            <div className="text-[11px] opacity-85 pl-6">
+              {condenserBlocked
+                ? vi ? `Áp suất đẩy đang vọt ${telemetry.highPressureBar} bar (mô phỏng)` : `Discharge pressure spiked to ${telemetry.highPressureBar} bar (sim)`
+                : vi ? `Áp suất hạ về ${telemetry.highPressureBar} bar (mô phỏng)` : `Pressure normalized to ${telemetry.highPressureBar} bar (sim)`}
+            </div>
+          </button>
+
+          {activeCallout}
+        </div>
+      );
+    }
+
+    if (activeStepIndex === 2) {
+      return (
+        <div className="space-y-3.5">
+          <p className="text-xs text-slate-300 m-0">
+            {vi
+              ? 'Điều chỉnh Setpoint, quạt cấp và gió tươi để phòng đạt 24–26 °C, gió tươi 15–25% và điện năng ≤ 1.85 kW.'
+              : 'Tune Setpoint, fan speed, and fresh air so Room hits 24–26 °C, fresh air 15–25%, and power ≤ 1.85 kW.'}
+          </p>
+
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-slate-300">{vi ? 'Nhiệt độ cài đặt (Setpoint)' : 'Temperature Setpoint'}</span>
+              <strong className="font-mono text-white">{setpointC} °C</strong>
+            </div>
+            <input
+              type="range"
+              min={18}
+              max={30}
+              step={1}
+              value={setpointC}
+              onChange={(e) => {
+                setSetpointC(Number(e.target.value));
+                setStabilityVerified(false);
+              }}
+              aria-label={vi ? 'Nhiệt độ cài đặt (°C)' : 'Setpoint temperature (°C)'}
+              className="w-full cursor-pointer"
+            />
+            <div className="flex justify-between text-[11px] text-slate-400">
+              <span>18 °C</span>
+              <span className="text-emerald-300">24–25 °C</span>
+              <span>30 °C</span>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-slate-300 flex items-center gap-1.5">
+                <Fan className="w-3.5 h-3.5 text-sky-400" />
+                {vi ? 'Quạt cấp AHU' : 'AHU Supply Fan'}
+              </span>
+              <strong className="font-mono text-sky-300">{telemetry.airflowM3h} m³/h</strong>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {(
+                [
+                  ['low', vi ? 'Thấp' : 'Low'],
+                  ['medium', vi ? 'Trung bình' : 'Medium'],
+                  ['high', vi ? 'Cao' : 'High'],
+                ] as const
+              ).map(([spd, lbl]) => (
+                <button
+                  key={spd}
+                  type="button"
+                  onClick={() => {
+                    setFanSpeed(spd);
+                    setStabilityVerified(false);
+                    applyCameraPreset('room');
+                  }}
+                  className={`min-h-[40px] py-1.5 rounded-xl border text-xs font-semibold transition ${
+                    fanSpeed === spd
+                      ? 'bg-sky-500 text-slate-950 border-sky-400 font-bold'
+                      : 'bg-slate-900/70 border-slate-700 text-slate-200 hover:bg-slate-800'
+                  }`}
+                >
+                  {lbl}
+                </button>
               ))}
             </div>
           </div>
 
-          {/* Right 5 Cols: HVAC Diagnostics, Maintenance & Tuning Controls */}
-          <div className="lg:col-span-5 p-4 space-y-3.5 overflow-y-auto bg-slate-900/85">
-            {/* Live Feedback Notice */}
-            <div
-              role="status"
-              className={`p-3 rounded-2xl border text-xs leading-relaxed flex items-start gap-2 ${
-                statusNotice.tone === 'danger'
-                  ? 'bg-rose-950/75 border-rose-500/50 text-rose-100'
-                  : statusNotice.tone === 'warning'
-                    ? 'bg-amber-950/70 border-amber-500/45 text-amber-100'
-                    : statusNotice.tone === 'success'
-                      ? 'bg-emerald-950/70 border-emerald-500/45 text-emerald-100'
-                      : 'bg-slate-950/85 border-sky-500/30 text-slate-200'
-              }`}
-            >
-              {statusNotice.tone === 'danger' || statusNotice.tone === 'warning' ? (
-                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
-              ) : statusNotice.tone === 'success' ? (
-                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
-              ) : (
-                <Info className="w-4 h-4 shrink-0 mt-0.5 text-sky-400" />
-              )}
-              <span>{statusNotice.text}</span>
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-slate-300">{vi ? 'Tỷ lệ gió tươi (Damper)' : 'Fresh Air Ratio'}</span>
+              <strong className={`font-mono ${telemetry.iaqStatus === 'optimal' ? 'text-emerald-300' : 'text-amber-300'}`}>
+                {freshAirPct}%
+              </strong>
             </div>
-
-            {/* Step 1 & 2: 4-Stage Cycle Trace Buttons */}
-            <div className="p-3 rounded-2xl bg-slate-950/80 border border-sky-500/25 space-y-2 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-sky-300 flex items-center gap-1.5">
-                  <Eye className="w-3.5 h-3.5" />
-                  {vi ? '1–2. Truy vết 4 bước chu trình lạnh' : '1–2. Trace 4-Stage Cooling Cycle'}
-                </span>
-                <span className="font-mono text-[10px] text-slate-400">{tracedStages.length}/4</span>
-              </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                {(
-                  [
-                    ['compressor', vi ? '1. Máy nén' : '1. Compressor', 'outdoor'],
-                    ['condenser', vi ? '2. Dàn ngưng' : '2. Condenser', 'outdoor'],
-                    ['expansion_valve', vi ? '3. Van tiết lưu' : '3. Expansion Valve', 'cycle'],
-                    ['evaporator_filter', vi ? '4. Dàn lạnh & Lọc' : '4. Evaporator & Filter', 'cycle'],
-                  ] as const
-                ).map(([id, label, cam]) => {
-                  const visited = tracedStages.includes(id);
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => {
-                        handleInspectStage(id);
-                        applyCameraPreset(cam);
-                      }}
-                      className={`py-1.5 px-2.5 rounded-xl border text-left text-[11px] font-semibold transition flex items-center justify-between ${
-                        selectedComponent === id
-                          ? 'bg-sky-500/25 border-sky-400 text-sky-200'
-                          : visited
-                            ? 'bg-emerald-950/40 border-emerald-500/35 text-emerald-200'
-                            : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
-                      }`}
-                    >
-                      <span className="truncate">{label}</span>
-                      {visited && <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-400" />}
-                    </button>
-                  );
-                })}
-              </div>
+            <input
+              type="range"
+              min={10}
+              max={40}
+              step={5}
+              value={freshAirPct}
+              onChange={(e) => {
+                setFreshAirPct(Number(e.target.value));
+                setStabilityVerified(false);
+              }}
+              aria-label={vi ? 'Tỷ lệ gió tươi (%)' : 'Fresh air ratio (%)'}
+              className="w-full cursor-pointer"
+            />
+            <div className="flex justify-between text-[11px] text-slate-400">
+              <span>10%</span>
+              <span className="text-emerald-300">15–25%</span>
+              <span>40%</span>
             </div>
+          </div>
 
-            {/* Step 3: Heat-Exchange Fault Maintenance */}
-            <div className="p-3 rounded-2xl bg-slate-950/80 border border-orange-500/30 space-y-2.5 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-orange-300 flex items-center gap-1.5">
-                  <Wrench className="w-3.5 h-3.5" />
-                  {vi ? '3. Khắc phục cản trở trao đổi nhiệt' : '3. Heat-Exchange Fault Maintenance'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setSystemOn((prev) => !prev)}
-                  className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border ${
-                    systemOn
-                      ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
-                      : 'bg-slate-800 border-slate-600 text-slate-400'
-                  }`}
-                >
-                  {systemOn ? 'HVAC: ON' : 'HVAC: OFF'}
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={handleToggleFilterClean}
-                  className={`p-2.5 rounded-xl border text-left transition space-y-1 ${
-                    filterDirty
-                      ? 'bg-amber-950/65 hover:bg-amber-900/70 border-amber-500/50 text-amber-100'
-                      : 'bg-emerald-950/50 hover:bg-emerald-900/60 border-emerald-500/45 text-emerald-200'
-                  }`}
-                >
-                  <div className="font-bold flex items-center gap-1.5 text-[11px]">
-                    <Wind className="w-3.5 h-3.5 shrink-0" />
-                    <span>
-                      {filterDirty
-                        ? vi
-                          ? 'Vệ sinh lọc gió bám bụi'
-                          : 'Clean Dirty Air Filter'
-                        : vi
-                          ? '✓ Lọc gió đã sạch'
-                          : '✓ Air Filter Clean'}
-                    </span>
-                  </div>
-                  <div className="text-[10px] opacity-85">
-                    {filterDirty
-                      ? vi
-                        ? 'Lỗi: Cản gió dàn lạnh (-48% m³/h)'
-                        : 'Fault: Restricted airflow (-48%)'
-                      : vi
-                        ? 'Bấm lại để thử so sánh khi bẩn'
-                        : 'Click again to compare dirty state'}
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleToggleCondenserClear}
-                  className={`p-2.5 rounded-xl border text-left transition space-y-1 ${
-                    condenserBlocked
-                      ? 'bg-rose-950/65 hover:bg-rose-900/70 border-rose-500/50 text-rose-100'
-                      : 'bg-emerald-950/50 hover:bg-emerald-900/60 border-emerald-500/45 text-emerald-200'
-                  }`}
-                >
-                  <div className="font-bold flex items-center gap-1.5 text-[11px]">
-                    <Flame className="w-3.5 h-3.5 shrink-0" />
-                    <span>
-                      {condenserBlocked
-                        ? vi
-                          ? 'Gỡ vật che gió dàn nóng'
-                          : 'Clear Condenser Block'
-                        : vi
-                          ? '✓ Dàn nóng thông thoáng'
-                          : '✓ Condenser Unblocked'}
-                    </span>
-                  </div>
-                  <div className="text-[10px] opacity-85">
-                    {condenserBlocked
-                      ? vi
-                        ? 'Lỗi: Áp suất cao & tốn kW'
-                        : 'Fault: High pressure & kW spike'
-                      : vi
-                        ? 'Bấm lại để thử so sánh khi bị che'
-                        : 'Click again to compare blocked state'}
-                  </div>
-                </button>
-              </div>
+          {telemetry.warnings.length > 0 ? (
+            <div className="p-2.5 rounded-xl bg-amber-950/50 border border-amber-500/35 text-xs text-amber-100">
+              {vi ? telemetry.warnings[0].vi : telemetry.warnings[0].en}
             </div>
-
-            {/* Step 4: Comfort vs Energy Tuning Controls */}
-            <div className="p-3 rounded-2xl bg-slate-950/80 border border-cyan-500/25 space-y-3 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-cyan-300 flex items-center gap-1.5">
-                  <Gauge className="w-3.5 h-3.5" />
-                  {vi ? '4. Tối ưu tiện nghi (24–26 °C) & điện năng' : '4. Comfort (24–26 °C) vs Energy Tuning'}
-                </span>
-                <span className="text-[10px] font-mono text-slate-400">{vi ? 'Mục tiêu ≤ 1.85 kW' : 'Target ≤ 1.85 kW'}</span>
-              </div>
-
-              {/* Setpoint Slider */}
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-slate-300">{vi ? 'Nhiệt độ cài đặt (Setpoint):' : 'Temperature Setpoint:'}</span>
-                  <span className="font-mono font-bold text-white">{setpointC} °C</span>
-                </div>
-                <input
-                  type="range"
-                  min={18}
-                  max={30}
-                  step={1}
-                  value={setpointC}
-                  onChange={(e) => {
-                    setSetpointC(Number(e.target.value));
-                    setStabilityVerified(false);
-                  }}
-                  aria-label={vi ? 'Nhiệt độ cài đặt (°C)' : 'Setpoint temperature (°C)'}
-                  className="w-full cursor-pointer"
-                />
-                <div className="flex justify-between text-[10px] text-slate-400">
-                  <span>18 °C ({vi ? 'tốn điện' : 'high kW'})</span>
-                  <span className="text-emerald-300">24–25 °C</span>
-                  <span>30 °C ({vi ? 'nóng' : 'warm'})</span>
-                </div>
-              </div>
-
-              {/* Fan Speed Selector */}
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-slate-300 flex items-center gap-1">
-                    <Fan className="w-3.5 h-3.5 text-sky-400" />
-                    {vi ? 'Tốc độ quạt cấp AHU:' : 'AHU Supply Fan Speed:'}
-                  </span>
-                  <span className="font-mono font-bold text-sky-300">{telemetry.airflowM3h} m³/h</span>
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(
-                    [
-                      ['low', vi ? 'Thấp' : 'Low'],
-                      ['medium', vi ? 'Trung bình' : 'Medium'],
-                      ['high', vi ? 'Cao' : 'High'],
-                    ] as const
-                  ).map(([spd, lbl]) => (
-                    <button
-                      key={spd}
-                      type="button"
-                      onClick={() => {
-                        setFanSpeed(spd);
-                        setStabilityVerified(false);
-                      }}
-                      className={`py-1.5 rounded-xl border text-xs font-semibold transition ${
-                        fanSpeed === spd
-                          ? 'bg-sky-500 text-slate-950 border-sky-400 font-bold'
-                          : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
-                      }`}
-                    >
-                      {lbl}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Fresh Air Damper Ratio */}
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-slate-300">{vi ? 'Tỷ lệ gió tươi (Fresh Air Damper):' : 'Fresh Air Intake Ratio:'}</span>
-                  <span
-                    className={`font-mono font-bold ${
-                      telemetry.iaqStatus === 'optimal' ? 'text-emerald-300' : 'text-amber-300'
-                    }`}
-                  >
-                    {freshAirPct}%
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={10}
-                  max={40}
-                  step={5}
-                  value={freshAirPct}
-                  onChange={(e) => {
-                    setFreshAirPct(Number(e.target.value));
-                    setStabilityVerified(false);
-                  }}
-                  aria-label={vi ? 'Tỷ lệ gió tươi (%)' : 'Fresh air ratio (%)'}
-                  className="w-full cursor-pointer"
-                />
-                <div className="flex justify-between text-[10px] text-slate-400">
-                  <span>10% ({vi ? 'bí khí' : 'low IAQ'})</span>
-                  <span className="text-emerald-300">15–25% ({vi ? 'khuyến nghị' : 'balanced'})</span>
-                  <span>40% ({vi ? 'tải nóng cao' : 'hot load'})</span>
-                </div>
-              </div>
-
-              {/* Active Warnings List */}
-              {telemetry.warnings.length > 0 && (
-                <div className="space-y-1">
-                  {telemetry.warnings.slice(0, 3).map((w) => (
-                    <div
-                      key={w.code}
-                      className="text-[11px] px-2.5 py-1.5 rounded-xl bg-amber-950/55 border border-amber-500/35 text-amber-200"
-                    >
-                      • {vi ? w.vi : w.en}
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Live Before/After Comparison + Verify Stability Button */}
-              <div className="grid grid-cols-2 gap-2 text-[11px] font-mono pt-0.5">
-                <div className="p-2 rounded-xl bg-slate-900 border border-slate-800">
-                  <div className="text-[10px] text-slate-400">{vi ? 'Trước xử lý' : 'Before Fix'}</div>
-                  <div className="text-orange-300 font-bold">
-                    {BASELINE_INITIAL_TEMP}°C · {BASELINE_INITIAL_KW} kW
-                  </div>
-                </div>
-                <div className="p-2 rounded-xl bg-slate-900 border border-slate-800">
-                  <div className="text-[10px] text-slate-400">{vi ? 'Hiện tại' : 'Current'}</div>
-                  <div className={telemetry.isBalancedOptimal ? 'text-emerald-300 font-bold' : 'text-sky-300 font-bold'}>
-                    {telemetry.roomTempC}°C · {telemetry.powerKw} kW
-                  </div>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleVerifyStability}
-                className={`w-full py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition ${
-                  stabilityVerified
-                    ? 'bg-emerald-600 text-white'
-                    : 'bg-sky-500 hover:bg-sky-400 text-slate-950 font-black'
-                }`}
-              >
-                <ShieldCheck className="w-4 h-4" />
-                <span>
-                  {stabilityVerified
-                    ? vi
-                      ? '✓ Đã xác nhận vận hành ổn định & tiết kiệm'
-                      : '✓ Steady-State Comfort & Energy Verified'
-                    : vi
-                      ? '5. Kiểm tra ổn định hệ thống'
-                      : '5. Verify Steady-State Balance'}
-                </span>
-              </button>
+          ) : (
+            <div className="p-2.5 rounded-xl bg-emerald-950/50 border border-emerald-500/40 text-xs text-emerald-200 font-medium">
+              {vi
+                ? '✓ Đã đạt vùng cân bằng tiện nghi (24–26 °C) và tiết kiệm điện (≤ 1.85 kW)! Chuyển sang Bước 4 để xác nhận.'
+                : '✓ Reached comfort (24–26 °C) and efficiency (≤ 1.85 kW)! Proceed to Step 4 to verify.'}
             </div>
+          )}
+        </div>
+      );
+    }
 
-            {/* Step 5: Kolb Reflection */}
-            <details className="lab-help p-3 rounded-2xl bg-slate-950/70 border border-slate-800 text-xs text-slate-300 space-y-2">
-              <summary className="font-bold text-sky-300 cursor-pointer">
-                <HelpCircle className="w-3.5 h-3.5" />
-                {vi ? 'Tổng kết & Phản tư nghề Nhiệt lạnh – HVAC' : 'Summary & Thermal / HVAC Reflection'}
-              </summary>
-              <p className="text-[11px] text-slate-400 leading-relaxed">
-                {vi
-                  ? 'Trong thực tế, kỹ sư Nhiệt lạnh & vận hành BMS tòa nhà luôn tìm điểm cân bằng giữa tiện nghi nhiệt, chất lượng không khí (gió tươi) và chi phí điện năng — bảo trì lọc gió/dàn ngưng thường giúp tiết kiệm lớn hơn nhiều so với chỉ hạ nhiệt độ cài đặt.'
-                  : 'HVAC and BMS engineers continuously balance occupant comfort, fresh-air ventilation, and energy use — maintaining coils and filters often yields bigger gains than lowering setpoints.'}
-              </p>
-              <form onSubmit={handleSaveReflection} className="space-y-2 pt-1">
-                <textarea
-                  rows={2}
-                  value={reflectionAnswer}
-                  onChange={(e) => setReflectionAnswer(e.target.value)}
-                  placeholder={
-                    vi
-                      ? 'Em rút ra điều gì khi so sánh điện năng trước và sau khi vệ sinh lọc gió, gỡ che dàn nóng và chỉnh setpoint?'
-                      : 'What stood out when comparing energy draw before and after servicing the filter, condenser, and setpoint?'
-                  }
-                  className="w-full rounded-xl bg-slate-900 border border-slate-700 p-2.5 text-xs text-white focus:outline-none focus:border-sky-400"
-                />
-                <div className="flex items-center justify-between gap-2">
-                  {reflectionSaved ? (
-                    <span className="text-emerald-400 font-bold flex items-center gap-1 text-[11px]">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      {webglUnavailable
-                        ? vi
-                          ? 'Đã ghi chú (chế độ không 3D).'
-                          : 'Note recorded (non-3D mode).'
-                        : vi
-                          ? 'Đã lưu phản tư!'
-                          : 'Reflection saved!'}
-                    </span>
-                  ) : (
-                    <span className="text-[10px] text-slate-500">
-                      {vi ? 'Không quy đổi thành điểm RIASEC' : 'Recorded separately from RIASEC'}
-                    </span>
-                  )}
-                  <button
-                    type="submit"
-                    className="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold"
-                  >
-                    {vi ? 'Lưu phản tư' : 'Save Reflection'}
-                  </button>
-                </div>
-              </form>
-            </details>
-
-            {!webglUnavailable && (
-              <div className="flex items-center justify-between text-[10px] text-slate-400 px-1">
-                <span className="flex items-center gap-1">
-                  <Camera className="w-3 h-3 text-sky-400" />
-                  {vi ? 'Đang chọn:' : 'Inspecting:'} <strong className="text-slate-200 uppercase">{selectedComponent}</strong>
-                </span>
-                <span>{vi ? 'Kéo 1 ngón xoay · 2 ngón phóng to' : '1-finger orbit · 2-finger pinch'}</span>
-              </div>
-            )}
+    // Step 3: Verify & Reflect
+    return (
+      <div className="space-y-3">
+        <div className="grid grid-cols-2 gap-2 font-mono text-xs">
+          <div className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-700/70">
+            <div className="text-[11px] text-slate-400">{vi ? 'Ban đầu' : 'Before'}</div>
+            <div className="text-orange-300 font-bold">
+              {BASELINE_INITIAL_TEMP}°C · {BASELINE_INITIAL_KW} kW
+            </div>
+          </div>
+          <div className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-700/70">
+            <div className="text-[11px] text-slate-400">{vi ? 'Hiện tại' : 'Now'}</div>
+            <div className={telemetry.isBalancedOptimal ? 'text-emerald-300 font-bold' : 'text-sky-300 font-bold'}>
+              {telemetry.roomTempC}°C · {telemetry.powerKw} kW
+            </div>
           </div>
         </div>
+
+        <button
+          type="button"
+          onClick={handleVerifyStability}
+          className={`w-full min-h-[44px] py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition ${
+            stabilityVerified
+              ? 'bg-emerald-600 text-white'
+              : 'bg-sky-500 hover:bg-sky-400 text-slate-950'
+          }`}
+        >
+          <ShieldCheck className="w-4 h-4" />
+          <span>
+            {stabilityVerified
+              ? vi ? '✓ Đã xác nhận vận hành ổn định' : '✓ Steady-State Verified'
+              : vi ? 'Xác nhận ổn định hệ thống' : 'Verify Steady-State Balance'}
+          </span>
+        </button>
+
+        {activeCallout}
+
+        <form onSubmit={handleSaveReflection} className="space-y-2 pt-2 border-t border-slate-700/60">
+          <label htmlFor="hvac-reflection" className="block text-xs font-semibold text-sky-300">
+            {vi ? 'Phản tư nghề Nhiệt lạnh – HVAC' : 'Thermal & HVAC Reflection'}
+          </label>
+          <textarea
+            id="hvac-reflection"
+            rows={2}
+            value={reflectionAnswer}
+            onChange={(e) => setReflectionAnswer(e.target.value)}
+            placeholder={
+              vi
+                ? 'Em rút ra điều gì khi so sánh điện năng trước và sau bảo trì lọc gió/dàn nóng?'
+                : 'What stood out comparing power before and after coil/filter maintenance?'
+            }
+            className="w-full rounded-xl bg-slate-900 border border-slate-700 p-2.5 text-xs text-white focus:outline-none focus:border-sky-400"
+          />
+          <div className="flex items-center justify-between gap-2">
+            {reflectionSaved ? (
+              <span className="text-emerald-400 font-semibold flex items-center gap-1 text-xs">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                {webglUnavailable || contextLost
+                  ? vi ? 'Đã ghi chú (chưa hoàn thành 3D)' : 'Saved (3D unavailable)'
+                  : vi ? 'Đã lưu phản tư!' : 'Reflection saved!'}
+              </span>
+            ) : (
+              <span className="text-[11px] text-slate-400">
+                {vi ? 'Lưu riêng, không đổi điểm RIASEC' : 'Saved separately from RIASEC'}
+              </span>
+            )}
+            <button
+              type="submit"
+              className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold"
+            >
+              {vi ? 'Lưu phản tư' : 'Save'}
+            </button>
+          </div>
+        </form>
+      </div>
+    );
+  })();
+
+  const extraDetails = (
+    <div className="space-y-2 font-mono text-xs">
+      <div className="flex justify-between">
+        <span className="text-slate-400">{vi ? 'Nhiệt độ gió cấp' : 'Supply Air Temp'}</span>
+        <strong className="text-cyan-300">{telemetry.supplyTempC.toFixed(1)} °C</strong>
+      </div>
+      <div className="flex justify-between">
+        <span className="text-slate-400">{vi ? 'Lưu lượng gió AHU' : 'AHU Airflow'}</span>
+        <strong className="text-white">{telemetry.airflowM3h} m³/h</strong>
+      </div>
+      <div className="flex justify-between">
+        <span className="text-slate-400">{vi ? 'Áp suất đẩy (mô phỏng)' : 'High Pressure (sim)'}</span>
+        <strong className={telemetry.highPressureAlarm ? 'text-rose-400' : 'text-amber-300'}>
+          {telemetry.highPressureBar} bar
+        </strong>
+      </div>
+      <div className="flex justify-between">
+        <span className="text-slate-400">{vi ? 'Áp suất hút (mô phỏng)' : 'Low Pressure (sim)'}</span>
+        <strong className="text-sky-300">{telemetry.lowPressureBar} bar</strong>
+      </div>
+      <div className="flex justify-between">
+        <span className="text-slate-400">{vi ? 'Đang chọn trên 3D' : 'Selected 3D Stage'}</span>
+        <strong className="text-slate-200 uppercase">{selectedComponent}</strong>
       </div>
     </div>
+  );
+
+  const webglFallback = (
+    <div className="p-5 flex flex-col gap-4 bg-slate-950 min-h-full">
+      <div role="alert" className="p-3.5 rounded-2xl bg-sky-950/60 border border-sky-500/40 text-xs text-sky-100 space-y-1">
+        <div className="font-bold flex items-center gap-1.5 text-sky-300">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>
+            {vi
+              ? 'Chế độ thay thế không có đồ họa 3D (WebGL không khả dụng)'
+              : 'Accessible Non-3D Fallback Mode (WebGL Unavailable)'}
+          </span>
+        </div>
+        <p className="text-sky-100/85 m-0">
+          {vi
+            ? 'Bạn vẫn có thể đọc sơ đồ chu trình lạnh và thực hành các bước bên phải. Chế độ này KHÔNG đánh dấu hoàn thành phòng 3D.'
+            : 'You can inspect the refrigeration schematic and practice on the right. Note: this mode does NOT mark the 3D lab completed.'}
+        </p>
+      </div>
+      <div className="rounded-2xl border border-slate-800 bg-slate-900/90 p-4 space-y-3">
+        <div className="text-xs font-bold text-sky-300 uppercase tracking-wider">
+          {vi ? 'Sơ đồ chu trình lạnh 4 bước & Luồng gió phòng' : '4-Stage Refrigeration Cycle & Room Airflow'}
+        </div>
+        <svg viewBox="0 0 640 200" className="w-full h-auto" role="img" aria-label="HVAC 4-stage cycle schematic">
+          <path d="M130 60 L260 60" stroke="#ef4444" strokeWidth="5" fill="none" />
+          <path d="M360 60 L490 60 L490 140" stroke="#f59e0b" strokeWidth="5" fill="none" />
+          <path d="M440 140 L260 140" stroke="#22d3ee" strokeWidth="5" fill="none" />
+          <path d="M160 140 L80 140 L80 85" stroke="#38bdf8" strokeWidth="5" fill="none" />
+          <rect x="20" y="30" width="115" height="58" rx="10" fill="#1e293b" stroke="#f97316" strokeWidth="2.5" />
+          <text x="77" y="55" textAnchor="middle" fill="#fff" fontSize="11" fontWeight="bold">1. Máy nén</text>
+          <text x="77" y="74" textAnchor="middle" fill="#fdba74" fontSize="10">{telemetry.powerKw} kW</text>
+          <rect x="260" y="30" width="125" height="58" rx="10" fill="#1e293b" stroke={condenserBlocked ? '#ef4444' : '#f59e0b'} strokeWidth="2.5" />
+          <text x="322" y="55" textAnchor="middle" fill="#fff" fontSize="11" fontWeight="bold">2. Dàn ngưng</text>
+          <text x="322" y="74" textAnchor="middle" fill={condenserBlocked ? '#fca5a5' : '#fde047'} fontSize="10">
+            {telemetry.highPressureBar} bar {condenserBlocked ? '(Bị che!)' : '(Thông thoáng)'}
+          </text>
+          <rect x="440" y="112" width="130" height="56" rx="10" fill="#1e293b" stroke="#22d3ee" strokeWidth="2.5" />
+          <text x="505" y="137" textAnchor="middle" fill="#fff" fontSize="11" fontWeight="bold">3. Van tiết lưu</text>
+          <text x="505" y="156" textAnchor="middle" fill="#67e8f9" fontSize="10">Hạ áp → {telemetry.lowPressureBar} bar</text>
+          <rect x="145" y="112" width="150" height="56" rx="10" fill="#1e293b" stroke={filterDirty ? '#f59e0b' : '#10b981'} strokeWidth="2.5" />
+          <text x="220" y="137" textAnchor="middle" fill="#fff" fontSize="11" fontWeight="bold">4. Dàn lạnh & Phòng</text>
+          <text x="220" y="156" textAnchor="middle" fill="#a7f3d0" fontSize="10">
+            {telemetry.roomTempC}°C · {telemetry.airflowM3h} m³/h
+          </text>
+        </svg>
+      </div>
+    </div>
+  );
+
+  return (
+    <LabWorkspaceLayout
+      title={vi ? 'Nhiệt lạnh & HVAC' : 'Thermal & HVAC Studio'}
+      subtitle={
+        vi
+          ? 'Truy vết chu trình lạnh nén hơi, xử lý cản trở trao đổi nhiệt và cân bằng tiện nghi 24–26 °C với điện năng.'
+          : 'Trace the vapor-compression cycle, clear heat-exchange faults, and balance 24–26 °C comfort with kW.'
+      }
+      accentColor="#38bdf8"
+      icon={<Snowflake size={19} />}
+      steps={steps}
+      activeStepIndex={activeStepIndex}
+      onSelectStep={setActiveStepIndex}
+      metrics={metrics}
+      cameraPresets={cameraPresets}
+      activeCamera={cameraPreset}
+      onSelectCamera={(id) => applyCameraPreset(id as CameraPreset)}
+      legend={legend}
+      assumptions={
+        vi
+          ? 'Phòng 45 m², ngoài trời 36 °C, phụ tải nhiệt cơ bản ~4.2 kW. Đơn vị °C, kW, m³/h và bar (mô phỏng) thể hiện xu hướng trao đổi nhiệt giáo dục — không phải phương trình nhiệt động chính xác.'
+          : '45 m² room, 36 °C outdoor ambient, ~4.2 kW sensible gain. °C, kW, m³/h, and simulated bar illustrate educational heat-transfer trends — not exact thermodynamic sizing.'
+      }
+      safetyNote={
+        vi
+          ? 'Mô hình giáo dục hướng nghiệp — KHÔNG phải hướng dẫn tháo lắp hệ thống lạnh hay nạp môi chất thực tế.'
+          : 'Educational career exploration model — NOT real HVAC servicing or refrigerant charging instructions.'
+      }
+      extraDetails={extraDetails}
+      extraDetailsLabel={vi ? 'Cảm biến chi tiết (°C, bar, m³/h)' : 'Detailed Sensors (°C, bar, m³/h)'}
+      useFallback={webglUnavailable}
+      webglFallback={webglFallback}
+      webglLost={contextLost}
+      onRecoverWebgl={() => {
+        setContextLost(false);
+        setSceneEpoch((n) => n + 1);
+      }}
+      onReset={handleResetAll}
+      onClose={onClose}
+      viewportRef={mountRef}
+      stepContent={stepContent}
+      language={language}
+    />
   );
 };
 

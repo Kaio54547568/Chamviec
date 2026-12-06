@@ -4,20 +4,21 @@ import {
   AlertTriangle,
   BatteryCharging,
   CheckCircle2,
-  Compass,
-  Info,
-  Play,
   Pause,
-  RotateCcw,
+  Play,
   ShieldCheck,
-  Sparkles,
   Sun,
-  X,
   Zap,
 } from 'lucide-react';
 import { beveledBox } from './labGeometry';
 import { createGlowSpriteTexture, createLabStudio } from './labStudio';
-import { LabToolbar } from './LabToolbar';
+import {
+  LabWorkspaceLayout,
+  type LabCameraPreset,
+  type LabLegendItem,
+  type LabMetricPill,
+  type LabStepItem,
+} from './LabWorkspaceLayout';
 import { useLanguage } from '../../i18n/LanguageContext';
 
 export interface SolarLabCompletionPayload {
@@ -252,6 +253,7 @@ export const SolarEnergySimulation3D: React.FC<SolarEnergySimulation3DProps> = (
 
   const [webglError, setWebglError] = useState(false);
   const [contextLost, setContextLost] = useState(false);
+  const [activeStep, setActiveStep] = useState(0);
 
   // Initial flawed contractor layout (fault scenario built-in!)
   const [activeZones, setActiveZones] = useState<ZoneId[]>(['A', 'B']);
@@ -1039,6 +1041,7 @@ export const SolarEnergySimulation3D: React.FC<SolarEnergySimulation3DProps> = (
   };
 
   const handleReset = () => {
+    setActiveStep(0);
     setActiveZones(['A', 'B']);
     setPanelsPerZone(4);
     setTiltDeg(42);
@@ -1057,7 +1060,7 @@ export const SolarEnergySimulation3D: React.FC<SolarEnergySimulation3DProps> = (
   };
 
   const handleConfirmCompletion = () => {
-    if (webglError || !telemetry.allTargetsMet) return;
+    if (webglError || contextLost || !telemetry.allTargetsMet) return;
     setAccepted3D(true);
     onComplete?.({
       labId: 'solar_energy',
@@ -1080,9 +1083,9 @@ export const SolarEnergySimulation3D: React.FC<SolarEnergySimulation3DProps> = (
 
   const handleSaveReflection = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!reflectionText.trim()) return;
-    setReflectionSaved(true);
-    if (!webglError && telemetry.allTargetsMet) {
+    if (webglError || contextLost || !reflectionText.trim()) return;
+    if (telemetry.allTargetsMet) {
+      setReflectionSaved(true);
       setAccepted3D(true);
       onComplete?.({
         labId: 'solar_energy',
@@ -1135,606 +1138,424 @@ export const SolarEnergySimulation3D: React.FC<SolarEnergySimulation3DProps> = (
     return vi ? 'Nhấp vào các vùng mái hoặc thiết bị 3D để khảo sát bóng đổ.' : 'Click roof zones or 3D equipment to inspect shading.';
   }, [inspectedItem, telemetry.instantPvKw, vi]);
 
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={vi ? 'Phòng 3D Điện mặt trời và Quản lý năng lượng' : 'Solar Energy & Energy Management 3D Lab'}
-      className="lab-backdrop fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 overflow-y-auto"
-    >
-      <div
-        className="lab-session rounded-3xl max-w-6xl w-full flex flex-col overflow-hidden my-auto max-h-[96dvh] text-slate-100"
-        style={{ '--lab-accent': '#f59e0b' } as React.CSSProperties}
-      >
-        <LabToolbar name={vi ? 'SOLAR & ENERGY STUDIO' : 'SOLAR & ENERGY STUDIO'} onClose={onClose} />
+  const steps: LabStepItem[] = [
+    { id: 'zones', shortLabel: vi ? 'Chọn vùng tránh bóng' : 'Clear Shade Zones', done: telemetry.shadingSolved && !telemetry.areaExceeded },
+    { id: 'angle', shortLabel: vi ? 'Góc, Hướng & BESS' : 'Tilt, Azimuth & BESS', done: telemetry.orientationGood && telemetry.targetCoverageMet && !telemetry.budgetExceeded },
+    { id: 'sun', shortLabel: vi ? 'Quét nắng & Biểu đồ' : 'Daylight & Load Chart', done: hasScrubbedTime },
+    { id: 'verify', shortLabel: vi ? 'Nghiệm thu & Phản tư' : 'Verify & Reflect', done: accepted3D },
+  ];
 
-        {/* Header */}
-        <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-3 border-b border-amber-500/20 bg-slate-950/75">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-amber-500/20 text-amber-300 flex items-center justify-center border border-amber-400/40 shrink-0">
-              <Sun className="w-5 h-5" />
+  const metrics: LabMetricPill[] = [
+    {
+      label: vi ? 'Sản lượng' : 'Yield',
+      value: `${telemetry.dailyYieldKwh} kWh`,
+      tone: telemetry.targetYieldMet ? 'ok' : telemetry.dailyYieldKwh >= 18 ? 'warn' : 'danger',
+    },
+    {
+      label: vi ? 'Đáp ứng tải' : 'Load Cover',
+      value: `${telemetry.loadCoveragePct}%`,
+      tone: telemetry.targetCoverageMet ? 'ok' : telemetry.loadCoveragePct >= 55 ? 'warn' : 'danger',
+    },
+    {
+      label: vi ? 'Chi phí' : 'Sim. Cost',
+      value: `${telemetry.estimatedCostMillion}tr`,
+      tone: telemetry.budgetExceeded ? 'danger' : telemetry.areaExceeded ? 'warn' : 'ok',
+    },
+  ];
+
+  const cameraPresets: LabCameraPreset[] = [
+    { id: 'overview', label: vi ? 'Toàn cảnh' : 'Roof' },
+    { id: 'panels', label: vi ? 'Góc pin' : 'Panels' },
+    { id: 'inverter', label: 'Inverter & BESS' },
+    { id: 'sun', label: vi ? 'Quỹ đạo nắng' : 'Sun Arc' },
+  ];
+
+  const legend: LabLegendItem[] = [
+    { color: '#10b981', label: vi ? 'Vùng thoáng nắng' : 'Clear zone' },
+    { color: '#f97316', label: vi ? 'Vùng bị che bóng' : 'Shaded zone' },
+    { color: '#fde047', label: vi ? 'Dòng điện DC' : 'DC flow' },
+  ];
+
+  const stepContent = (
+    <div className="space-y-3.5 text-sm">
+      {activeStep === 0 && (
+        <>
+          <p className="text-slate-200 leading-relaxed">
+            {vi
+              ? `Gỡ pin khỏi vùng bị che bóng (A, B) và chọn vùng thoáng nắng (C–F) trên mái ${MAX_ROOF_AREA_M2} m² (bấm trực tiếp trên 3D hoặc bên dưới).`
+              : `Remove panels from shaded zones (A, B) and place arrays on clear zones (C–F) within ${MAX_ROOF_AREA_M2} m² (click 3D roof or below).`}
+          </p>
+
+          <div className="grid grid-cols-3 gap-1.5">
+            {ROOF_ZONES.map((z) => {
+              const active = activeZones.includes(z.id);
+              const shaded = z.shadingProfile === 'morning' || z.shadingProfile === 'afternoon';
+              return (
+                <button
+                  type="button"
+                  key={z.id}
+                  aria-pressed={active}
+                  onClick={() => toggleZone(z.id)}
+                  className={`px-2 py-2 rounded-xl border text-left transition text-xs ${
+                    active
+                      ? shaded
+                        ? 'bg-amber-500/25 border-amber-400 text-amber-100'
+                        : 'bg-emerald-500/20 border-emerald-400 text-emerald-100'
+                      : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+                  }`}
+                >
+                  <div className="font-bold flex items-center justify-between">
+                    <span>{vi ? `Vùng ${z.id}` : `Zone ${z.id}`}</span>
+                    <span className="text-[10px]">{active ? 'ON' : 'OFF'}</span>
+                  </div>
+                  <div className="text-[10px] opacity-80 truncate">
+                    {z.shadingProfile === 'morning'
+                      ? vi ? 'Bóng sáng' : 'AM shade'
+                      : z.shadingProfile === 'afternoon'
+                        ? vi ? 'Bóng chiều' : 'PM shade'
+                        : vi ? 'Thoáng nắng' : 'Clear sun'}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex justify-between text-xs">
+              <label htmlFor="solar-panels-per-zone" className="text-slate-300">
+                {vi ? 'Số tấm / vùng' : 'Panels / zone'} ({telemetry.totalPanels} {vi ? 'tấm' : 'panels'} · {telemetry.areaUsedM2}/{MAX_ROOF_AREA_M2} m²)
+              </label>
+              <strong className="font-mono text-amber-300">{panelsPerZone}</strong>
             </div>
-            <div className="min-w-0">
-              <span className="text-[10px] sm:text-[11px] font-bold text-amber-300 uppercase tracking-wider block">
-                {vi ? 'NĂNG LƯỢNG TÁI TẠO & QUẢN LÝ NĂNG LƯỢNG' : 'RENEWABLE ENERGY & PV SYSTEM DESIGN'}
+            <input
+              id="solar-panels-per-zone"
+              type="range"
+              min={2}
+              max={4}
+              step={1}
+              value={panelsPerZone}
+              onChange={(e) => setPanelsPerZone(Number(e.target.value))}
+              className="w-full cursor-pointer"
+            />
+          </div>
+
+          {(telemetry.hasShadedZone || telemetry.areaExceeded || activeZones.length === 0) && (
+            <div role="status" className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-400/35 text-xs text-rose-100 flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 text-rose-300 shrink-0 mt-0.5" />
+              <span>
+                {activeZones.length === 0
+                  ? vi ? 'Chưa lắp tấm pin nào. Hãy chọn ít nhất 3 vùng thoáng nắng (C–F).' : 'No arrays placed. Pick at least 3 clear zones (C–F).'
+                  : telemetry.hasShadedZone
+                    ? vi ? `Che bóng gây tổn thất -${telemetry.shadingLossPct}% (Vùng A/B). Hãy gỡ A, B và chuyển sang C, D, E, F.` : `Shading loss -${telemetry.shadingLossPct}% (Zones A/B). Move arrays to clear zones C–F.`
+                    : vi ? `Vượt diện tích mái (${telemetry.areaUsedM2} > ${MAX_ROOF_AREA_M2} m²). Giảm số tấm hoặc vùng.` : `Exceeds roof area (${telemetry.areaUsedM2} > ${MAX_ROOF_AREA_M2} m²). Reduce panels or zones.`}
               </span>
-              <h2 className="text-sm sm:text-lg font-bold text-white truncate">
-                {vi
-                  ? 'Phòng 3D Điện mặt trời Mái nhà & Cân bằng Phụ tải'
-                  : 'Rooftop Solar PV & Energy Load Management 3D Lab'}
-              </h2>
             </div>
+          )}
+        </>
+      )}
+
+      {activeStep === 1 && (
+        <>
+          <p className="text-slate-200 leading-relaxed">
+            {vi
+              ? `Chỉnh góc nghiêng tối ưu cho Việt Nam (~15°), hướng Nam và bật lưu trữ BESS trong ngân sách ≤ ${MAX_BUDGET_MILLION_VND} triệu.`
+              : `Tune tilt angle (~15° for Vietnam), face South, and enable BESS storage within ≤ ${MAX_BUDGET_MILLION_VND}M VND.`}
+          </p>
+
+          <div className="space-y-1">
+            <div className="flex justify-between text-xs">
+              <label htmlFor="solar-tilt" className="text-slate-200 font-semibold">
+                {vi ? 'Góc nghiêng khung pin (Tilt)' : 'Panel Tilt Angle'}
+              </label>
+              <span className={`font-mono font-bold ${tiltDeg >= 10 && tiltDeg <= 22 ? 'text-emerald-300' : 'text-amber-300'}`}>
+                {tiltDeg}°
+              </span>
+            </div>
+            <input
+              id="solar-tilt"
+              type="range"
+              min={0}
+              max={45}
+              step={1}
+              value={tiltDeg}
+              onChange={(e) => setTiltDeg(Number(e.target.value))}
+              className="w-full cursor-pointer"
+            />
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="hidden md:flex items-center gap-1 bg-slate-900/90 p-1 rounded-xl border border-amber-500/25 text-[11px]">
-              {(
-                [
-                  ['overview', vi ? 'Toàn cảnh mái' : 'Roof Overview'],
-                  ['panels', vi ? 'Góc pin & Bóng' : 'Panels & Shade'],
-                  ['inverter', vi ? 'Inverter & BESS' : 'Inverter & BESS'],
-                  ['sun', vi ? 'Quỹ đạo nắng' : 'Sun Arc'],
-                ] as const
-              ).map(([id, label]) => (
-                <button
-                  type="button"
-                  key={id}
-                  onClick={() => applyCameraPreset(id)}
-                  className={`px-2.5 py-1 rounded-lg font-semibold ${
-                    cameraPreset === id ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:bg-slate-800'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
+          <div className="grid grid-cols-3 gap-1.5">
+            {AZIMUTH_OPTIONS.map((opt) => (
+              <button
+                type="button"
+                key={opt.id}
+                onClick={() => setAzimuth(opt.id)}
+                className={`px-2 py-1.5 rounded-xl border text-xs font-semibold transition ${
+                  azimuth === opt.id
+                    ? 'bg-amber-400 border-amber-300 text-slate-950'
+                    : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+                }`}
+              >
+                {vi ? opt.labelVi.split(' (')[0] : opt.labelEn.split(' (')[0]}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white/5 border border-white/10">
+            <div className="flex items-center gap-2">
+              <BatteryCharging className={`w-4 h-4 ${bessEnabled ? 'text-emerald-400' : 'text-slate-400'}`} />
+              <div className="text-xs">
+                <div className="font-semibold text-white">
+                  {vi ? `Pin lưu trữ BESS (${BESS_CAPACITY_KWH} kWh)` : `BESS Battery (${BESS_CAPACITY_KWH} kWh)`}
+                </div>
+                <div className="text-[11px] text-slate-400">
+                  {vi ? `+${BESS_COST_MILLION_VND}tr · Cấp điện buổi tối` : `+${BESS_COST_MILLION_VND}M · Evening backup`}
+                </div>
+              </div>
             </div>
             <button
               type="button"
-              onClick={handleReset}
-              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200"
-              title={vi ? 'Đặt lại khảo sát' : 'Reset survey'}
-              aria-label={vi ? 'Đặt lại khảo sát' : 'Reset survey'}
+              role="switch"
+              aria-checked={bessEnabled}
+              onClick={() => setBessEnabled((v) => !v)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold ${
+                bessEnabled ? 'bg-emerald-400 text-slate-950' : 'bg-slate-800 text-slate-300 border border-white/15'
+              }`}
             >
-              <RotateCcw className="w-4 h-4" />
+              {bessEnabled ? (vi ? 'Bật' : 'ON') : vi ? 'Tắt' : 'OFF'}
             </button>
+          </div>
+
+          {telemetry.budgetExceeded && (
+            <div role="status" className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-400/35 text-xs text-rose-100 flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-300" />
+              <span>
+                {vi
+                  ? `Vượt ngân sách (${telemetry.estimatedCostMillion} > ${MAX_BUDGET_MILLION_VND}tr). Hãy quay lại Bước 1 giữ 3 vùng × 4 tấm (6,6 kWp).`
+                  : `Over budget (${telemetry.estimatedCostMillion} > ${MAX_BUDGET_MILLION_VND}M). Go back to Step 1 and use 3 zones × 4 panels (6.6 kWp).`}
+              </span>
+            </div>
+          )}
+        </>
+      )}
+
+      {activeStep === 2 && (
+        <>
+          <p className="text-slate-200 leading-relaxed">
+            {vi
+              ? 'Kéo thanh giờ nắng (06:00–18:00) để quan sát bóng đổ chuyển động trên mái 3D và đối chiếu đường phát điện PV với phụ tải.'
+              : 'Scrub daylight hours (06:00–18:00) to inspect real-time shadows on the 3D roof and compare PV generation against building load.'}
+          </p>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <label htmlFor="solar-time" className="text-slate-200 font-semibold">
+                {vi ? 'Thời điểm trong ngày:' : 'Time of day:'}{' '}
+                <span className="font-mono text-amber-300">{formatTime(timeOfDay)}</span>
+              </label>
+              <button
+                type="button"
+                onClick={() => setAutoPlayDay((p) => !p)}
+                className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-amber-300 text-xs font-bold inline-flex items-center gap-1"
+              >
+                {autoPlayDay ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+                {autoPlayDay ? (vi ? 'Dừng' : 'Pause') : vi ? 'Chạy ngày' : 'Play'}
+              </button>
+            </div>
+            <input
+              id="solar-time"
+              type="range"
+              min={6}
+              max={18}
+              step={0.25}
+              value={timeOfDay}
+              onChange={(e) => {
+                setAutoPlayDay(false);
+                setHasScrubbedTime(true);
+                setTimeOfDay(Number(e.target.value));
+              }}
+              className="w-full cursor-pointer"
+            />
+            <div className="flex justify-between text-[11px] font-mono text-slate-400">
+              <span>PV: <strong className="text-amber-300">{telemetry.instantPvKw} kW</strong></span>
+              <span>{vi ? 'Tải:' : 'Load:'} <strong className="text-cyan-300">{telemetry.instantLoadKw} kW</strong></span>
+              <span>{vi ? 'Che bóng:' : 'Shade:'} <strong className={telemetry.shadingLossPct >= 5 ? 'text-rose-300' : 'text-emerald-300'}>-{telemetry.shadingLossPct}%</strong></span>
+            </div>
+          </div>
+
+          {/* Compact Hourly PV vs Load Bar Chart */}
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-[11px] text-slate-400">
+              <span className="flex items-center gap-1">
+                <Zap className="w-3 h-3 text-amber-400" />
+                {vi ? 'PV (vàng) vs Phụ tải (xanh) 06:00–21:00' : 'PV (amber) vs Load (cyan) 06:00–21:00'}
+              </span>
+              <span className="font-mono">kW</span>
+            </div>
+            <div className="grid grid-cols-16 gap-0.5 h-16 items-end bg-slate-900/90 p-1.5 rounded-xl border border-white/10">
+              {telemetry.hourly.map((pt) => {
+                const maxKw = Math.max(5.5, telemetry.capacityKwp);
+                const pvH = Math.min(100, Math.round((pt.pvKw / maxKw) * 100));
+                const loadH = Math.min(100, Math.round((pt.loadKw / maxKw) * 100));
+                const isCurrent = Math.floor(timeOfDay) === pt.hour;
+                return (
+                  <div
+                    key={pt.hour}
+                    title={`${pt.hour}:00 · PV ${pt.pvKw} kW · Load ${pt.loadKw} kW`}
+                    className={`h-full flex items-end justify-center gap-[1px] rounded-sm ${isCurrent ? 'bg-white/15' : ''}`}
+                  >
+                    <div className="w-1.5 bg-amber-400 rounded-t-sm" style={{ height: `${Math.max(3, pvH)}%` }} />
+                    <div className="w-1 bg-cyan-400 rounded-t-sm" style={{ height: `${Math.max(5, loadH)}%` }} />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </>
+      )}
+
+      {activeStep === 3 && (
+        <form onSubmit={handleSaveReflection} className="space-y-3">
+          <div className="space-y-1.5 text-xs">
+            <div className={`p-2 rounded-lg flex items-center gap-2 ${telemetry.shadingSolved ? 'bg-emerald-500/15 text-emerald-200' : 'bg-white/5 text-slate-400'}`}>
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              <span>{vi ? `Tổn thất che bóng < 5% (hiện tại: ${telemetry.shadingLossPct}%)` : `Shading loss < 5% (now: ${telemetry.shadingLossPct}%)`}</span>
+            </div>
+            <div className={`p-2 rounded-lg flex items-center gap-2 ${telemetry.orientationGood ? 'bg-emerald-500/15 text-emerald-200' : 'bg-white/5 text-slate-400'}`}>
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              <span>{vi ? `Góc nghiêng 10–22° & hướng Nam (${tiltDeg}°)` : `Tilt 10–22° & South-facing (${tiltDeg}°)`}</span>
+            </div>
+            <div className={`p-2 rounded-lg flex items-center gap-2 ${telemetry.targetYieldMet && telemetry.targetCoverageMet ? 'bg-emerald-500/15 text-emerald-200' : 'bg-white/5 text-slate-400'}`}>
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              <span>{vi ? `≥ ${TARGET_DAILY_LOAD_KWH} kWh/ngày & ≥ ${TARGET_COVERAGE_PCT}% tải (${telemetry.dailyYieldKwh} kWh · ${telemetry.loadCoveragePct}%)` : `≥ ${TARGET_DAILY_LOAD_KWH} kWh/day & ≥ ${TARGET_COVERAGE_PCT}% load (${telemetry.dailyYieldKwh} kWh · ${telemetry.loadCoveragePct}%)`}</span>
+            </div>
+            <div className={`p-2 rounded-lg flex items-center gap-2 ${telemetry.constraintsMet ? 'bg-emerald-500/15 text-emerald-200' : 'bg-rose-500/15 text-rose-200'}`}>
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              <span>{vi ? `≤ ${MAX_ROOF_AREA_M2} m² & ≤ ${MAX_BUDGET_MILLION_VND}tr (${telemetry.areaUsedM2} m² · ${telemetry.estimatedCostMillion}tr)` : `≤ ${MAX_ROOF_AREA_M2} m² & ≤ ${MAX_BUDGET_MILLION_VND}M (${telemetry.areaUsedM2} m² · ${telemetry.estimatedCostMillion}M)`}</span>
+            </div>
+          </div>
+
+          <textarea
+            rows={2}
+            value={reflectionText}
+            onChange={(e) => setReflectionText(e.target.value)}
+            placeholder={
+              vi
+                ? 'Phản tư: Điều gì làm em bất ngờ khi cân đối diện tích mái, bóng đổ, BESS và chi phí?'
+                : 'Reflection: What surprised you when balancing roof area, shading, BESS, and cost?'
+            }
+            className="w-full rounded-xl bg-slate-900/90 border border-white/15 p-2.5 text-xs text-white focus:outline-none focus:border-amber-400"
+          />
+
+          <button
+            type="button"
+            disabled={!telemetry.allTargetsMet || webglError || contextLost}
+            onClick={handleConfirmCompletion}
+            className="w-full py-2.5 px-4 rounded-xl bg-emerald-400 hover:bg-emerald-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-xs font-bold inline-flex items-center justify-center gap-1.5"
+          >
+            <ShieldCheck className="w-4 h-4" />
+            {accepted3D
+              ? vi ? 'Đã nghiệm thu & lưu hồ sơ ✓' : 'Verified & Saved ✓'
+              : vi ? 'Nghiệm thu đạt mục tiêu' : 'Verify Design & Save'}
+          </button>
+          {reflectionSaved && (
+            <p className="text-[11px] text-emerald-300 text-center">
+              {vi ? 'Đã lưu phản tư (tách biệt với điểm RIASEC).' : 'Reflection saved separately from RIASEC scores.'}
+            </p>
+          )}
+        </form>
+      )}
+    </div>
+  );
+
+  const webglFallback = (
+    <div role="alert" className="p-5 space-y-3 text-slate-200 max-w-xl mx-auto">
+      <div className="font-bold text-amber-300 flex items-center gap-2 text-sm">
+        <AlertTriangle className="w-4 h-4 shrink-0" />
+        <span>
+          {vi
+            ? 'Chế độ thay thế không dùng WebGL 3D (không đánh dấu hoàn thành 3D)'
+            : 'Non-3D Accessible Fallback Mode (3D completion not recorded)'}
+        </span>
+      </div>
+      <p className="text-xs text-slate-300 leading-relaxed">
+        {vi
+          ? 'Thiết bị không hỗ trợ WebGL 3D. Em vẫn có thể thực hành chọn vùng mái (C–F tránh bóng bồn nước & tum thang), chỉnh góc nghiêng/hướng Nam và bật BESS ở bảng bên phải.'
+          : 'WebGL 3D is unavailable. You can still select clear rooftop zones C–F, tune tilt/azimuth, and enable BESS on the right panel.'}
+      </p>
+      <div className="grid grid-cols-3 gap-2 text-xs">
+        {ROOF_ZONES.map((z) => {
+          const on = activeZones.includes(z.id);
+          const shaded = z.shadingProfile === 'morning' || z.shadingProfile === 'afternoon';
+          return (
             <button
               type="button"
-              onClick={onClose}
-              className="p-2 rounded-xl bg-slate-800 hover:bg-rose-900/60 text-slate-300 hover:text-white"
-              title={vi ? 'Đóng' : 'Close'}
-              aria-label={vi ? 'Đóng phòng mô phỏng' : 'Close simulation'}
+              key={z.id}
+              onClick={() => toggleZone(z.id)}
+              className={`p-2 rounded-xl border text-left ${
+                on
+                  ? shaded
+                    ? 'bg-rose-500/20 border-rose-400 text-rose-100'
+                    : 'bg-emerald-500/20 border-emerald-400 text-emerald-100'
+                  : 'bg-slate-900 border-white/15 text-slate-300'
+              }`}
             >
-              <X className="w-5 h-5" />
+              <div className="font-bold">{vi ? `Vùng ${z.id}` : `Zone ${z.id}`}</div>
+              <div className="text-[10px] opacity-85">{shaded ? (vi ? 'Có bóng' : 'Shaded') : vi ? 'Thoáng nắng' : 'Clear'}</div>
             </button>
-          </div>
-        </div>
-
-        {/* Main Workspace */}
-        <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0 overflow-y-auto">
-          {/* Left 7 Cols: 3D Rooftop Viewport */}
-          <div className="lg:col-span-7 flex flex-col bg-slate-950 relative border-b lg:border-b-0 lg:border-r border-amber-500/20">
-            <div className="lab-viewport flex-1 min-h-[340px] lg:min-h-[460px] relative" ref={mountRef}>
-              {webglError && (
-                <div role="alert" className="lab-webgl-error space-y-2.5">
-                  <div className="font-bold text-amber-300 flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4 shrink-0" />
-                    <span>
-                      {vi
-                        ? 'Chế độ thay thế không dùng WebGL 3D (không đánh dấu hoàn thành 3D)'
-                        : 'Non-3D Accessible Fallback Mode (3D completion not recorded)'}
-                    </span>
-                  </div>
-                  <p className="text-xs leading-relaxed">
-                    {vi
-                      ? 'Thiết bị hiện không khởi tạo được đồ họa 3D WebGL. Bạn vẫn có thể thực hành bài toán chọn vùng mái (C, D, E, F tránh bóng bồn nước & tum thang), tối ưu góc nghiêng/hướng Nam và cân đối BESS ở bảng bên phải.'
-                      : 'WebGL 3D rendering is unavailable on this device. You can still practice rooftop zone placement (clear zones C–F away from water tank & bulkhead shadows), tilt/azimuth tuning, and BESS sizing on the right panel.'}
-                  </p>
-                  <div className="grid grid-cols-3 gap-2 pt-1 text-[11px]">
-                    {ROOF_ZONES.map((z) => {
-                      const on = activeZones.includes(z.id);
-                      const shaded = z.shadingProfile === 'morning' || z.shadingProfile === 'afternoon';
-                      return (
-                        <button
-                          type="button"
-                          key={z.id}
-                          onClick={() => toggleZone(z.id)}
-                          className={`p-2 rounded-lg border text-left ${
-                            on
-                              ? shaded
-                                ? 'bg-rose-500/20 border-rose-400 text-rose-100'
-                                : 'bg-emerald-500/20 border-emerald-400 text-emerald-100'
-                              : 'bg-slate-900 border-slate-700 text-slate-300'
-                          }`}
-                        >
-                          <div className="font-bold">{vi ? `Vùng ${z.id}` : `Zone ${z.id}`}</div>
-                          <div className="text-[10px] opacity-85">
-                            {shaded ? (vi ? 'Có bóng đổ' : 'Shaded') : vi ? 'Thoáng nắng' : 'Clear'}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {contextLost && !webglError && (
-                <div role="alert" className="absolute inset-4 z-20 flex items-center justify-center bg-slate-950/90 rounded-2xl p-4 text-center">
-                  <div className="space-y-2 max-w-sm">
-                    <AlertTriangle className="w-6 h-6 text-amber-400 mx-auto" />
-                    <p className="text-xs text-slate-200">
-                      {vi
-                        ? 'Ngữ cảnh đồ họa WebGL tạm thời bị gián đoạn. Hãy đóng và mở lại phòng hoặc chuyển chất lượng sang Tiết kiệm pin.'
-                        : 'WebGL graphics context was lost. Please reopen the lab or switch quality to Battery saver.'}
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {/* Live HUD Overlay */}
-              {!webglError && (
-                <div className="pointer-events-none absolute top-3 left-3 right-3 flex flex-wrap items-start justify-between gap-2 text-[11px]">
-                  <div className="bg-slate-950/80 backdrop-blur-md border border-amber-400/35 rounded-xl px-3 py-2 space-y-0.5">
-                    <div className="flex items-center gap-1.5 text-amber-300 font-bold">
-                      <Sun className="w-3.5 h-3.5" />
-                      <span>{formatTime(timeOfDay)}</span>
-                      <span className="text-slate-300 font-normal">·</span>
-                      <span className="text-white font-mono">{telemetry.instantPvKw} kW</span>
-                    </div>
-                    <div className="text-[10px] text-slate-300 font-mono">
-                      {vi ? 'Phụ tải:' : 'Load:'} <strong className="text-cyan-300">{telemetry.instantLoadKw} kW</strong> ·{' '}
-                      {vi ? 'Che bóng:' : 'Shade:'}{' '}
-                      <strong className={telemetry.shadingLossPct >= 5 ? 'text-rose-400' : 'text-emerald-300'}>
-                        -{telemetry.shadingLossPct}%
-                      </strong>
-                    </div>
-                  </div>
-
-                  <div className="bg-slate-950/80 backdrop-blur-md border border-slate-600/50 rounded-xl px-3 py-2 text-right font-mono text-[10px]">
-                    <div className="text-emerald-300 font-bold">
-                      {telemetry.capacityKwp} kWp · {telemetry.dailyYieldKwh} kWh/{vi ? 'ngày' : 'day'}
-                    </div>
-                    <div className="text-slate-300">
-                      {telemetry.areaUsedM2}/{MAX_ROOF_AREA_M2} m² · {telemetry.loadCoveragePct}% {vi ? 'tải' : 'load'}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Bottom Inspected Tooltip + Mobile Camera Presets */}
-              <div className="absolute bottom-3 left-3 right-3 flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-                <div className="bg-slate-950/85 backdrop-blur-md border border-slate-700/80 rounded-xl px-3 py-2 text-[11px] text-slate-200 max-w-md">
-                  <span className="text-amber-300 font-bold mr-1.5">{vi ? 'Khảo sát 3D:' : '3D Inspector:'}</span>
-                  {inspectedLabel}
-                </div>
-                <div className="flex md:hidden items-center gap-1 bg-slate-950/85 p-1 rounded-xl border border-amber-500/30 text-[10px] self-start">
-                  {(['overview', 'panels', 'inverter', 'sun'] as const).map((id) => (
-                    <button
-                      type="button"
-                      key={id}
-                      onClick={() => applyCameraPreset(id)}
-                      className={`px-2 py-1 rounded-lg font-semibold ${
-                        cameraPreset === id ? 'bg-amber-500 text-slate-950' : 'text-slate-300'
-                      }`}
-                    >
-                      {id === 'overview'
-                        ? vi ? 'Mái' : 'Roof'
-                        : id === 'panels'
-                          ? vi ? 'Pin' : 'PV'
-                          : id === 'inverter'
-                            ? 'BESS'
-                            : vi ? 'Nắng' : 'Sun'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* Mission Checklist Strip */}
-            <div className="px-3 sm:px-4 py-2.5 bg-slate-950/90 border-t border-amber-500/20 grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
-              <div
-                className={`px-2.5 py-1.5 rounded-xl border flex items-center gap-1.5 ${
-                  telemetry.shadingSolved
-                    ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
-                    : 'bg-rose-500/15 border-rose-400/40 text-rose-200'
-                }`}
-              >
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                <span>{vi ? '1. Tránh bóng đổ (<5%)' : '1. Clear shade (<5%)'}</span>
-              </div>
-              <div
-                className={`px-2.5 py-1.5 rounded-xl border flex items-center gap-1.5 ${
-                  telemetry.orientationGood
-                    ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
-                    : 'bg-slate-900 border-slate-700 text-slate-400'
-                }`}
-              >
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                <span>{vi ? '2. Hướng Nam & 10–22°' : '2. South & 10–22°'}</span>
-              </div>
-              <div
-                className={`px-2.5 py-1.5 rounded-xl border flex items-center gap-1.5 ${
-                  telemetry.targetYieldMet && telemetry.targetCoverageMet
-                    ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
-                    : 'bg-slate-900 border-slate-700 text-slate-400'
-                }`}
-              >
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                <span>{vi ? '3. ≥26 kWh & ≥75% tải' : '3. ≥26 kWh & ≥75%'}</span>
-              </div>
-              <div
-                className={`px-2.5 py-1.5 rounded-xl border flex items-center gap-1.5 ${
-                  telemetry.constraintsMet && hasScrubbedTime
-                    ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
-                    : 'bg-slate-900 border-slate-700 text-slate-400'
-                }`}
-              >
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                <span>{vi ? '4. ≤64 m² & ≤155tr' : '4. ≤64 m² & budget'}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Right 5 Cols: Guided Solar Survey & Trade-Off Controls */}
-          <div className="lg:col-span-5 p-4 sm:p-5 space-y-3.5 overflow-y-auto bg-slate-900/85">
-            {/* Step 1: Survey Brief & Assumptions */}
-            <div className="p-3 rounded-2xl bg-slate-950/80 border border-amber-500/25 space-y-1.5 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-amber-300 flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  {vi ? 'Yêu cầu khảo sát mái nhà' : 'Rooftop Survey Brief'}
-                </span>
-                <span className="text-[10px] font-mono text-slate-400">
-                  {TARGET_DAILY_LOAD_KWH} kWh/{vi ? 'ngày' : 'day'}
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-300 leading-relaxed">
-                {vi
-                  ? `Bố trí hệ điện mặt trời trên mái khả dụng ${MAX_ROOF_AREA_M2} m² đạt sản lượng ≥ ${TARGET_DAILY_LOAD_KWH} kWh/ngày, đáp ứng ≥ ${TARGET_COVERAGE_PCT}% phụ tải ngày-tối, tổn thất che bóng < 5% và chi phí giả lập ≤ ${MAX_BUDGET_MILLION_VND} triệu VNĐ.`
-                  : `Design a rooftop PV array within ${MAX_ROOF_AREA_M2} m² generating ≥ ${TARGET_DAILY_LOAD_KWH} kWh/day, covering ≥ ${TARGET_COVERAGE_PCT}% daily-evening load, shading loss < 5%, within simulated budget ≤ ${MAX_BUDGET_MILLION_VND}M VND.`}
-              </p>
-              <div className="text-[10px] text-slate-400 bg-slate-900/90 rounded-lg px-2.5 py-1.5 border border-slate-800 flex items-start gap-1.5">
-                <Info className="w-3.5 h-3.5 text-amber-300 shrink-0 mt-0.5" />
-                <span>
-                  {vi
-                    ? 'Giả định giáo dục: mỗi tấm 550 Wp (3,22 m² gồm lối bảo trì), bức xạ đỉnh chuẩn 1.000 W/m² (5,2 giờ nắng chuẩn), tổn thất hệ thống 14% (PR 0,86), đơn giá giả lập 13,5 triệu/kWp + BESS 10 kWh (55 triệu). Không phải báo giá thương mại.'
-                    : 'Educational assumptions: 550 Wp/panel (3.22 m² incl. walkway), 1,000 W/m² STC (5.2 peak sun hours), 14% system loss (PR 0.86), illustrative 13.5M VND/kWp + 10 kWh BESS (55M VND). Not a commercial quote.'}
-                </span>
-              </div>
-            </div>
-
-            {/* Active Fault / Trade-off Warning Banner */}
-            {(telemetry.hasShadedZone || telemetry.areaExceeded || telemetry.budgetExceeded || activeZones.length === 0) && (
-              <div role="status" className="p-3 rounded-xl bg-rose-950/75 border border-rose-400/45 text-xs text-rose-100 space-y-1">
-                <div className="font-bold flex items-center gap-1.5 text-rose-300">
-                  <AlertTriangle className="w-4 h-4 shrink-0" />
-                  <span>{vi ? 'Cảnh báo kỹ thuật cần xử lý' : 'Engineering Warning'}</span>
-                </div>
-                {activeZones.length === 0 && (
-                  <p className="text-[11px]">{vi ? 'Chưa có tấm pin nào được lắp trên mái. Hãy chọn ít nhất 3 vùng thoáng nắng.' : 'No panels placed on roof yet. Select at least 3 unshaded zones.'}</p>
-                )}
-                {telemetry.hasShadedZone && (
-                  <p className="text-[11px]">
-                    {vi
-                      ? `Phát hiện che bóng (tổn thất -${telemetry.shadingLossPct}%): Vùng A bị tum thang che buổi sáng, Vùng B bị bồn nước inox che buổi chiều. Hãy gỡ pin khỏi Vùng A/B và chuyển sang vùng thoáng (C, D, E, F)!`
-                      : `Shading fault (-${telemetry.shadingLossPct}% loss): Zone A is shaded by the stairwell bulkhead (morning) and Zone B by the water tank (afternoon). Move panels to clear zones C–F!`}
-                  </p>
-                )}
-                {telemetry.areaExceeded && (
-                  <p className="text-[11px]">
-                    {vi
-                      ? `Vượt diện tích mái khả dụng (${telemetry.areaUsedM2} m² > ${MAX_ROOF_AREA_M2} m²)! Hãy giảm số tấm pin mỗi vùng hoặc giảm số vùng lắp đặt.`
-                      : `Exceeds usable roof area (${telemetry.areaUsedM2} m² > ${MAX_ROOF_AREA_M2} m²)! Reduce panels per zone or active zones.`}
-                  </p>
-                )}
-                {telemetry.budgetExceeded && (
-                  <p className="text-[11px]">
-                    {vi
-                      ? `Vượt ngân sách giả lập (${telemetry.estimatedCostMillion} > ${MAX_BUDGET_MILLION_VND} triệu VNĐ)! Hãy tối ưu công suất vừa đủ phụ tải thay vì lắp dư.`
-                      : `Exceeds simulated budget (${telemetry.estimatedCostMillion} > ${MAX_BUDGET_MILLION_VND}M VND)! Right-size kWp to the load rather than oversizing.`}
-                  </p>
-                )}
-              </div>
-            )}
-
-            {/* Step 2: Roof Zone Selection */}
-            <div className="p-3 rounded-2xl bg-slate-950/80 border border-slate-700/80 space-y-2.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-slate-100">
-                  {vi ? '1. Chọn vùng lắp đặt trên mái (hoặc bấm trực tiếp trên 3D)' : '1. Place PV Zones (or click directly on 3D roof)'}
-                </span>
-                <span className="font-mono text-[11px] text-amber-300">{telemetry.totalPanels} {vi ? 'tấm' : 'panels'}</span>
-              </div>
-              <div className="grid grid-cols-3 gap-1.5">
-                {ROOF_ZONES.map((z) => {
-                  const active = activeZones.includes(z.id);
-                  const shaded = z.shadingProfile === 'morning' || z.shadingProfile === 'afternoon';
-                  return (
-                    <button
-                      type="button"
-                      key={z.id}
-                      aria-pressed={active}
-                      onClick={() => toggleZone(z.id)}
-                      className={`px-2 py-2 rounded-xl border text-left transition text-[11px] ${
-                        active
-                          ? shaded
-                            ? 'bg-amber-600/25 border-amber-400 text-amber-100'
-                            : 'bg-emerald-600/25 border-emerald-400 text-emerald-100'
-                          : 'bg-slate-900 border-slate-700 text-slate-400 hover:border-slate-500'
-                      }`}
-                    >
-                      <div className="font-bold flex items-center justify-between">
-                        <span>{vi ? `Vùng ${z.id}` : `Zone ${z.id}`}</span>
-                        <span className="text-[9px]">{active ? 'ON' : 'OFF'}</span>
-                      </div>
-                      <div className="text-[10px] opacity-85 truncate">
-                        {z.shadingProfile === 'morning'
-                          ? vi ? 'Bóng sáng' : 'AM shade'
-                          : z.shadingProfile === 'afternoon'
-                            ? vi ? 'Bóng chiều' : 'PM shade'
-                            : vi ? 'Thoáng nắng' : 'Clear sun'}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="flex items-center justify-between gap-3 pt-1">
-                <label htmlFor="solar-panels-per-zone" className="text-[11px] text-slate-300">
-                  {vi ? 'Số tấm / vùng:' : 'Panels / zone:'}{' '}
-                  <strong className="text-white font-mono">{panelsPerZone}</strong> ({((panelsPerZone * PANEL_WP) / 1000).toFixed(1)} kWp)
-                </label>
-                <input
-                  id="solar-panels-per-zone"
-                  type="range"
-                  min={2}
-                  max={4}
-                  step={1}
-                  value={panelsPerZone}
-                  onChange={(e) => setPanelsPerZone(Number(e.target.value))}
-                  className="w-32 cursor-pointer"
-                />
-              </div>
-            </div>
-
-            {/* Step 3: Tilt, Azimuth, BESS & Time of Day */}
-            <div className="p-3 rounded-2xl bg-slate-950/80 border border-slate-700/80 space-y-3">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-slate-100 flex items-center gap-1.5">
-                  <Compass className="w-3.5 h-3.5 text-amber-300" />
-                  {vi ? '2. Góc nghiêng, Hướng mái & Pin lưu trữ BESS' : '2. Tilt, Azimuth & BESS Storage'}
-                </span>
-              </div>
-
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-[11px]">
-                  <label htmlFor="solar-tilt" className="text-slate-300">
-                    {vi ? 'Góc nghiêng khung pin (Tilt)' : 'Panel Tilt Angle'}
-                  </label>
-                  <span className={`font-mono font-bold ${tiltDeg >= 10 && tiltDeg <= 22 ? 'text-emerald-300' : 'text-amber-300'}`}>
-                    {tiltDeg}°
-                  </span>
-                </div>
-                <input
-                  id="solar-tilt"
-                  type="range"
-                  min={0}
-                  max={45}
-                  step={1}
-                  value={tiltDeg}
-                  onChange={(e) => setTiltDeg(Number(e.target.value))}
-                  className="w-full cursor-pointer"
-                />
-                <div className="flex justify-between text-[10px] text-slate-400">
-                  <span>0° ({vi ? 'phẳng, dễ đọng bụi' : 'flat'})</span>
-                  <span>15° ({vi ? 'tối ưu VN' : 'VN optimal'})</span>
-                  <span>45° ({vi ? 'quá dốc' : 'too steep'})</span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 sm:grid-cols-5 gap-1">
-                {AZIMUTH_OPTIONS.map((opt) => (
-                  <button
-                    type="button"
-                    key={opt.id}
-                    onClick={() => setAzimuth(opt.id)}
-                    className={`px-1.5 py-1.5 rounded-lg border text-[10px] font-semibold transition ${
-                      azimuth === opt.id
-                        ? 'bg-amber-500 border-amber-400 text-slate-950'
-                        : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
-                    }`}
-                  >
-                    {vi ? opt.labelVi.split(' ')[0] + (opt.labelVi.includes('Nam') && opt.id !== 'south' ? ' N' : '') : opt.labelEn.split(' ')[0]}
-                  </button>
-                ))}
-              </div>
-
-              {/* BESS Toggle */}
-              <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-900 border border-slate-700">
-                <div className="flex items-center gap-2">
-                  <BatteryCharging className={`w-4 h-4 ${bessEnabled ? 'text-emerald-400' : 'text-slate-400'}`} />
-                  <div className="text-[11px]">
-                    <div className="font-bold text-slate-100">
-                      {vi ? `Pin lưu trữ BESS (${BESS_CAPACITY_KWH} kWh)` : `BESS Battery (${BESS_CAPACITY_KWH} kWh)`}
-                    </div>
-                    <div className="text-[10px] text-slate-400">
-                      {vi ? `+${BESS_COST_MILLION_VND} triệu · Tăng tự cấp tải buổi tối` : `+${BESS_COST_MILLION_VND}M VND · Boosts evening self-use`}
-                    </div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={bessEnabled}
-                  onClick={() => setBessEnabled((v) => !v)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold ${
-                    bessEnabled ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300 border border-slate-600'
-                  }`}
-                >
-                  {bessEnabled ? (vi ? 'Đang bật' : 'ON') : vi ? 'Đang tắt' : 'OFF'}
-                </button>
-              </div>
-
-              {/* Time of day scrubber */}
-              <div className="space-y-1 pt-1 border-t border-slate-800">
-                <div className="flex items-center justify-between text-[11px]">
-                  <label htmlFor="solar-time" className="text-slate-300 font-semibold">
-                    {vi ? '3. Quét giờ nắng & kiểm tra bóng đổ' : '3. Time-of-Day Shadow Sweep'}
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold text-amber-300">{formatTime(timeOfDay)}</span>
-                    <button
-                      type="button"
-                      onClick={() => setAutoPlayDay((p) => !p)}
-                      className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 text-[10px] font-bold inline-flex items-center gap-1"
-                    >
-                      {autoPlayDay ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
-                      {autoPlayDay ? (vi ? 'Dừng' : 'Pause') : vi ? 'Chạy ngày' : 'Play'}
-                    </button>
-                  </div>
-                </div>
-                <input
-                  id="solar-time"
-                  type="range"
-                  min={6}
-                  max={18}
-                  step={0.25}
-                  value={timeOfDay}
-                  onChange={(e) => {
-                    setAutoPlayDay(false);
-                    setHasScrubbedTime(true);
-                    setTimeOfDay(Number(e.target.value));
-                  }}
-                  className="w-full cursor-pointer"
-                />
-              </div>
-            </div>
-
-            {/* Trade-Off Dashboard & Hourly PV vs Load Mini Chart */}
-            <div className="p-3 rounded-2xl bg-slate-950/80 border border-slate-700/80 space-y-2.5">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center font-mono">
-                <div className="p-2 rounded-xl bg-slate-900 border border-slate-800">
-                  <div className="text-[10px] text-slate-400">{vi ? 'Sản lượng/ngày' : 'Daily Yield'}</div>
-                  <div className={`text-sm font-black ${telemetry.targetYieldMet ? 'text-emerald-300' : 'text-amber-300'}`}>
-                    {telemetry.dailyYieldKwh} kWh
-                  </div>
-                </div>
-                <div className="p-2 rounded-xl bg-slate-900 border border-slate-800">
-                  <div className="text-[10px] text-slate-400">{vi ? 'Đáp ứng tải' : 'Load Cover'}</div>
-                  <div className={`text-sm font-black ${telemetry.targetCoverageMet ? 'text-emerald-300' : 'text-amber-300'}`}>
-                    {telemetry.loadCoveragePct}%
-                  </div>
-                </div>
-                <div className="p-2 rounded-xl bg-slate-900 border border-slate-800">
-                  <div className="text-[10px] text-slate-400">{vi ? 'Diện tích mái' : 'Roof Area'}</div>
-                  <div className={`text-sm font-black ${telemetry.areaExceeded ? 'text-rose-400' : 'text-cyan-300'}`}>
-                    {telemetry.areaUsedM2} m²
-                  </div>
-                </div>
-                <div className="p-2 rounded-xl bg-slate-900 border border-slate-800">
-                  <div className="text-[10px] text-slate-400">{vi ? 'Chi phí giả lập' : 'Sim. Cost'}</div>
-                  <div className={`text-sm font-black ${telemetry.budgetExceeded ? 'text-rose-400' : 'text-white'}`}>
-                    {telemetry.estimatedCostMillion}tr
-                  </div>
-                </div>
-              </div>
-
-              {/* Compact PV vs Load Hourly Chart (06:00 - 21:00) */}
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-[10px] text-slate-400">
-                  <span className="flex items-center gap-1">
-                    <Zap className="w-3 h-3 text-amber-400" />
-                    {vi ? 'Biểu đồ phát điện PV (vàng) vs Phụ tải (xanh) 06:00–21:00' : 'Hourly PV (amber) vs Load (cyan) 06:00–21:00'}
-                  </span>
-                  <span className="font-mono">kW</span>
-                </div>
-                <div className="grid grid-cols-16 gap-0.5 h-16 items-end bg-slate-900/90 p-1.5 rounded-xl border border-slate-800">
-                  {telemetry.hourly.map((pt) => {
-                    const maxKw = Math.max(5.5, telemetry.capacityKwp);
-                    const pvH = Math.min(100, Math.round((pt.pvKw / maxKw) * 100));
-                    const loadH = Math.min(100, Math.round((pt.loadKw / maxKw) * 100));
-                    const isCurrent = Math.floor(timeOfDay) === pt.hour;
-                    return (
-                      <div
-                        key={pt.hour}
-                        title={`${pt.hour}:00 · PV ${pt.pvKw} kW · Load ${pt.loadKw} kW`}
-                        className={`h-full flex items-end justify-center gap-[1px] rounded-sm ${isCurrent ? 'bg-white/10' : ''}`}
-                      >
-                        <div className="w-1.5 bg-amber-400 rounded-t-sm" style={{ height: `${Math.max(3, pvH)}%` }} />
-                        <div className="w-1 bg-cyan-400 rounded-t-sm" style={{ height: `${Math.max(5, loadH)}%` }} />
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-
-            {statusNote && (
-              <div className="px-3 py-2 rounded-xl bg-slate-950/75 border border-slate-800 text-[11px] text-slate-300">
-                {statusNote}
-              </div>
-            )}
-
-            {/* Step 5: Verify Target & Kolb Reflection */}
-            <div className="p-3 rounded-2xl bg-slate-950/80 border border-emerald-500/30 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4" />
-                  {vi ? 'Nghiệm thu mô phỏng & Phản tư' : 'Verify Design & Reflect'}
-                </span>
-                <button
-                  type="button"
-                  disabled={!telemetry.allTargetsMet || webglError}
-                  onClick={handleConfirmCompletion}
-                  className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-xs font-black"
-                >
-                  {accepted3D
-                    ? vi ? 'Đã nghiệm thu ✓' : 'Verified ✓'
-                    : vi ? 'Nghiệm thu đạt mục tiêu' : 'Verify Design'}
-                </button>
-              </div>
-              {!telemetry.allTargetsMet && (
-                <p className="text-[11px] text-slate-400">
-                  {vi
-                    ? 'Gợi ý tối ưu: Bỏ chọn Vùng A & B (có bóng đổ), chọn 3 vùng thoáng (vd: C, D, E × 4 tấm = 6,6 kWp), chỉnh góc ~15° hướng Nam và bật BESS 10 kWh để đạt ≥75% tự cấp tải trong ngân sách 155 triệu.'
-                    : 'Optimization hint: Deselect shaded Zones A & B, pick 3 clear zones (e.g., C, D, E × 4 panels = 6.6 kWp), set ~15° South, and enable 10 kWh BESS to cover ≥75% load within 155M VND.'}
-                </p>
-              )}
-
-              <form onSubmit={handleSaveReflection} className="space-y-2">
-                <textarea
-                  rows={2}
-                  value={reflectionText}
-                  onChange={(e) => setReflectionText(e.target.value)}
-                  placeholder={
-                    vi
-                      ? 'Phản tư: Điều gì làm em bất ngờ khi cân đối giữa diện tích mái, bóng đổ, BESS và chi phí?'
-                      : 'Reflection: What surprised you when balancing roof area, shading, BESS, and cost?'
-                  }
-                  className="w-full rounded-xl bg-slate-900 border border-slate-700 p-2 text-xs text-white focus:outline-none focus:border-amber-400"
-                />
-                <div className="flex items-center justify-between text-[11px]">
-                  {reflectionSaved ? (
-                    <span className="text-emerald-400 font-bold">
-                      {vi ? 'Đã lưu phản tư vào hồ sơ học tập!' : 'Reflection saved to profile!'}
-                    </span>
-                  ) : (
-                    <span className="text-slate-400">
-                      {vi ? 'Không quy đổi thành điểm RIASEC' : 'Stored separately from RIASEC scores'}
-                    </span>
-                  )}
-                  <button
-                    type="submit"
-                    className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold"
-                  >
-                    {vi ? 'Lưu phản tư' : 'Save Reflection'}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </div>
+          );
+        })}
       </div>
     </div>
+  );
+
+  return (
+    <LabWorkspaceLayout
+      title={vi ? 'Điện mặt trời Mái nhà & Năng lượng 3D' : 'Rooftop Solar PV & Energy 3D'}
+      subtitle={
+        vi
+          ? `Khảo sát mái khả dụng ${MAX_ROOF_AREA_M2} m², mục tiêu ≥ ${TARGET_DAILY_LOAD_KWH} kWh/ngày, ≥ ${TARGET_COVERAGE_PCT}% phụ tải, ngân sách ≤ ${MAX_BUDGET_MILLION_VND}tr.`
+          : `Survey ${MAX_ROOF_AREA_M2} m² rooftop targeting ≥ ${TARGET_DAILY_LOAD_KWH} kWh/day, ≥ ${TARGET_COVERAGE_PCT}% load cover, budget ≤ ${MAX_BUDGET_MILLION_VND}M VND.`
+      }
+      accentColor="#f59e0b"
+      icon={<Sun size={18} />}
+      steps={steps}
+      activeStepIndex={activeStep}
+      onSelectStep={setActiveStep}
+      metrics={metrics}
+      cameraPresets={cameraPresets}
+      activeCamera={cameraPreset}
+      onSelectCamera={(id) => applyCameraPreset(id as CameraPreset)}
+      legend={legend}
+      assumptions={
+        vi
+          ? 'Mỗi tấm 550 Wp (3,22 m² gồm lối bảo trì), bức xạ đỉnh chuẩn 1.000 W/m² (5,2 giờ nắng chuẩn), tổn thất hệ thống 14% (PR 0,86), đơn giá giả lập 13,5 triệu/kWp + BESS 10 kWh (55 triệu). Không phải báo giá thương mại.'
+          : '550 Wp/panel (3.22 m² incl. walkway), 1,000 W/m² STC (5.2 peak sun hours), 14% system loss (PR 0.86), illustrative 13.5M VND/kWp + 10 kWh BESS (55M VND). Not a commercial quote.'
+      }
+      safetyNote={
+        vi
+          ? 'Mô hình giáo dục khảo sát bố trí và cân bằng phụ tải — KHÔNG thay thế khảo sát kết cấu mái, tính toán an toàn điện một chiều DC cao áp hay thiết kế thi công thật.'
+          : 'Educational rooftop layout model — NOT a substitute for structural surveys, high-voltage DC electrical safety design, or licensed installation.'
+      }
+      extraDetails={
+        <div className="space-y-1.5 text-xs text-slate-300">
+          <div><strong className="text-amber-300">{vi ? 'Khảo sát 3D:' : '3D Inspector:'}</strong> {inspectedLabel}</div>
+          {statusNote && <div className="text-slate-400">{statusNote}</div>}
+          <div className="text-slate-400">
+            {vi
+              ? 'Gợi ý: Bỏ Vùng A & B, chọn 3 vùng thoáng (C, D, E × 4 tấm = 6,6 kWp), góc ~15° hướng Nam và bật BESS 10 kWh.'
+              : 'Tip: Remove Zones A & B, pick 3 clear zones (C, D, E × 4 panels = 6.6 kWp), set ~15° South, and enable 10 kWh BESS.'}
+          </div>
+        </div>
+      }
+      extraDetailsLabel={vi ? 'Khảo sát 3D & Gợi ý tối ưu' : '3D Inspector & Optimization Tip'}
+      viewportRef={mountRef}
+      useFallback={webglError}
+      webglFallback={webglFallback}
+      webglLost={contextLost}
+      onReset={handleReset}
+      onClose={onClose}
+      stepContent={stepContent}
+    />
   );
 };
 

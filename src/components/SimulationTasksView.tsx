@@ -259,6 +259,10 @@ export const SimulationTasksView: React.FC<SimulationTasksViewProps> = ({
   useEffect(() => {
     if (!activeLabId) return;
     const onBack = (event: Event) => {
+      // Let an open lab info/assumptions popover close first before dismissing the entire lab
+      if (document.querySelector('.lab-ws-popover, .lab-info-pop, .lab-toolbar-popover')) {
+        return;
+      }
       event.preventDefault();
       event.stopImmediatePropagation();
       handleCloseLab();

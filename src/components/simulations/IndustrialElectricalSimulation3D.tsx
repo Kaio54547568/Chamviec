@@ -1,26 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import {
-  Activity,
   AlertTriangle,
-  Camera,
   CheckCircle2,
-  Eye,
-  Gauge,
-  HelpCircle,
   Info,
-  Power,
-  RefreshCw,
-  RotateCcw,
-  ShieldAlert,
   ShieldCheck,
   Wrench,
-  X,
   Zap,
 } from 'lucide-react';
 import { beveledBox } from './labGeometry';
 import { createGlowSpriteTexture, createLabStudio } from './labStudio';
-import { LabToolbar } from './LabToolbar';
+import { LabWorkspaceLayout } from './LabWorkspaceLayout';
+import type { LabCameraPreset, LabLegendItem, LabMetricPill, LabStepItem } from './LabWorkspaceLayout';
 import { useLanguage } from '../../i18n/LanguageContext';
 import type { LabCompletionRecord } from '../../types';
 
@@ -164,6 +155,7 @@ export const IndustrialElectricalSimulation3D: React.FC<IndustrialElectricalSimu
   const [sceneEpoch, setSceneEpoch] = useState(0);
 
   // Core industrial cabinet states
+  const [activeStepIndex, setActiveStepIndex] = useState(0);
   const [schematicInspected, setSchematicInspected] = useState(false);
   const [mccbRating, setMccbRating] = useState<MccbRating>(16); // Starts undersized so learner configures 25A!
   const [overloadSetting, setOverloadSetting] = useState<OverloadSetting>(10); // Starts too low (10A) -> learner tunes to 14A!
@@ -340,12 +332,11 @@ export const IndustrialElectricalSimulation3D: React.FC<IndustrialElectricalSimu
     vi,
   ]);
 
-  // Workflow milestone tracking (5 structured steps)
-  const step1Done = schematicInspected;
-  const step2Done = measuredBranches.length >= 2;
-  const step3Done = metrics.isRecommendedProtection && (metrics.isHealthyRun || faultEncountered || faultResolved);
-  const step4Done = faultEncountered && faultResolved && activeFault === 'none' && !overloadTripped && !mccbTripped;
-  const step5Done = step1Done && step2Done && step3Done && step4Done && metrics.isHealthyRun && recoveryConfirmed;
+  // 4-Step uncluttered workflow milestones (LabWorkspaceLayout handles chamviec:back + Escape)
+  const step1Done = schematicInspected && measuredBranches.length >= 2;
+  const step2Done = metrics.isRecommendedProtection && (metrics.isHealthyRun || faultEncountered || faultResolved);
+  const step3Done = faultEncountered && faultResolved && activeFault === 'none' && !overloadTripped && !mccbTripped;
+  const step4Done = step1Done && step2Done && step3Done && metrics.isHealthyRun && recoveryConfirmed;
 
   // Live thermal accumulation & threshold trip simulation loop (pauses when tab is hidden)
   useEffect(() => {
@@ -440,16 +431,6 @@ export const IndustrialElectricalSimulation3D: React.FC<IndustrialElectricalSimu
 
     return () => window.clearInterval(timer);
   }, [metrics.motorRunning, metrics.maxCurrent, overloadSetting, mccbRating, activeFault, vi]);
-
-  // Android hardware back support
-  useEffect(() => {
-    const onBack = (event: Event) => {
-      event.preventDefault();
-      onClose();
-    };
-    window.addEventListener('chamviec:back', onBack, { capture: true });
-    return () => window.removeEventListener('chamviec:back', onBack, { capture: true });
-  }, [onClose]);
 
   // Live snapshot ref for Three.js animation loop (avoids re-building scene on state change)
   const liveRef = useRef({
@@ -1728,12 +1709,12 @@ export const IndustrialElectricalSimulation3D: React.FC<IndustrialElectricalSimu
   };
 
   const handleConfirmRecovery = () => {
-    if (!metrics.isHealthyRun || !step4Done || !step2Done) {
+    if (!metrics.isHealthyRun || !step3Done || !step1Done) {
       setStatusNotice({
         tone: 'warning',
         text: vi
-          ? 'Chưa đạt điều kiện nghiệm thu: Cần đo ≥2 nhánh bằng ampe kìm, cấu hình MCCB 25 A + OL1 14 A, xử lý xong sự cố và chạy ổn định ở ~11.8 A.'
-          : 'Verification criteria not met: Measure ≥2 branches with clamp meter, configure 25 A MCCB + 14 A OL1, clear the fault, and confirm steady ~11.8 A run.',
+          ? 'Chưa đạt nghiệm thu: Cần đọc sơ đồ + đo ≥2 nhánh ampe kìm, chọn MCCB 25 A + OL1 14 A, xử lý xong sự cố và chạy ổn định ở ~11.8 A.'
+          : 'Verification criteria not met: Inspect schematic + measure ≥2 clamp branches, set 25 A MCCB + 14 A OL1, clear the fault, and confirm steady ~11.8 A run.',
       });
       return;
     }
@@ -1741,10 +1722,10 @@ export const IndustrialElectricalSimulation3D: React.FC<IndustrialElectricalSimu
     setStatusNotice({
       tone: 'success',
       text: vi
-        ? 'NGHIỆM THU ĐẠT! Tủ điện 3 pha bảo vệ đúng ngưỡng, băng tải vận hành êm ở 11.8 A cân bằng 3 pha. Hãy ghi phản tư bên dưới!'
-        : 'COMMISSIONING PASSED! 3-phase cabinet protection verified and conveyor running balanced at 11.8 A. Save your reflection below!',
+        ? 'NGHIỆM THU ĐẠT! Tủ điện 3 pha bảo vệ đúng ngưỡng, băng tải vận hành êm ở 11.8 A cân bằng 3 pha.'
+        : 'COMMISSIONING PASSED! 3-phase cabinet protection verified and conveyor running balanced at 11.8 A.',
     });
-    if (!webglUnavailable && !completionFiredRef.current && onComplete) {
+    if (!webglUnavailable && !contextLost && !completionFiredRef.current && onComplete) {
       completionFiredRef.current = true;
       onComplete({
         labId: 'industrial_electrical',
@@ -1767,7 +1748,7 @@ export const IndustrialElectricalSimulation3D: React.FC<IndustrialElectricalSimu
   const handleSaveReflection = (e: React.FormEvent) => {
     e.preventDefault();
     setReflectionSaved(true);
-    if (!webglUnavailable && onComplete) {
+    if (!webglUnavailable && !contextLost && onComplete) {
       completionFiredRef.current = true;
       onComplete({
         labId: 'industrial_electrical',
@@ -1788,6 +1769,7 @@ export const IndustrialElectricalSimulation3D: React.FC<IndustrialElectricalSimu
   };
 
   const handleResetAll = () => {
+    setActiveStepIndex(0);
     setSchematicInspected(false);
     setMccbRating(16);
     setOverloadSetting(10);
@@ -1816,719 +1798,534 @@ export const IndustrialElectricalSimulation3D: React.FC<IndustrialElectricalSimu
     });
   };
 
-  const workflowSteps = [
-    { id: 1, done: step1Done, label: vi ? '1. Đọc sơ đồ' : '1. Schematic' },
-    { id: 2, done: step2Done, label: vi ? '2. Đo ampe kìm' : '2. Clamp Meter' },
-    { id: 3, done: step3Done, label: vi ? '3. Cấu hình bảo vệ' : '3. Protection' },
-    { id: 4, done: step4Done, label: vi ? '4. Xử lý sự cố' : '4. Fault Fix' },
-    { id: 5, done: step5Done, label: vi ? '5. Nghiệm thu' : '5. Verified' },
+  const steps: LabStepItem[] = [
+    { id: 'inspect', shortLabel: vi ? 'Đọc sơ đồ & đo ampe kìm' : 'Schematic & clamp meter', done: step1Done },
+    { id: 'protect', shortLabel: vi ? 'Cấu hình bảo vệ & đóng điện' : 'Protection & power-up', done: step2Done },
+    { id: 'fault', shortLabel: vi ? 'Xử lý sự cố thực tế' : 'Fault troubleshooting', done: step3Done },
+    { id: 'verify', shortLabel: vi ? 'Nghiệm thu & phản tư' : 'Commission & reflect', done: step4Done },
   ];
 
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={vi ? 'Phòng 3D Điện công nghiệp và Tủ điều khiển' : 'Industrial Electrical 3D Lab'}
-      className="lab-backdrop fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 overflow-y-auto"
-    >
-      <div
-        className="lab-session rounded-3xl max-w-6xl w-full flex flex-col overflow-hidden my-auto max-h-[96dvh] text-slate-100"
-        style={{ '--lab-accent': '#f59e0b' } as React.CSSProperties}
+  const stateLabel = metrics.motorRunning
+    ? activeFault !== 'none'
+      ? vi ? 'Sự cố tải' : 'Load Fault'
+      : vi ? 'Đang chạy êm' : 'Running OK'
+    : overloadTripped || mccbTripped
+      ? vi ? 'Đã ngắt Trip' : 'Tripped'
+      : estopActive
+        ? 'E-STOP'
+        : vi ? 'Chờ khởi động' : 'Standby';
+
+  const layoutMetrics: LabMetricPill[] = [
+    {
+      label: `${vi ? 'Ampe kìm' : 'Clamp'} (${clampBranch.toUpperCase()})`,
+      value: `${metrics.clampReading.toFixed(1)} A`,
+      tone: metrics.clampWarning ? 'danger' : metrics.isHealthyRun ? 'ok' : 'neutral',
+    },
+    {
+      label: vi ? 'Động cơ' : 'Motor',
+      value: `${motorTempC.toFixed(0)} °C`,
+      tone: motorTempC >= 80 ? 'danger' : motorTempC >= 60 ? 'warn' : 'ok',
+    },
+    {
+      label: vi ? 'Trạng thái' : 'Status',
+      value: stateLabel,
+      tone: metrics.towerState === 'green' ? 'ok' : metrics.towerState === 'red' ? 'danger' : 'warn',
+    },
+  ];
+
+  const cameraPresets: LabCameraPreset[] = [
+    { id: 'overview', label: vi ? 'Toàn cảnh' : 'Overview' },
+    { id: 'cabinet', label: vi ? 'Tủ điện' : 'Cabinet' },
+    { id: 'motor', label: vi ? 'Động cơ' : 'Motor' },
+    { id: 'clamp', label: vi ? 'Ampe kìm' : 'Clamp' },
+  ];
+
+  const legend: LabLegendItem[] = [
+    { color: '#dc2626', label: 'L1' },
+    { color: '#f59e0b', label: 'L2' },
+    { color: '#2563eb', label: 'L3' },
+    { color: '#10b981', label: vi ? 'Đạt chuẩn' : 'Nominal' },
+  ];
+
+  const calloutClass =
+    statusNotice.tone === 'danger'
+      ? 'bg-rose-950/60 border-rose-500/45 text-rose-100'
+      : statusNotice.tone === 'warning'
+        ? 'bg-amber-950/55 border-amber-500/40 text-amber-100'
+        : statusNotice.tone === 'success'
+          ? 'bg-emerald-950/55 border-emerald-500/40 text-emerald-100'
+          : 'bg-slate-900/80 border-amber-500/30 text-slate-200';
+
+  const activeCallout = (
+    <div role="status" className={`p-3 rounded-xl border text-xs leading-relaxed flex items-start gap-2 ${calloutClass}`}>
+      {statusNotice.tone === 'danger' || statusNotice.tone === 'warning' ? (
+        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
+      ) : statusNotice.tone === 'success' ? (
+        <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
+      ) : (
+        <Info className="w-4 h-4 shrink-0 mt-0.5 text-cyan-400" />
+      )}
+      <span>{statusNotice.text}</span>
+    </div>
+  );
+
+  const switchingControls = (
+    <div className="grid grid-cols-2 gap-2">
+      <button
+        type="button"
+        onClick={handleToggleMccb}
+        className={`min-h-[42px] py-2 px-2.5 rounded-xl font-bold text-xs border transition ${
+          mccbTripped
+            ? 'bg-rose-600/30 border-rose-400 text-rose-200 hover:bg-rose-600/45'
+            : mccbClosed
+              ? 'bg-emerald-600 hover:bg-emerald-500 border-emerald-400 text-white'
+              : 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-slate-200'
+        }`}
       >
-        <LabToolbar name="INDUSTRIAL CONTROL CABINET" onClose={onClose} />
+        {mccbTripped
+          ? vi ? 'MCCB: TRIP (Reset)' : 'MCCB: TRIPPED'
+          : mccbClosed
+            ? vi ? 'MCCB: ĐANG ĐÓNG' : 'MCCB: ON'
+            : vi ? 'Đóng MCCB Chính' : 'Close MCCB'}
+      </button>
 
-        {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-3 border-b border-amber-500/20 bg-slate-950/75">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-amber-500/20 text-amber-300 flex items-center justify-center border border-amber-400/40 shrink-0">
-              <Zap className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <span className="text-[10px] sm:text-[11px] font-bold text-amber-300 uppercase tracking-wider block">
-                {vi ? 'ĐIỆN CÔNG NGHIỆP & TỦ ĐIỀU KHIỂN' : 'INDUSTRIAL ELECTRICAL & CONTROL'}
-              </span>
-              <h2 className="text-sm sm:text-lg font-bold text-white truncate">
-                {vi
-                  ? 'Tủ điều khiển 3 pha · Bảo vệ & Chẩn đoán động cơ băng tải'
-                  : '3-Phase Control Cabinet · Motor Protection & Conveyor Diagnostics'}
-              </h2>
-            </div>
+      <button
+        type="button"
+        onClick={handleToggleContactor}
+        className={`min-h-[42px] py-2 px-2.5 rounded-xl font-bold text-xs border transition ${
+          metrics.motorRunning
+            ? 'bg-cyan-600 hover:bg-cyan-500 border-cyan-400 text-white'
+            : 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-slate-200'
+        }`}
+      >
+        {metrics.motorRunning
+          ? vi ? 'Dừng K1 (Stop)' : 'Stop K1'
+          : vi ? 'Chạy K1 (Start)' : 'Start K1'}
+      </button>
+
+      <button
+        type="button"
+        onClick={handleToggleEstop}
+        className={`min-h-[40px] py-2 px-2.5 rounded-xl font-bold text-xs border transition ${
+          estopActive
+            ? 'bg-rose-600 hover:bg-rose-500 border-rose-300 text-white'
+            : 'bg-rose-950/60 hover:bg-rose-900/70 border-rose-500/40 text-rose-200'
+        }`}
+      >
+        {estopActive ? (vi ? 'Nhả E-STOP' : 'Release E-STOP') : (vi ? 'Dừng khẩn E-STOP' : 'Hit E-STOP')}
+      </button>
+
+      <button
+        type="button"
+        onClick={handleResetOverload}
+        disabled={!overloadTripped}
+        className="min-h-[40px] py-2 px-2.5 rounded-xl font-bold text-xs border transition bg-blue-600 hover:bg-blue-500 border-blue-400 text-white disabled:opacity-40 disabled:cursor-not-allowed"
+      >
+        {vi ? 'Reset OL1' : 'Reset OL1'}
+      </button>
+    </div>
+  );
+
+  const stepContent = (() => {
+    if (activeStepIndex === 0) {
+      return (
+        <div className="space-y-3">
+          <div className="font-mono text-[11px] px-3 py-2 rounded-xl bg-slate-900/90 text-cyan-200 border border-slate-700/70 flex items-center justify-between gap-2">
+            <span>400V 3~ → MCCB → K1 → OL1 → M</span>
+            <strong className="text-amber-300 shrink-0">~11.8 A</strong>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            {!webglUnavailable && (
-              <div className="hidden md:flex items-center gap-1 bg-slate-900/90 p-1 rounded-xl border border-amber-500/25 text-[11px]">
-                {(
-                  [
-                    ['overview', vi ? 'Toàn cảnh' : 'Overview'],
-                    ['cabinet', vi ? 'Trong tủ điện' : 'Cabinet'],
-                    ['motor', vi ? 'Động cơ' : 'Motor'],
-                    ['clamp', vi ? 'Ampe kìm' : 'Clamp'],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => applyCameraPreset(id)}
-                    className={`px-2.5 py-1 rounded-lg font-semibold transition ${
-                      cameraPreset === id
-                        ? 'bg-amber-500 text-slate-950'
-                        : 'text-slate-300 hover:bg-slate-800'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
+          <button
+            type="button"
+            onClick={() => {
+              setSchematicInspected(true);
+              applyCameraPreset('cabinet');
+              setStatusNotice({
+                tone: 'info',
+                text: vi
+                  ? 'Đã đối chiếu sơ đồ 400V 3~ → MCCB → K1 → OL1 → Động cơ 5.5 kW (~11.8 A). Tiếp theo chọn ít nhất 2 nhánh bằng ampe kìm.'
+                  : 'Reviewed 400V 3~ → MCCB → K1 → OL1 → 5.5 kW Motor (~11.8 A). Next, probe at least 2 branches with the clamp meter.',
+              });
+            }}
+            className={`w-full min-h-[42px] py-2 px-3 rounded-xl text-xs font-bold border transition ${
+              schematicInspected
+                ? 'bg-emerald-600/20 border-emerald-500/40 text-emerald-300'
+                : 'bg-amber-500 hover:bg-amber-400 text-slate-950 border-amber-400'
+            }`}
+          >
+            {schematicInspected
+              ? vi ? '✓ Đã kiểm tra sơ đồ mạch lực' : '✓ Power Schematic Inspected'
+              : vi ? 'Mở & xác nhận sơ đồ mạch lực' : 'Inspect Power Schematic'}
+          </button>
 
-            <button
-              type="button"
-              onClick={handleResetAll}
-              className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center gap-1.5"
-              title={vi ? 'Đặt lại phòng thí nghiệm' : 'Reset lab'}
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{vi ? 'Đặt lại' : 'Reset'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-2 rounded-xl bg-slate-800 hover:bg-rose-900/60 text-slate-300 hover:text-white"
-              aria-label={vi ? 'Đóng mô phỏng' : 'Close simulation'}
-              title={vi ? 'Đóng' : 'Close'}
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
-
-        {/* Educational Safety & Assumptions Banner */}
-        <div className="px-4 sm:px-5 py-2 bg-amber-950/35 border-b border-amber-500/20 flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-100/90">
-          <span className="flex items-center gap-1.5">
-            <ShieldAlert className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <strong>{vi ? 'An toàn:' : 'Safety:'}</strong>{' '}
-            {vi
-              ? 'Mô hình giáo dục mô phỏng — KHÔNG phải hướng dẫn sửa chữa điện thực tế hay tiếp cận thiết bị đang mang điện.'
-              : 'Educational simulation only — NOT real electrical repair instructions or authorization to approach live switchgear.'}
-          </span>
-          <span className="text-slate-300 font-mono text-[10px]">
-            {vi
-              ? 'Giả định: 400V 3~ · 5.5 kW · cos φ = 0.85 · I_đm ≈ 11.8 A'
-              : 'Assumed: 400V 3~ · 5.5 kW · cos φ = 0.85 · I_rated ≈ 11.8 A'}
-          </span>
-        </div>
-
-        {/* Main Workspace Grid */}
-        <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0 overflow-y-auto">
-          {/* Left 7 Cols: 3D Viewport or Accessible Non-3D Fallback */}
-          <div className="lg:col-span-7 flex flex-col bg-slate-950 relative border-b lg:border-b-0 lg:border-r border-slate-800">
-            {webglUnavailable ? (
-              <div className="flex-1 p-5 flex flex-col justify-between gap-4 bg-slate-950">
-                <div role="alert" className="p-3.5 rounded-2xl bg-amber-950/60 border border-amber-500/40 text-xs text-amber-100 space-y-1">
-                  <div className="font-bold flex items-center gap-1.5 text-amber-300">
-                    <AlertTriangle className="w-4 h-4 shrink-0" />
-                    <span>
-                      {vi
-                        ? 'Chế độ thay thế không có đồ họa 3D (WebGL không khả dụng)'
-                        : 'Accessible Non-3D Fallback Mode (WebGL Unavailable)'}
-                    </span>
-                  </div>
-                  <p className="text-amber-100/85">
-                    {vi
-                      ? 'Bạn vẫn có thể đọc sơ đồ một sợi, điều chỉnh cấu hình bảo vệ và thử tình huống sự cố bên phải. Lưu ý: chế độ này KHÔNG đánh dấu hoàn thành phòng thí nghiệm 3D.'
-                      : 'You can inspect the schematic, test protection settings, and practice fault workflows on the right. Note: this mode does NOT mark the 3D lab as completed.'}
-                  </p>
-                </div>
-
-                {/* Accessible SVG Single-Line Schematic */}
-                <div className="rounded-2xl border border-slate-800 bg-slate-900/90 p-4 space-y-3">
-                  <div className="text-xs font-bold text-amber-300 uppercase tracking-wider">
-                    {vi ? 'Sơ đồ nguyên lý mạch lực 3 pha (400V 3~)' : '3-Phase Power Single-Line Schematic (400V 3~)'}
-                  </div>
-                  <svg viewBox="0 0 640 160" className="w-full h-auto" role="img" aria-label="3-phase motor schematic">
-                    <line x1="25" y1="80" x2="615" y2="80" stroke={metrics.motorRunning ? '#f59e0b' : '#475569'} strokeWidth="4" />
-                    {/* Source */}
-                    <rect x="20" y="50" width="90" height="60" rx="10" fill="#0f172a" stroke="#38bdf8" strokeWidth="2" />
-                    <text x="65" y="76" textAnchor="middle" fill="#e0f2fe" fontSize="13" fontWeight="bold">400V 3~</text>
-                    <text x="65" y="96" textAnchor="middle" fill="#94a3b8" fontSize="10">L1·L2·L3</text>
-                    {/* MCCB */}
-                    <rect x="145" y="48" width="105" height="64" rx="10" fill="#1e293b" stroke={mccbTripped ? '#ef4444' : mccbClosed ? '#10b981' : '#94a3b8'} strokeWidth="2.5" />
-                    <text x="197" y="74" textAnchor="middle" fill="#ffffff" fontSize="12" fontWeight="bold">MCCB {mccbRating}A</text>
-                    <text x="197" y="95" textAnchor="middle" fill={mccbTripped ? '#fca5a5' : mccbClosed ? '#6ee7b7' : '#cbd5e1'} fontSize="11">
-                      {mccbTripped ? 'TRIP' : mccbClosed ? 'ON' : 'OFF'}
-                    </text>
-                    {/* K1 */}
-                    <rect x="285" y="48" width="95" height="64" rx="10" fill="#1e293b" stroke={metrics.motorRunning ? '#10b981' : '#64748b'} strokeWidth="2.5" />
-                    <text x="332" y="74" textAnchor="middle" fill="#ffffff" fontSize="12" fontWeight="bold">K1</text>
-                    <text x="332" y="95" textAnchor="middle" fill="#cbd5e1" fontSize="11">
-                      {contactorClosed && metrics.powerAvailable && !overloadTripped ? 'CLOSED' : 'OPEN'}
-                    </text>
-                    {/* OL1 */}
-                    <rect x="412" y="48" width="95" height="64" rx="10" fill="#1e293b" stroke={overloadTripped ? '#ef4444' : '#38bdf8'} strokeWidth="2.5" />
-                    <text x="459" y="74" textAnchor="middle" fill="#ffffff" fontSize="12" fontWeight="bold">OL1 {overloadSetting}A</text>
-                    <text x="459" y="95" textAnchor="middle" fill={overloadTripped ? '#fca5a5' : '#7dd3fc'} fontSize="11">
-                      {overloadTripped ? 'TRIPPED' : `${thermalLoadPct}%`}
-                    </text>
-                    {/* Motor */}
-                    <circle cx="570" cy="80" r="34" fill="#1e3a8a" stroke={activeFault !== 'none' ? '#ef4444' : metrics.motorRunning ? '#34d399' : '#64748b'} strokeWidth="3" />
-                    <text x="570" y="76" textAnchor="middle" fill="#ffffff" fontSize="14" fontWeight="bold">M 3~</text>
-                    <text x="570" y="95" textAnchor="middle" fill="#bae6fd" fontSize="11">{metrics.avgCurrent.toFixed(1)}A</text>
-                  </svg>
-                  <div className="grid grid-cols-3 gap-2 text-center font-mono text-xs">
-                    <div className="p-2 rounded-xl bg-slate-950 border border-slate-800">
-                      <span className="text-rose-400">L1:</span> {metrics.phaseCurrents.L1.toFixed(1)} A
-                    </div>
-                    <div className="p-2 rounded-xl bg-slate-950 border border-slate-800">
-                      <span className="text-amber-400">L2:</span> {metrics.phaseCurrents.L2.toFixed(1)} A
-                    </div>
-                    <div className="p-2 rounded-xl bg-slate-950 border border-slate-800">
-                      <span className="text-sky-400">L3:</span> {metrics.phaseCurrents.L3.toFixed(1)} A
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="lab-viewport flex-1 min-h-[340px] lg:min-h-[450px] relative" ref={mountRef}>
-                {/* WebGL context lost recovery overlay */}
-                {contextLost && (
-                  <div role="alert" className="absolute inset-0 z-20 bg-slate-950/90 flex flex-col items-center justify-center p-6 text-center gap-3">
-                    <AlertTriangle className="w-8 h-8 text-amber-400" />
-                    <p className="text-sm font-bold text-white">
-                      {vi ? 'Kết nối đồ họa 3D tạm thời bị gián đoạn (WebGL Context Lost)' : '3D Graphics Context Temporarily Lost'}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setContextLost(false);
-                        setSceneEpoch((n) => n + 1);
-                      }}
-                      className="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs flex items-center gap-1.5"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      {vi ? 'Khôi phục khung 3D' : 'Restore 3D Viewport'}
-                    </button>
-                  </div>
-                )}
-
-                {/* Top HUD Telemetry Overlay */}
-                <div className="pointer-events-none absolute top-3 left-3 right-3 flex flex-wrap items-start justify-between gap-2 text-[11px]">
-                  <div className="bg-slate-950/80 backdrop-blur-md border border-amber-500/35 rounded-xl px-3 py-2 space-y-0.5">
-                    <div className="flex items-center gap-1.5 font-bold">
-                      <span
-                        className={`w-2.5 h-2.5 rounded-full ${
-                          metrics.towerState === 'green'
-                            ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]'
-                            : metrics.towerState === 'red'
-                              ? 'bg-rose-500 animate-pulse shadow-[0_0_8px_#f43f5e]'
-                              : 'bg-amber-400'
-                        }`}
-                      />
-                      <span className="text-amber-300">
-                        {metrics.motorRunning
-                          ? activeFault !== 'none'
-                            ? vi
-                              ? 'CẢNH BÁO SỰ CỐ TẢI'
-                              : 'LOAD FAULT ACTIVE'
-                            : vi
-                              ? 'ĐỘNG CƠ ĐANG CHẠY'
-                              : 'MOTOR RUNNING'
-                          : overloadTripped || mccbTripped
-                            ? vi
-                              ? 'ĐÃ NGẮT BẢO VỆ (TRIP)'
-                              : 'PROTECTION TRIPPED'
-                            : estopActive
-                              ? 'E-STOP ACTIVE'
-                              : vi
-                                ? 'CHỜ KHỞI ĐỘNG'
-                                : 'STANDBY'}
-                      </span>
-                    </div>
-                    <div className="font-mono text-[10px] text-slate-300">
-                      L1:{metrics.phaseCurrents.L1.toFixed(1)}A · L2:{metrics.phaseCurrents.L2.toFixed(1)}A · L3:
-                      {metrics.phaseCurrents.L3.toFixed(1)}A
-                    </div>
-                  </div>
-
-                  <div className="bg-slate-950/80 backdrop-blur-md border border-cyan-500/35 rounded-xl px-3 py-2 text-right font-mono text-[10px]">
-                    <div className="text-cyan-300 font-bold">
-                      {vi ? 'AMPE KÌM' : 'CLAMP'} ({clampBranch.toUpperCase()}):{' '}
-                      <span className="text-white text-xs">{metrics.clampReading.toFixed(1)} A</span>
-                    </div>
-                    <div className="text-slate-300">
-                      P: <strong className="text-white">{metrics.powerKw.toFixed(2)} kW</strong> · T_motor:{' '}
-                      <strong className={motorTempC > 75 ? 'text-rose-400' : 'text-emerald-300'}>
-                        {motorTempC.toFixed(0)}°C
-                      </strong>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Mobile Camera Preset Pills & Click Hint */}
-                <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2">
-                  <div className="flex md:hidden items-center gap-1 bg-slate-950/85 p-1 rounded-xl border border-amber-500/30 text-[10px]">
-                    {(
-                      [
-                        ['overview', vi ? 'Toàn cảnh' : 'All'],
-                        ['cabinet', vi ? 'Tủ điện' : 'Cabinet'],
-                        ['motor', vi ? 'Động cơ' : 'Motor'],
-                        ['clamp', vi ? 'Ampe kìm' : 'Clamp'],
-                      ] as const
-                    ).map(([id, label]) => (
-                      <button
-                        key={id}
-                        type="button"
-                        onClick={() => applyCameraPreset(id)}
-                        className={`px-2 py-1 rounded-lg font-semibold ${
-                          cameraPreset === id ? 'bg-amber-500 text-slate-950' : 'text-slate-300'
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="hidden sm:flex items-center gap-1.5 bg-slate-950/80 backdrop-blur-md border border-slate-700/80 rounded-xl px-2.5 py-1 text-[10px] text-slate-300 ml-auto">
-                    <Eye className="w-3 h-3 text-amber-400" />
-                    <span>
-                      {vi
-                        ? 'Nhấp trực tiếp MCCB, K1, OL1, E-STOP hoặc Động cơ trong khung 3D để kiểm tra'
-                        : 'Click MCCB, K1, OL1, E-STOP, or Motor directly in 3D to inspect'}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* 5-Step Guided Progress Bar */}
-            <div className="px-3.5 py-2.5 bg-slate-950/95 border-t border-slate-800 grid grid-cols-2 sm:grid-cols-5 gap-1.5 text-[10px]">
-              {workflowSteps.map((s) => (
-                <div
-                  key={s.id}
-                  className={`px-2 py-1.5 rounded-xl border flex items-center gap-1.5 ${
-                    s.done
-                      ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-300 font-semibold'
-                      : 'bg-slate-900 border-slate-800 text-slate-400'
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-slate-300 font-semibold">{vi ? 'Kẹp ampe kìm kiểm tra nhánh:' : 'Clamp Ammeter Branch:'}</span>
+              <strong className="font-mono text-cyan-300">{measuredBranches.length}/4 ({vi ? 'cần ≥ 2' : 'need ≥ 2'})</strong>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {(
+                [
+                  ['L1', 'Pha L1'],
+                  ['L2', 'Pha L2'],
+                  ['L3', 'Pha L3'],
+                  ['feeder', vi ? 'Cáp tải tổng' : 'Motor Feeder'],
+                ] as const
+              ).map(([b, lbl]) => (
+                <button
+                  key={b}
+                  type="button"
+                  onClick={() => {
+                    handleSelectClampBranch(b);
+                    applyCameraPreset('clamp');
+                  }}
+                  className={`min-h-[40px] py-1.5 px-2.5 rounded-xl border text-xs font-semibold transition ${
+                    clampBranch === b
+                      ? 'bg-cyan-500/25 border-cyan-400 text-cyan-100'
+                      : 'bg-slate-900/70 border-slate-700 text-slate-200 hover:bg-slate-800'
                   }`}
                 >
-                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{s.label}</span>
-                </div>
+                  {lbl}{measuredBranches.includes(b) ? ' ✓' : ''}
+                </button>
               ))}
             </div>
           </div>
 
-          {/* Right 5 Cols: Interactive Engineering Control Panel */}
-          <div className="lg:col-span-5 p-4 space-y-3.5 overflow-y-auto bg-slate-900/85">
-            {/* Live Diagnostic Feedback Box */}
-            <div
-              role="status"
-              className={`p-3 rounded-2xl border text-xs leading-relaxed flex items-start gap-2 ${
-                statusNotice.tone === 'danger'
-                  ? 'bg-rose-950/75 border-rose-500/50 text-rose-100'
-                  : statusNotice.tone === 'warning'
-                    ? 'bg-amber-950/70 border-amber-500/45 text-amber-100'
-                    : statusNotice.tone === 'success'
-                      ? 'bg-emerald-950/70 border-emerald-500/45 text-emerald-100'
-                      : 'bg-slate-950/85 border-cyan-500/30 text-slate-200'
-              }`}
-            >
-              {statusNotice.tone === 'danger' || statusNotice.tone === 'warning' ? (
-                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
-              ) : statusNotice.tone === 'success' ? (
-                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
-              ) : (
-                <Info className="w-4 h-4 shrink-0 mt-0.5 text-cyan-400" />
-              )}
-              <span>{statusNotice.text}</span>
-            </div>
+          {activeCallout}
+        </div>
+      );
+    }
 
-            {/* Step 1: Work Order & Simple Single-Line Schematic */}
-            <div className="p-3 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-2 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-amber-300 flex items-center gap-1.5">
-                  <Activity className="w-3.5 h-3.5" />
-                  {vi ? '1. Sơ đồ mạch lực & Dữ kiện tải' : '1. Power Schematic & Load Spec'}
-                </span>
+    if (activeStepIndex === 1) {
+      return (
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-slate-300">{vi ? 'Dòng định mức MCCB 3P' : '3P MCCB Rating'}</span>
+              <strong className="font-mono text-amber-300">{mccbRating} A</strong>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {([16, 25, 40] as const).map((r) => (
                 <button
+                  key={r}
                   type="button"
                   onClick={() => {
-                    setSchematicInspected(true);
-                    applyCameraPreset('cabinet');
-                    setStatusNotice({
-                      tone: 'info',
-                      text: vi
-                        ? 'Đã đối chiếu sơ đồ 400V 3~ → MCCB → K1 → OL1 → Động cơ 5.5 kW (~11.8 A). Tiếp theo hãy cấu hình bảo vệ & đo dòng!'
-                        : 'Reviewed 400V 3~ → MCCB → K1 → OL1 → 5.5 kW Motor (~11.8 A). Next, configure protection and measure branch currents!',
-                    });
+                    setMccbRating(r);
+                    setSelectedComponent('mccb');
                   }}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
-                    schematicInspected
-                      ? 'bg-emerald-600/20 border-emerald-500/40 text-emerald-300'
-                      : 'bg-amber-500 hover:bg-amber-400 text-slate-950 border-amber-400'
+                  className={`min-h-[40px] py-1.5 rounded-xl font-mono font-bold border text-xs transition ${
+                    mccbRating === r
+                      ? 'bg-amber-500 text-slate-950 border-amber-400'
+                      : 'bg-slate-900/70 border-slate-700 text-slate-200 hover:bg-slate-800'
                   }`}
                 >
-                  {schematicInspected
-                    ? vi
-                      ? '✓ Đã đọc sơ đồ'
-                      : '✓ Inspected'
-                    : vi
-                      ? 'Mở & xác nhận sơ đồ'
-                      : 'Inspect Schematic'}
+                  {r} A
                 </button>
-              </div>
-              <div className="font-mono text-[10px] px-2.5 py-1.5 rounded-xl bg-slate-900 text-cyan-200 border border-slate-800 flex items-center justify-between">
-                <span>400V 3~ → MCCB → K1 → OL1 → M (5.5 kW)</span>
-                <span className="text-amber-300">I_đm ≈ 11.8 A</span>
-              </div>
+              ))}
             </div>
+          </div>
 
-            {/* Step 2: Simulated Clamp Ammeter Branch Selector */}
-            <div className="p-3 rounded-2xl bg-slate-950/80 border border-cyan-500/25 space-y-2 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-cyan-300 flex items-center gap-1.5">
-                  <Gauge className="w-3.5 h-3.5" />
-                  {vi ? '2. Ampe kìm mô phỏng (Chọn nhánh đo)' : '2. Simulated Clamp Ammeter'}
-                </span>
-                <span className="font-mono font-bold text-white">{metrics.clampReading.toFixed(1)} A</span>
-              </div>
-              <div className="grid grid-cols-4 gap-1.5">
-                {(
-                  [
-                    ['L1', 'Pha L1'],
-                    ['L2', 'Pha L2'],
-                    ['L3', 'Pha L3'],
-                    ['feeder', vi ? 'Cáp tải' : 'Feeder'],
-                  ] as const
-                ).map(([b, lbl]) => (
-                  <button
-                    key={b}
-                    type="button"
-                    onClick={() => handleSelectClampBranch(b)}
-                    className={`py-1.5 px-2 rounded-xl border text-[11px] font-semibold transition ${
-                      clampBranch === b
-                        ? 'bg-cyan-500/25 border-cyan-400 text-cyan-200'
-                        : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
-                    }`}
-                  >
-                    {lbl}
-                    {measuredBranches.includes(b) ? ' ✓' : ''}
-                  </button>
-                ))}
-              </div>
-              {metrics.clampWarning && (
-                <p className="text-[11px] text-rose-300 font-medium">{metrics.clampWarning}</p>
-              )}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-slate-300">{vi ? 'Ngưỡng rơ-le nhiệt OL1' : 'Overload Relay OL1'}</span>
+              <strong className="font-mono text-cyan-300">{overloadSetting} A</strong>
             </div>
-
-            {/* Step 3: Protection Settings & Power Switching */}
-            <div className="p-3 rounded-2xl bg-slate-950/80 border border-amber-500/25 space-y-3 text-xs">
-              <span className="font-bold text-amber-300 flex items-center gap-1.5">
-                <Power className="w-3.5 h-3.5" />
-                {vi ? '3. Cấu hình bảo vệ & Đóng cắt tủ điện' : '3. Protection Config & Switching'}
-              </span>
-
-              {/* MCCB Rating */}
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-slate-300">{vi ? 'Dòng định mức MCCB 3P:' : '3P MCCB Rated Current:'}</span>
-                  <span className="font-mono font-bold text-amber-300">{mccbRating} A</span>
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {([16, 25, 40] as const).map((r) => (
-                    <button
-                      key={r}
-                      type="button"
-                      onClick={() => {
-                        setMccbRating(r);
-                        setSelectedComponent('mccb');
-                      }}
-                      className={`py-1.5 rounded-xl font-mono font-bold border text-xs transition ${
-                        mccbRating === r
-                          ? 'bg-amber-500 text-slate-950 border-amber-400'
-                          : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
-                      }`}
-                    >
-                      {r} A
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Overload Relay Threshold */}
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-slate-300">{vi ? 'Ngưỡng rơ-le nhiệt OL1:' : 'Overload Relay OL1 Trip:'}</span>
-                  <span className="font-mono font-bold text-cyan-300">{overloadSetting} A</span>
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {([10, 14, 26] as const).map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      onClick={() => {
-                        setOverloadSetting(s);
-                        setSelectedComponent('overload');
-                      }}
-                      className={`py-1.5 rounded-xl font-mono font-bold border text-xs transition ${
-                        overloadSetting === s
-                          ? 'bg-cyan-500 text-slate-950 border-cyan-400'
-                          : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
-                      }`}
-                    >
-                      {s} A
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Config warning pills */}
-              {metrics.configIssues.length > 0 && (
-                <div className="space-y-1">
-                  {metrics.configIssues.map((issue) => (
-                    <div
-                      key={issue.code}
-                      className="text-[11px] px-2.5 py-1.5 rounded-xl bg-amber-950/60 border border-amber-500/35 text-amber-200"
-                    >
-                      • {vi ? issue.vi : issue.en}
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Thermal accumulator bar */}
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-[10px] text-slate-400">
-                  <span>{vi ? 'Tích lũy nhiệt rơ-le OL1' : 'OL1 Thermal Memory'}</span>
-                  <span className="font-mono">{thermalLoadPct}%</span>
-                </div>
-                <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
-                  <div
-                    className={`h-full transition-all duration-300 ${
-                      thermalLoadPct >= 75
-                        ? 'bg-rose-500'
-                        : thermalLoadPct >= 45
-                          ? 'bg-amber-400'
-                          : 'bg-emerald-400'
-                    }`}
-                    style={{ width: `${Math.min(100, thermalLoadPct)}%` }}
-                  />
-                </div>
-              </div>
-
-              {/* Switching Controls */}
-              <div className="grid grid-cols-2 gap-2 pt-0.5">
+            <div className="grid grid-cols-3 gap-1.5">
+              {([10, 14, 26] as const).map((s) => (
                 <button
+                  key={s}
                   type="button"
-                  onClick={handleToggleMccb}
-                  className={`py-2 px-2.5 rounded-xl font-bold text-xs border transition ${
-                    mccbTripped
-                      ? 'bg-rose-600/30 border-rose-400 text-rose-200 hover:bg-rose-600/45'
-                      : mccbClosed
-                        ? 'bg-emerald-600 hover:bg-emerald-500 border-emerald-400 text-white'
-                        : 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-slate-200'
+                  onClick={() => {
+                    setOverloadSetting(s);
+                    setSelectedComponent('overload');
+                  }}
+                  className={`min-h-[40px] py-1.5 rounded-xl font-mono font-bold border text-xs transition ${
+                    overloadSetting === s
+                      ? 'bg-cyan-500 text-slate-950 border-cyan-400'
+                      : 'bg-slate-900/70 border-slate-700 text-slate-200 hover:bg-slate-800'
                   }`}
                 >
-                  {mccbTripped
-                    ? vi
-                      ? 'MCCB: ĐÃ TRIP (Reset)'
-                      : 'MCCB: TRIPPED (Reset)'
-                    : mccbClosed
-                      ? vi
-                        ? 'MCCB: ĐANG ĐÓNG'
-                        : 'MCCB: ON'
-                      : vi
-                        ? 'Đóng MCCB Chính'
-                        : 'Close Main MCCB'}
+                  {s} A
                 </button>
-
-                <button
-                  type="button"
-                  onClick={handleToggleContactor}
-                  className={`py-2 px-2.5 rounded-xl font-bold text-xs border transition ${
-                    metrics.motorRunning
-                      ? 'bg-cyan-600 hover:bg-cyan-500 border-cyan-400 text-white'
-                      : 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-slate-200'
-                  }`}
-                >
-                  {metrics.motorRunning
-                    ? vi
-                      ? 'Dừng K1 (Stop)'
-                      : 'Stop K1'
-                    : vi
-                      ? 'Chạy K1 (Start)'
-                      : 'Start K1'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleToggleEstop}
-                  className={`py-2 px-2.5 rounded-xl font-bold text-xs border transition ${
-                    estopActive
-                      ? 'bg-rose-600 hover:bg-rose-500 border-rose-300 text-white'
-                      : 'bg-rose-950/60 hover:bg-rose-900/70 border-rose-500/40 text-rose-200'
-                  }`}
-                >
-                  {estopActive
-                    ? vi
-                      ? 'Nhả nút E-STOP'
-                      : 'Release E-STOP'
-                    : vi
-                      ? 'Dừng khẩn E-STOP'
-                      : 'Hit E-STOP'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleResetOverload}
-                  disabled={!overloadTripped}
-                  className="py-2 px-2.5 rounded-xl font-bold text-xs border transition bg-blue-600 hover:bg-blue-500 border-blue-400 text-white disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  {vi ? 'Reset Rơ-le OL1' : 'Reset Relay OL1'}
-                </button>
-              </div>
+              ))}
             </div>
+          </div>
 
-            {/* Step 4: Fault Troubleshooting & Recovery Verification */}
-            <div className="p-3 rounded-2xl bg-slate-950/80 border border-rose-500/25 space-y-2.5 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-rose-300 flex items-center gap-1.5">
-                  <Wrench className="w-3.5 h-3.5" />
-                  {vi ? '4. Kịch bản sự cố & Phục hồi hệ thống' : '4. Fault Scenario & Recovery'}
-                </span>
-                {activeFault !== 'none' && (
-                  <span className="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[10px] font-bold">
-                    {activeFault === 'conveyor_jam'
-                      ? vi
-                        ? 'Kẹt băng tải'
-                        : 'Conveyor Jam'
-                      : vi
-                        ? 'Mất pha L2'
-                        : 'Open Phase L2'}
-                  </span>
-                )}
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleTriggerFault('conveyor_jam')}
-                  className="py-2 px-2.5 rounded-xl bg-rose-950/70 hover:bg-rose-900/70 border border-rose-500/40 text-rose-200 font-semibold text-[11px]"
-                >
-                  {vi ? '⚡ Tạo lỗi: Kẹt băng tải' : '⚡ Fault: Conveyor Jam'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleTriggerFault('open_phase_l2')}
-                  className="py-2 px-2.5 rounded-xl bg-amber-950/70 hover:bg-amber-900/70 border border-amber-500/40 text-amber-200 font-semibold text-[11px]"
-                >
-                  {vi ? '⚡ Tạo lỗi: Mất pha L2' : '⚡ Fault: Open Phase L2'}
-                </button>
-              </div>
-
-              {activeFault !== 'none' && (
-                <button
-                  type="button"
-                  onClick={handleClearFault}
-                  className="w-full py-2 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5"
-                >
-                  <Wrench className="w-3.5 h-3.5" />
-                  {activeFault === 'conveyor_jam'
-                    ? vi
-                      ? 'Gỡ kẹt băng tải (cần ngắt MCCB trước)'
-                      : 'Clear Conveyor Jam (isolate MCCB first)'
-                    : vi
-                      ? 'Siết lại đầu cốt pha L2 (cần ngắt MCCB trước)'
-                      : 'Tighten Phase L2 Lug (isolate MCCB first)'}
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={handleConfirmRecovery}
-                className={`w-full py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition ${
-                  recoveryConfirmed
-                    ? 'bg-emerald-600 text-white'
-                    : 'bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-400/50 text-emerald-200'
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-[11px] text-slate-400">
+              <span>{vi ? 'Tích lũy nhiệt rơ-le OL1' : 'OL1 Thermal Memory'}</span>
+              <span className="font-mono">{thermalLoadPct}%</span>
+            </div>
+            <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
+              <div
+                className={`h-full transition-all duration-300 ${
+                  thermalLoadPct >= 75 ? 'bg-rose-500' : thermalLoadPct >= 45 ? 'bg-amber-400' : 'bg-emerald-400'
                 }`}
-              >
-                <ShieldCheck className="w-4 h-4" />
-                <span>
-                  {recoveryConfirmed
-                    ? vi
-                      ? '✓ Đã nghiệm thu phục hồi hệ thống'
-                      : '✓ System Recovery Verified'
-                    : vi
-                      ? '5. Xác nhận nghiệm thu phục hồi'
-                      : '5. Verify System Recovery'}
-                </span>
-              </button>
+                style={{ width: `${Math.min(100, thermalLoadPct)}%` }}
+              />
             </div>
+          </div>
 
-            {/* Step 5: Kolb Reflection */}
-            <details className="lab-help p-3 rounded-2xl bg-slate-950/70 border border-slate-800 text-xs text-slate-300 space-y-2">
-              <summary className="font-bold text-amber-300 cursor-pointer">
-                <HelpCircle className="w-3.5 h-3.5" />
-                {vi ? 'Tổng kết & Phản tư nghề Điện công nghiệp' : 'Summary & Industrial Electrical Reflection'}
-              </summary>
-              <p className="text-[11px] text-slate-400 leading-relaxed">
-                {vi
-                  ? 'Kỹ sư & kỹ thuật viên điện công nghiệp không chỉ đấu dây mà phải đọc sơ đồ mạch lực/điều khiển, chọn khí cụ bảo vệ đúng ngưỡng và tuân thủ cô lập nguồn an toàn trước khi bảo trì.'
-                  : 'Industrial electrical engineers read schematics, coordinate MCCB and thermal overload thresholds, and strictly verify isolation before servicing machinery.'}
-              </p>
-              <form onSubmit={handleSaveReflection} className="space-y-2 pt-1">
-                <textarea
-                  rows={2}
-                  value={reflectionAnswer}
-                  onChange={(e) => setReflectionAnswer(e.target.value)}
-                  placeholder={
-                    vi
-                      ? 'Em ấn tượng nhất ở bước nào (đọc sơ đồ, đo ampe kìm, chỉnh rơ-le nhiệt hay tìm lỗi)?'
-                      : 'Which step engaged you most (schematic reading, clamp metering, relay tuning, or troubleshooting)?'
-                  }
-                  className="w-full rounded-xl bg-slate-900 border border-slate-700 p-2.5 text-xs text-white focus:outline-none focus:border-amber-400"
-                />
-                <div className="flex items-center justify-between gap-2">
-                  {reflectionSaved ? (
-                    <span className="text-emerald-400 font-bold flex items-center gap-1 text-[11px]">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      {webglUnavailable
-                        ? vi
-                          ? 'Đã ghi chú (chế độ không 3D).'
-                          : 'Note recorded (non-3D mode).'
-                        : vi
-                          ? 'Đã lưu phản tư!'
-                          : 'Reflection saved!'}
-                    </span>
-                  ) : (
-                    <span className="text-[10px] text-slate-500">
-                      {vi ? 'Không quy đổi thành điểm RIASEC' : 'Recorded separately from RIASEC'}
-                    </span>
-                  )}
-                  <button
-                    type="submit"
-                    className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold"
-                  >
-                    {vi ? 'Lưu phản tư' : 'Save Reflection'}
-                  </button>
-                </div>
-              </form>
-            </details>
+          {switchingControls}
 
-            {/* Quick Camera Hint */}
-            {!webglUnavailable && (
-              <div className="flex items-center justify-between text-[10px] text-slate-400 px-1">
-                <span className="flex items-center gap-1">
-                  <Camera className="w-3 h-3 text-amber-400" />
-                  {vi ? 'Đang chọn:' : 'Inspecting:'} <strong className="text-slate-200 uppercase">{selectedComponent}</strong>
-                </span>
-                <span>{vi ? 'Kéo 1 ngón xoay · 2 ngón phóng to' : '1-finger orbit · 2-finger pinch'}</span>
-              </div>
-            )}
+          {metrics.configIssues.length > 0 ? (
+            <div className="p-2.5 rounded-xl bg-amber-950/50 border border-amber-500/35 text-xs text-amber-100">
+              {vi ? metrics.configIssues[0].vi : metrics.configIssues[0].en}
+            </div>
+          ) : (
+            activeCallout
+          )}
+        </div>
+      );
+    }
+
+    if (activeStepIndex === 2) {
+      return (
+        <div className="space-y-3">
+          <p className="text-xs text-slate-300 m-0">
+            {vi
+              ? 'Kích hoạt 1 sự cố thực tế, quan sát phản ứng bảo vệ, cô lập nguồn MCCB trước khi khắc phục, rồi khởi động lại.'
+              : 'Trigger a realistic fault, observe protection response, isolate MCCB before clearing, then restart safely.'}
+          </p>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                handleTriggerFault('conveyor_jam');
+                applyCameraPreset('motor');
+              }}
+              className="min-h-[42px] py-2 px-2.5 rounded-xl bg-rose-950/70 hover:bg-rose-900/70 border border-rose-500/40 text-rose-200 font-semibold text-xs"
+            >
+              {vi ? '⚡ Kẹt băng tải' : '⚡ Conveyor Jam'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                handleTriggerFault('open_phase_l2');
+                applyCameraPreset('clamp');
+              }}
+              className="min-h-[42px] py-2 px-2.5 rounded-xl bg-amber-950/70 hover:bg-amber-900/70 border border-amber-500/40 text-amber-200 font-semibold text-xs"
+            >
+              {vi ? '⚡ Mất pha L2' : '⚡ Open Phase L2'}
+            </button>
+          </div>
+
+          {activeFault !== 'none' && (
+            <button
+              type="button"
+              onClick={handleClearFault}
+              className="w-full min-h-[44px] py-2 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5"
+            >
+              <Wrench className="w-4 h-4 shrink-0" />
+              <span>
+                {activeFault === 'conveyor_jam'
+                  ? vi ? 'Gỡ kẹt băng tải (ngắt MCCB trước)' : 'Clear Jam (isolate MCCB first)'
+                  : vi ? 'Siết đầu cốt L2 (ngắt MCCB trước)' : 'Tighten L2 Lug (isolate MCCB first)'}
+              </span>
+            </button>
+          )}
+
+          {switchingControls}
+
+          {activeCallout}
+        </div>
+      );
+    }
+
+    // Step 3: Verify Recovery & Reflect
+    return (
+      <div className="space-y-3">
+        <div className="grid grid-cols-3 gap-1.5 text-center font-mono text-xs">
+          <div className="p-2 rounded-xl bg-slate-900/80 border border-slate-700/70">
+            <div className="text-[10px] text-rose-400">L1</div>
+            <strong>{metrics.phaseCurrents.L1.toFixed(1)} A</strong>
+          </div>
+          <div className="p-2 rounded-xl bg-slate-900/80 border border-slate-700/70">
+            <div className="text-[10px] text-amber-400">L2</div>
+            <strong>{metrics.phaseCurrents.L2.toFixed(1)} A</strong>
+          </div>
+          <div className="p-2 rounded-xl bg-slate-900/80 border border-slate-700/70">
+            <div className="text-[10px] text-sky-400">L3</div>
+            <strong>{metrics.phaseCurrents.L3.toFixed(1)} A</strong>
           </div>
         </div>
+
+        <button
+          type="button"
+          onClick={handleConfirmRecovery}
+          className={`w-full min-h-[44px] py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition ${
+            recoveryConfirmed
+              ? 'bg-emerald-600 text-white'
+              : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+          }`}
+        >
+          <ShieldCheck className="w-4 h-4" />
+          <span>
+            {recoveryConfirmed
+              ? vi ? '✓ Đã nghiệm thu phục hồi hệ thống' : '✓ System Recovery Verified'
+              : vi ? 'Xác nhận nghiệm thu phục hồi' : 'Verify System Recovery'}
+          </span>
+        </button>
+
+        {activeCallout}
+
+        <form onSubmit={handleSaveReflection} className="space-y-2 pt-2 border-t border-slate-700/60">
+          <label htmlFor="elec-reflection" className="block text-xs font-semibold text-amber-300">
+            {vi ? 'Phản tư nghề Điện công nghiệp' : 'Industrial Electrical Reflection'}
+          </label>
+          <textarea
+            id="elec-reflection"
+            rows={2}
+            value={reflectionAnswer}
+            onChange={(e) => setReflectionAnswer(e.target.value)}
+            placeholder={
+              vi
+                ? 'Em ấn tượng bước nào nhất (đọc sơ đồ, đo ampe kìm, chỉnh OL1 hay xử lý kẹt tải)?'
+                : 'Which step engaged you most (schematic, clamp meter, OL1 tuning, or fault fix)?'
+            }
+            className="w-full rounded-xl bg-slate-900 border border-slate-700 p-2.5 text-xs text-white focus:outline-none focus:border-amber-400"
+          />
+          <div className="flex items-center justify-between gap-2">
+            {reflectionSaved ? (
+              <span className="text-emerald-400 font-semibold flex items-center gap-1 text-xs">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                {webglUnavailable || contextLost
+                  ? vi ? 'Đã ghi chú (chưa hoàn thành 3D)' : 'Saved (3D unavailable)'
+                  : vi ? 'Đã lưu phản tư!' : 'Reflection saved!'}
+              </span>
+            ) : (
+              <span className="text-[11px] text-slate-400">
+                {vi ? 'Lưu riêng, không đổi điểm RIASEC' : 'Saved separately from RIASEC'}
+              </span>
+            )}
+            <button
+              type="submit"
+              className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold"
+            >
+              {vi ? 'Lưu phản tư' : 'Save'}
+            </button>
+          </div>
+        </form>
+      </div>
+    );
+  })();
+
+  const extraDetails = (
+    <div className="space-y-2 font-mono text-xs">
+      <div className="flex justify-between">
+        <span className="text-slate-400">L1 / L2 / L3</span>
+        <strong className="text-white">
+          {metrics.phaseCurrents.L1.toFixed(1)} / {metrics.phaseCurrents.L2.toFixed(1)} / {metrics.phaseCurrents.L3.toFixed(1)} A
+        </strong>
+      </div>
+      <div className="flex justify-between">
+        <span className="text-slate-400">{vi ? 'Công suất tải' : 'Load Power'}</span>
+        <strong className="text-cyan-300">{metrics.powerKw.toFixed(2)} kW</strong>
+      </div>
+      <div className="flex justify-between">
+        <span className="text-slate-400">{vi ? 'Cấu hình' : 'Protection'}</span>
+        <strong className="text-amber-300">MCCB {mccbRating}A · OL1 {overloadSetting}A</strong>
+      </div>
+      <div className="flex justify-between">
+        <span className="text-slate-400">{vi ? 'Đang chọn trên 3D' : 'Selected 3D Part'}</span>
+        <strong className="text-slate-200 uppercase">{selectedComponent}</strong>
       </div>
     </div>
+  );
+
+  const webglFallback = (
+    <div className="p-5 flex flex-col gap-4 bg-slate-950 min-h-full">
+      <div role="alert" className="p-3.5 rounded-2xl bg-amber-950/60 border border-amber-500/40 text-xs text-amber-100 space-y-1">
+        <div className="font-bold flex items-center gap-1.5 text-amber-300">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>
+            {vi
+              ? 'Chế độ thay thế không có đồ họa 3D (WebGL không khả dụng)'
+              : 'Accessible Non-3D Fallback Mode (WebGL Unavailable)'}
+          </span>
+        </div>
+        <p className="text-amber-100/85 m-0">
+          {vi
+            ? 'Bạn vẫn có thể xem sơ đồ 1 sợi và thao tác bảng điều khiển bên phải. Chế độ này KHÔNG đánh dấu hoàn thành phòng 3D.'
+            : 'You can inspect the schematic and test controls on the right. Note: this mode does NOT mark the 3D lab completed.'}
+        </p>
+      </div>
+      <div className="rounded-2xl border border-slate-800 bg-slate-900/90 p-4 space-y-3">
+        <div className="text-xs font-bold text-amber-300 uppercase tracking-wider">
+          {vi ? 'Sơ đồ nguyên lý mạch lực 3 pha (400V 3~)' : '3-Phase Power Single-Line Schematic (400V 3~)'}
+        </div>
+        <svg viewBox="0 0 640 160" className="w-full h-auto" role="img" aria-label="3-phase motor schematic">
+          <line x1="25" y1="80" x2="615" y2="80" stroke={metrics.motorRunning ? '#f59e0b' : '#475569'} strokeWidth="4" />
+          <rect x="20" y="50" width="90" height="60" rx="10" fill="#0f172a" stroke="#38bdf8" strokeWidth="2" />
+          <text x="65" y="76" textAnchor="middle" fill="#e0f2fe" fontSize="13" fontWeight="bold">400V 3~</text>
+          <text x="65" y="96" textAnchor="middle" fill="#94a3b8" fontSize="10">L1·L2·L3</text>
+          <rect x="145" y="48" width="105" height="64" rx="10" fill="#1e293b" stroke={mccbTripped ? '#ef4444' : mccbClosed ? '#10b981' : '#94a3b8'} strokeWidth="2.5" />
+          <text x="197" y="74" textAnchor="middle" fill="#ffffff" fontSize="12" fontWeight="bold">MCCB {mccbRating}A</text>
+          <text x="197" y="95" textAnchor="middle" fill={mccbTripped ? '#fca5a5' : mccbClosed ? '#6ee7b7' : '#cbd5e1'} fontSize="11">
+            {mccbTripped ? 'TRIP' : mccbClosed ? 'ON' : 'OFF'}
+          </text>
+          <rect x="285" y="48" width="95" height="64" rx="10" fill="#1e293b" stroke={metrics.motorRunning ? '#10b981' : '#64748b'} strokeWidth="2.5" />
+          <text x="332" y="74" textAnchor="middle" fill="#ffffff" fontSize="12" fontWeight="bold">K1</text>
+          <text x="332" y="95" textAnchor="middle" fill="#cbd5e1" fontSize="11">
+            {contactorClosed && metrics.powerAvailable && !overloadTripped ? 'CLOSED' : 'OPEN'}
+          </text>
+          <rect x="412" y="48" width="95" height="64" rx="10" fill="#1e293b" stroke={overloadTripped ? '#ef4444' : '#38bdf8'} strokeWidth="2.5" />
+          <text x="459" y="74" textAnchor="middle" fill="#ffffff" fontSize="12" fontWeight="bold">OL1 {overloadSetting}A</text>
+          <text x="459" y="95" textAnchor="middle" fill={overloadTripped ? '#fca5a5' : '#7dd3fc'} fontSize="11">
+            {overloadTripped ? 'TRIPPED' : `${thermalLoadPct}%`}
+          </text>
+          <circle cx="570" cy="80" r="34" fill="#1e3a8a" stroke={activeFault !== 'none' ? '#ef4444' : metrics.motorRunning ? '#34d399' : '#64748b'} strokeWidth="3" />
+          <text x="570" y="76" textAnchor="middle" fill="#ffffff" fontSize="14" fontWeight="bold">M 3~</text>
+          <text x="570" y="95" textAnchor="middle" fill="#bae6fd" fontSize="11">{metrics.avgCurrent.toFixed(1)}A</text>
+        </svg>
+      </div>
+    </div>
+  );
+
+  return (
+    <LabWorkspaceLayout
+      title={vi ? 'Điện công nghiệp & Tủ điều khiển' : 'Industrial Control Cabinet'}
+      subtitle={
+        vi
+          ? 'Đọc sơ đồ mạch lực 3 pha, đo dòng ampe kìm, chọn MCCB/rơ-le nhiệt và xử lý sự cố động cơ băng tải.'
+          : 'Inspect a 3-phase motor cabinet, clamp-measure currents, size MCCB/OL1 protection, and clear faults.'
+      }
+      accentColor="#f59e0b"
+      icon={<Zap size={19} />}
+      steps={steps}
+      activeStepIndex={activeStepIndex}
+      onSelectStep={setActiveStepIndex}
+      metrics={layoutMetrics}
+      cameraPresets={cameraPresets}
+      activeCamera={cameraPreset}
+      onSelectCamera={(id) => applyCameraPreset(id as CameraPreset)}
+      legend={legend}
+      assumptions={
+        vi
+          ? 'Nguồn 400V 3 pha (50 Hz) mô phỏng, động cơ băng tải 5.5 kW, cos φ = 0.85 giả định → dòng định mức tải chuẩn I_đm ≈ 11.8 A (mô hình giáo dục đơn giản hóa).'
+          : 'Simulated 400V 3-phase (50 Hz), 5.5 kW conveyor motor, assumed cos φ = 0.85 → nominal load current I_rated ≈ 11.8 A (simplified educational model).'
+      }
+      safetyNote={
+        vi
+          ? 'Mô hình giáo dục mô phỏng quy trình — KHÔNG phải hướng dẫn sửa chữa điện thực tế hay tiếp cận thiết bị đang mang điện.'
+          : 'Educational simulation only — NOT real electrical repair instructions or authorization to approach live switchgear.'
+      }
+      extraDetails={extraDetails}
+      extraDetailsLabel={vi ? 'Thông số 3 pha chi tiết' : 'Detailed 3-Phase Telemetry'}
+      useFallback={webglUnavailable}
+      webglFallback={webglFallback}
+      webglLost={contextLost}
+      onRecoverWebgl={() => {
+        setContextLost(false);
+        setSceneEpoch((n) => n + 1);
+      }}
+      onReset={handleResetAll}
+      onClose={onClose}
+      viewportRef={mountRef}
+      stepContent={stepContent}
+      language={language}
+    />
   );
 };
 

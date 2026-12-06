@@ -688,6 +688,11 @@ export function createLabStudio(
           (Array.isArray(object.material) ? object.material : [object.material]).forEach((material) =>
             materials.add(material)
           );
+        } else if (object instanceof THREE.Sprite) {
+          if (object.material) {
+            materials.add(object.material);
+            if (object.material.map) textures.add(object.material.map);
+          }
         }
         if (object instanceof THREE.Light && 'shadow' in object) (object as THREE.DirectionalLight).shadow?.dispose();
       });
@@ -707,6 +712,7 @@ export function createLabStudio(
       matte.dispose();
       sky.dispose();
       particleSprite.dispose();
+      renderer.renderLists?.dispose();
     },
   };
 }

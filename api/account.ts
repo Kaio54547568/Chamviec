@@ -100,6 +100,17 @@ export function validateRegistrationProfile(
   };
 }
 
+let testDbFactory: (() => any) | null = null;
+
+/** Test-only dependency injection hook to verify auth/OTP error handling without touching Supabase. */
+export function setAccountDbFactoryForTest(factory: (() => any) | null): void {
+  testDbFactory = factory;
+}
+
+function getAccountDb() {
+  return testDbFactory ? testDbFactory() : database();
+}
+
 function isRateLimitError(err: any): boolean {
   if (!err) return false;
   if (err.status === 429) return true;
@@ -113,8 +124,149 @@ function isRateLimitError(err: any): boolean {
   );
 }
 
+function isEmailProviderRestrictedError(err: any): boolean {
+  if (!err) return false;
+  const combined = `${err.code || ''} ${err.message || ''}`.toLowerCase();
+  return (
+    combined.includes('email_address_not_authorized') ||
+    combined.includes('email_provider_disabled') ||
+    combined.includes('email address cannot be used as it is not authorized') ||
+    combined.includes('only be sent to organization members')
+  );
+}
+
+function isEmailDeliveryError(err: any): boolean {
+  if (!err) return false;
+  const combined = `${err.code || ''} ${err.message || ''}`.toLowerCase();
+  return (
+    combined.includes('smtp') ||
+    combined.includes('error sending confirmation email') ||
+    combined.includes('error sending recovery email') ||
+    combined.includes('error sending magic link') ||
+    combined.includes('error sending email') ||
+    combined.includes('mail server') ||
+    combined.includes('email delivery')
+  );
+}
+
+function isAlreadyConfirmedError(err: any): boolean {
+  if (!err) return false;
+  const combined = `${err.code || ''} ${err.message || ''}`.toLowerCase();
+  return (
+    /already\s+(?:been\s+)?confirmed/.test(combined) ||
+    combined.includes('email_confirmed') ||
+    /already\s+(?:been\s+)?registered/.test(combined) ||
+    combined.includes('user_already_exists')
+  );
+}
+
+function normalizeAuthErrorCode(err: any, codeOverride?: string): string {
+  if (codeOverride) return codeOverride;
+  if (isRateLimitError(err)) return 'RATE_LIMITED';
+  if (isEmailProviderRestrictedError(err)) return 'EMAIL_PROVIDER_RESTRICTED';
+  if (isEmailDeliveryError(err)) return 'EMAIL_DELIVERY_FAILED';
+  if (isAlreadyConfirmedError(err)) return 'EMAIL_ALREADY_CONFIRMED';
+  const rawCode = typeof err?.code === 'string' ? err.code.trim() : '';
+  if (/^[a-z0-9_:-]{2,64}$/i.test(rawCode)) return rawCode;
+  return 'AUTH_ERROR';
+}
+
+/** Logs ONLY allowlisted non-PII diagnostic fields (never raw err.message or recipient emails). */
+function logSafeAuthWarning(action: string, err: any, codeOverride?: string) {
+  const status = Number(err?.status || err?.statusCode);
+  console.warn('[account:auth]', {
+    action,
+    code: normalizeAuthErrorCode(err, codeOverride),
+    status: Number.isFinite(status) && status > 0 ? status : undefined,
+  });
+}
+
+type AdminUserLookupResult =
+  | { status: 'found'; user: any }
+  | { status: 'not_found' }
+  | { status: 'unavailable' }
+  | { status: 'error'; error?: any };
+
+async function findAdminAuthUserByEmail(
+  client: any,
+  email: string,
+): Promise<AdminUserLookupResult> {
+  const targetLower = email.trim().toLowerCase();
+  if (!targetLower) return { status: 'not_found' };
+
+  const hasGetByEmail = typeof client?.auth?.admin?.getUserByEmail === 'function';
+  const hasListUsers = typeof client?.auth?.admin?.listUsers === 'function';
+  if (!hasGetByEmail && !hasListUsers) {
+    return { status: 'unavailable' };
+  }
+
+  try {
+    if (hasGetByEmail) {
+      const res = await client.auth.admin.getUserByEmail(targetLower);
+      if (res?.error) {
+        return { status: 'error', error: res.error };
+      }
+      if (res?.data?.user) {
+        return { status: 'found', user: res.data.user };
+      }
+      return { status: 'not_found' };
+    }
+
+    const perPage = 1000;
+    const MAX_PAGES = 200;
+    let page = 1;
+    for (let steps = 0; steps < MAX_PAGES; steps += 1) {
+      const usersRes = await client.auth.admin.listUsers({ page, perPage });
+      if (usersRes?.error) {
+        return { status: 'error', error: usersRes.error };
+      }
+      const users = Array.isArray(usersRes?.data?.users) ? usersRes.data.users : [];
+      const match = users.find(
+        (u: any) => typeof u?.email === 'string' && u.email.trim().toLowerCase() === targetLower,
+      );
+      if (match) {
+        return { status: 'found', user: match };
+      }
+
+      if (users.length === 0) {
+        return { status: 'not_found' };
+      }
+
+      const rawNextPage = usersRes?.data?.nextPage;
+      if (rawNextPage != null && rawNextPage !== '' && rawNextPage !== 0 && rawNextPage !== false) {
+        // @supabase/auth-js truncates 2-digit Link nextPage values (e.g. page 10 -> nextPage: 1);
+        // advance monotonically to page + 1 whenever a truthy nextPage is <= current page.
+        const nextNum = Number(rawNextPage);
+        page = Number.isInteger(nextNum) && nextNum > page ? nextNum : page + 1;
+      } else if (users.length >= perPage) {
+        page += 1;
+      } else {
+        return { status: 'not_found' };
+      }
+    }
+    return { status: 'error', error: { code: 'AUTH_LOOKUP_PAGINATION_LIMIT' } };
+  } catch (err) {
+    return { status: 'error', error: err };
+  }
+}
+
 const RATE_LIMIT_MESSAGE =
   'Hệ thống gửi email đang tạm quá tải. Vui lòng thử lại sau ít phút hoặc liên hệ quản trị viên.';
+
+const EMAIL_PROVIDER_RESTRICTED_MESSAGE =
+  'Hệ thống email xác nhận đang giới hạn địa chỉ nhận (cần cấu hình Custom SMTP trên Supabase hoặc kiểm tra email trong tổ chức).';
+
+const EMAIL_DELIVERY_FAILED_MESSAGE =
+  'Máy chủ gửi email xác nhận đang gặp sự cố tạm thời. Vui lòng thử lại sau ít phút hoặc liên hệ quản trị viên.';
+
+const AUTH_LOOKUP_FAILED_MESSAGE =
+  'Không thể kiểm tra trạng thái xác nhận email lúc này. Vui lòng thử lại sau ít phút.';
+
+const EMAIL_ALREADY_REGISTERED_MESSAGE =
+  'Email này đã được đăng ký. Vui lòng chuyển sang tab Đăng nhập.';
+
+const EMAIL_ALREADY_CONFIRMED_MESSAGE =
+  'Email này đã được xác nhận trước đó. Vui lòng chuyển sang tab Đăng nhập.';
 
 async function syncRegistrationProfile(
   db: ReturnType<typeof database>,
@@ -214,7 +366,7 @@ export default endpoint(async (req, res) => {
         message: 'Mã xác nhận phải gồm 6 đến 8 chữ số.',
       });
     }
-    const client = database();
+    const client = getAccountDb();
     const result: any = await client.auth.verifyOtp({
       email: cleanEmail,
       token: cleanToken,
@@ -266,17 +418,63 @@ export default endpoint(async (req, res) => {
         message: 'Vui lòng nhập địa chỉ email hợp lệ để gửi lại mã xác nhận.',
       });
     }
-    const client = database();
+    const client = getAccountDb();
+    // Supabase Auth resend() silently returns 200 {} with ZERO email sent for already-confirmed users.
+    // Check confirmed status via paginated admin lookup so confirmed accounts get honest 409 guidance,
+    // and never silently fall through to 200 if the admin lookup itself fails.
+    const adminLookup = await findAdminAuthUserByEmail(client, cleanEmail);
+    if (adminLookup.status === 'error') {
+      logSafeAuthWarning('resend-otp', adminLookup.error, 'AUTH_LOOKUP_FAILED');
+      return res.status(503).json({
+        success: false,
+        code: 'AUTH_LOOKUP_FAILED',
+        message: AUTH_LOOKUP_FAILED_MESSAGE,
+      });
+    }
+    if (
+      adminLookup.status === 'found' &&
+      (adminLookup.user?.email_confirmed_at || adminLookup.user?.confirmed_at)
+    ) {
+      logSafeAuthWarning('resend-otp', null, 'EMAIL_ALREADY_CONFIRMED');
+      return res.status(409).json({
+        success: false,
+        code: 'EMAIL_ALREADY_CONFIRMED',
+        message: EMAIL_ALREADY_CONFIRMED_MESSAGE,
+      });
+    }
+
     const result: any = await client.auth.resend({
       type: 'signup',
       email: cleanEmail,
     });
     if (result.error) {
+      logSafeAuthWarning('resend-otp', result.error);
       if (isRateLimitError(result.error)) {
         return res.status(429).json({
           success: false,
           code: 'RATE_LIMITED',
           message: RATE_LIMIT_MESSAGE,
+        });
+      }
+      if (isEmailProviderRestrictedError(result.error)) {
+        return res.status(503).json({
+          success: false,
+          code: 'EMAIL_PROVIDER_RESTRICTED',
+          message: EMAIL_PROVIDER_RESTRICTED_MESSAGE,
+        });
+      }
+      if (isEmailDeliveryError(result.error)) {
+        return res.status(503).json({
+          success: false,
+          code: 'EMAIL_DELIVERY_FAILED',
+          message: EMAIL_DELIVERY_FAILED_MESSAGE,
+        });
+      }
+      if (isAlreadyConfirmedError(result.error)) {
+        return res.status(409).json({
+          success: false,
+          code: 'EMAIL_ALREADY_CONFIRMED',
+          message: EMAIL_ALREADY_CONFIRMED_MESSAGE,
         });
       }
       return res.status(400).json({
@@ -294,7 +492,7 @@ export default endpoint(async (req, res) => {
     if (req.method !== 'POST') return res.status(405).end();
 
     if (action === 'refresh') {
-      const client = database();
+      const client = getAccountDb();
       const result: any = await client.auth.refreshSession({
         refresh_token: body.refreshToken,
       });
@@ -323,7 +521,7 @@ export default endpoint(async (req, res) => {
     }
 
     if (action === 'login') {
-      const client = database();
+      const client = getAccountDb();
       const result: any = await client.auth.signInWithPassword({
         email: cleanEmail,
         password: body.password,
@@ -350,7 +548,7 @@ export default endpoint(async (req, res) => {
     }
     const regProfile = parsedProfile.profile;
 
-    const client = database();
+    const client = getAccountDb();
     const result: any = await client.auth.signUp({
       email: cleanEmail,
       password: body.password,
@@ -359,6 +557,7 @@ export default endpoint(async (req, res) => {
       },
     });
     if (result.error) {
+      logSafeAuthWarning('signup', result.error);
       if (isRateLimitError(result.error)) {
         return res.status(429).json({
           success: false,
@@ -366,16 +565,42 @@ export default endpoint(async (req, res) => {
           message: RATE_LIMIT_MESSAGE,
         });
       }
-      const errMsg = String(result.error.message || '');
-      if (/already\s+(?:been\s+)?registered/i.test(errMsg)) {
-        return res.status(400).json({
+      if (isEmailProviderRestrictedError(result.error)) {
+        return res.status(503).json({
           success: false,
-          message: 'Email này đã được đăng ký. Vui lòng chuyển sang tab Đăng nhập.',
+          code: 'EMAIL_PROVIDER_RESTRICTED',
+          message: EMAIL_PROVIDER_RESTRICTED_MESSAGE,
+        });
+      }
+      if (isEmailDeliveryError(result.error)) {
+        return res.status(503).json({
+          success: false,
+          code: 'EMAIL_DELIVERY_FAILED',
+          message: EMAIL_DELIVERY_FAILED_MESSAGE,
+        });
+      }
+      const errMsg = String(result.error.message || '');
+      if (/already\s+(?:been\s+)?registered/i.test(errMsg) || result.error.code === 'user_already_exists') {
+        return res.status(409).json({
+          success: false,
+          code: 'EMAIL_ALREADY_REGISTERED',
+          message: EMAIL_ALREADY_REGISTERED_MESSAGE,
         });
       }
       return res.status(400).json({
         success: false,
         message: 'Không thể xử lý đăng ký. Hãy kiểm tra thông tin hoặc thử lại sau.',
+      });
+    }
+
+    // Supabase Auth returns error: null, session: null, and user.identities: [] without sending
+    // any email when signing up with an already-registered email address (anti-enumeration behavior).
+    if (Array.isArray(result.data?.user?.identities) && result.data.user.identities.length === 0) {
+      logSafeAuthWarning('signup', null, 'EMAIL_ALREADY_REGISTERED');
+      return res.status(409).json({
+        success: false,
+        code: 'EMAIL_ALREADY_REGISTERED',
+        message: EMAIL_ALREADY_REGISTERED_MESSAGE,
       });
     }
 

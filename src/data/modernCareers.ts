@@ -1018,7 +1018,7 @@ export const CAREER_DEEPENING_PATCHES: Record<string, Partial<Career>> = {
     entryPathway:
       'Đại học (Cơ điện tử / Điều khiển & Tự động hóa / Cơ khí / Kỹ thuật Máy tính) | Cao đẳng Cơ điện tử | Thực hành mô phỏng ROS2 & cuộc thi Robotics (môn THPT mang tính gợi ý nền tảng)',
     trialActivity:
-      'Mở phòng 3D Điện công nghiệp & Tủ điều khiển trên CHẠM VIỆC để nắm chắc mạch động lực, bảo vệ quá tải băng tải và dừng khẩn cấp — nền tảng bắt buộc khi tích hợp cụm robot nhà máy.',
+      'Mở phòng 3D Cánh tay Robot 6 trục & Băng tải Tự động trên CHẠM VIỆC để hiệu chỉnh cảm biến quang, dạy điểm quỹ đạo Pick → Place và chạy chu kỳ phân loại sản phẩm.',
     dailyRoutine: [
       '08:00 — Kiểm tra lịch sử dừng lỗi (fault log) của cụm robot hàn/gắp trên băng chuyền và rà soát tình trạng rèm quang, nút dừng khẩn cấp.',
       '09:30 — Hiệu chuẩn lại tọa độ camera nhận diện phôi và tinh chỉnh tốc độ tiếp cận trên RobotStudio/teach pendant để giảm thời gian mỗi chu kỳ.',
@@ -1026,7 +1026,7 @@ export const CAREER_DEEPENING_PATCHES: Record<string, Partial<Career>> = {
       '16:00 — Sao lưu chương trình robot, ghi chú các điểm mòn đầu kẹp (gripper) và bàn giao quy trình vận hành cho tổ trưởng sản xuất.',
     ],
     linkedMajorIds: ['kt-co-dien-tu', 'kt-dk-tdh', 'kt-co-khi', 'kt-may-tinh'],
-    primaryLabId: 'industrial_electrical',
+    primaryLabId: 'robotics_automation',
     has3D: true,
     editorialTag: 'modern_priority',
     experienceType: '3D_INTERACTIVE',
@@ -1075,7 +1075,7 @@ export const CAREER_DEEPENING_PATCHES: Record<string, Partial<Career>> = {
     entryPathway:
       'Đại học (Điều khiển & Tự động hóa / Cơ điện tử / Kỹ thuật Điện) | Cao đẳng Tự động hóa & Điện công nghiệp | Khóa thực hành PLC/HMI/Biến tần (môn THPT mang tính gợi ý nền tảng)',
     trialActivity:
-      'Mở phòng 3D Điện công nghiệp & Tủ điều khiển trên CHẠM VIỆC để thao tác tủ điện 3 pha, đọc dòng nhánh băng tải và xử lý tình huống quá tải bảo vệ động cơ.',
+      'Mở phòng 3D Cánh tay Robot 6 trục & Băng tải Tự động (hoặc phòng 3D Điện công nghiệp & Tủ điều khiển) trên CHẠM VIỆC để hiệu chỉnh cảm biến quang, phân loại tự động và xử lý sự cố quá tải động cơ.',
     dailyRoutine: [
       '08:00 — Kiểm tra trạng thái dây chuyền đóng gói qua màn hình SCADA, rà soát tần suất lỗi cảm biến hoặc nhảy rơ-le nhiệt trong ca đêm.',
       '09:30 — Kết nối máy tính vào bộ PLC để theo dõi tín hiệu cảm biến thời gian thực và tinh chỉnh thời gian trễ xylanh khí nén gạt sản phẩm lỗi.',
@@ -1083,7 +1083,7 @@ export const CAREER_DEEPENING_PATCHES: Record<string, Partial<Career>> = {
       '16:00 — Sao lưu mã nguồn PLC/HMI theo phiên bản, cập nhật nhật ký thay đổi và hướng dẫn kỹ thuật viên ca tối cách xử lý cảnh báo mới.',
     ],
     linkedMajorIds: ['kt-co-dien-tu', 'kt-dk-tdh', 'kt-dien', 'kt-co-khi'],
-    primaryLabId: 'industrial_electrical',
+    primaryLabId: 'robotics_automation',
     has3D: true,
     editorialTag: 'modern_priority',
     experienceType: '3D_INTERACTIVE',

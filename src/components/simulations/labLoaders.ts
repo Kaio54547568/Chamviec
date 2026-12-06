@@ -68,6 +68,36 @@ export const LAB_LOADERS: Record<LabId, LabLazyComponent> = {
       default: m.EvBatteryChargingSimulation3D as ComponentType<LabComponentProps>,
     })),
   ),
+  robotics_automation: lazy(() =>
+    import('./RoboticsAutomationSimulation3D').then((m) => ({
+      default: m.RoboticsAutomationSimulation3D as ComponentType<LabComponentProps>,
+    })),
+  ),
+  medical_clinical: lazy(() =>
+    import('./MedicalClinicalSimulation3D').then((m) => ({
+      default: m.MedicalClinicalSimulation3D as ComponentType<LabComponentProps>,
+    })),
+  ),
+  network_cybersec: lazy(() =>
+    import('./NetworkCybersecSimulation3D').then((m) => ({
+      default: m.NetworkCybersecSimulation3D as ComponentType<LabComponentProps>,
+    })),
+  ),
+  smart_logistics: lazy(() =>
+    import('./SmartLogisticsSimulation3D').then((m) => ({
+      default: m.SmartLogisticsSimulation3D as ComponentType<LabComponentProps>,
+    })),
+  ),
+  media_studio: lazy(() =>
+    import('./MediaStudioSimulation3D').then((m) => ({
+      default: m.MediaStudioSimulation3D as ComponentType<LabComponentProps>,
+    })),
+  ),
+  civil_bridge: lazy(() =>
+    import('./CivilBridgeSimulation3D').then((m) => ({
+      default: m.CivilBridgeSimulation3D as ComponentType<LabComponentProps>,
+    })),
+  ),
 };
 
 /**

@@ -207,15 +207,21 @@ test('modern careers (8+ new & 10 deepened) preserve existing IDs, unique schedu
   assert.equal(hasAvailable3DLab(teacherCareer.id), false, 'Teacher career must not have a 3D lab in this release');
 });
 
-test('unified 3D lab registry has all 10 studios, valid thumbnails on disk, distinct EV lab, and never alters RIASEC scores', () => {
+test('unified 3D lab registry has all 16 studios, valid thumbnails on disk, synced has3D, distinct EV lab, and never alters RIASEC scores', () => {
   const labs = getAvailableLabs();
-  assert.equal(labs.length, 10);
+  assert.equal(labs.length, 16);
   const labIds = new Set(labs.map((l) => l.labId));
   for (const expected of [
     'industrial_electrical',
     'hvac_thermal',
     'solar_energy',
     'ev_battery_charging',
+    'robotics_automation',
+    'medical_clinical',
+    'network_cybersec',
+    'smart_logistics',
+    'media_studio',
+    'civil_bridge',
     'quantum',
     'semiconductor',
     'automotive',
@@ -226,19 +232,38 @@ test('unified 3D lab registry has all 10 studios, valid thumbnails on disk, dist
     assert.ok(labIds.has(expected as any), `Missing lab ${expected}`);
   }
 
+  const validCareerIds = new Set(CAREERS_DATA.map((c) => c.id));
   for (const lab of LAB_REGISTRY) {
     const diskPath = path.resolve('public', lab.thumbnail.replace(/^\/+/, ''));
     assert.ok(existsSync(diskPath), `Missing lab thumbnail on disk: ${diskPath}`);
     assert.ok(lab.safetyNote.trim().length > 10, `${lab.labId} missing safetyNote`);
     assert.ok(lab.assumptionsNote.trim().length > 10, `${lab.labId} missing assumptionsNote`);
+    for (const cid of lab.careerIds) {
+      assert.ok(validCareerIds.has(cid), `Orphan careerId "${cid}" in lab ${lab.labId}`);
+    }
   }
 
-  // EV battery lab is distinct from conventional automotive lab
+  // CAREERS_DATA.has3D matches labRegistry 100%
+  for (const career of CAREERS_DATA) {
+    assert.equal(
+      Boolean(career.has3D),
+      hasAvailable3DLab(career.id),
+      `has3D mismatch for career ${career.id}`,
+    );
+  }
+
+  // EV battery lab is distinct from conventional automotive lab + 6 new primary mappings
   assert.equal(getPrimaryLabForCareer('ky-su-pin-va-tram-sac-xe-dien')?.labId, 'ev_battery_charging');
   assert.equal(getPrimaryLabForCareer('ky-thuat-vien-chan-doan-o-to')?.labId, 'automotive');
   assert.equal(getPrimaryLabForCareer('ky-su-dien-cong-nghiep-tu-dieu-khien')?.labId, 'industrial_electrical');
   assert.equal(getPrimaryLabForCareer('ky-su-nhiet-lanh-hvac')?.labId, 'hvac_thermal');
   assert.equal(getPrimaryLabForCareer('ky-su-dien-mat-troi-va-nang-luong-gio')?.labId, 'solar_energy');
+  assert.equal(getPrimaryLabForCareer('ky-su-robot-va-canh-tay-may')?.labId, 'robotics_automation');
+  assert.equal(getPrimaryLabForCareer('bac-si-da-khoa-noi-khoa')?.labId, 'medical_clinical');
+  assert.equal(getPrimaryLabForCareer('ky-su-giam-sat-soc-an-ninh-mang')?.labId, 'network_cybersec');
+  assert.equal(getPrimaryLabForCareer('quan-ly-kho-van-thong-minh')?.labId, 'smart_logistics');
+  assert.equal(getPrimaryLabForCareer('nha-san-xuat-video-podcast')?.labId, 'media_studio');
+  assert.equal(getPrimaryLabForCareer('ky-su-ket-cau-cong-trinh')?.labId, 'civil_bridge');
 
   // Completing 3D labs NEVER alters RIASEC or recommendation total scores
   const baseProfile: StudentProfile = {
@@ -1509,4 +1534,69 @@ test('verified THPT score-gap grounding extracts student score safely and strict
   );
   const ctx = buildDynamicGroundingContext(probeQuery);
   assert.match(ctx, /an toàn|sát ngưỡng|thử sức/, 'Grounding context must include verified THPT score-gap hint');
+});
+
+test('Đom đóm LUMI retrieves all 6 new 3D labs cleanly with zero false collisions', () => {
+  const cases: Array<{ query: string; expectedLab: string }> = [
+    { query: 'Em muốn thử mô phỏng 3D cánh tay robot công nghiệp tự động hóa', expectedLab: 'robotics_automation' },
+    { query: 'Có phòng 3D thực hành bác sĩ điều dưỡng lâm sàng theo dõi monitor không?', expectedLab: 'medical_clinical' },
+    { query: 'Em quan tâm an ninh mạng SOC chống tấn công DDoS, có phòng 3D nào không?', expectedLab: 'network_cybersec' },
+    { query: 'Cho em xem phòng 3D kho vận thông minh logistics và xe AGV', expectedLab: 'smart_logistics' },
+    { query: 'Em thích quay phim phim trường ánh sáng studio 3D truyền thông', expectedLab: 'media_studio' },
+    { query: 'Có mô phỏng 3D kỹ thuật xây dựng kết cấu cầu chịu tải không?', expectedLab: 'civil_bridge' },
+  ];
+
+  for (const c of cases) {
+    const g = retrieveGrounding(c.query, undefined, { messages: [], knownFacts: [], lastTopicEntity: null });
+    assert.equal(
+      g.labs[0]?.labId,
+      c.expectedLab,
+      `Query "${c.query}" expected top lab ${c.expectedLab}, got ${g.labs.map((l) => l.labId).join(',')}`,
+    );
+  }
+
+  // Collision guards: psychology, mechatronics 3D, software UI build, and civil law must never misroute
+  const psychGrounding = retrieveGrounding('Em thích ngành tâm lý học tư vấn học đường', undefined, {
+    messages: [],
+    knownFacts: [],
+    lastTopicEntity: null,
+  });
+  assert.equal(
+    psychGrounding.labs.some((l) => l.labId === 'medical_clinical'),
+    false,
+    'Psychology query must not falsely match medical_clinical',
+  );
+
+  const mechatronicsGrounding = retrieveGrounding('thử phòng 3D cơ điện tử', undefined, {
+    messages: [],
+    knownFacts: [],
+    lastTopicEntity: null,
+  });
+  assert.equal(
+    mechatronicsGrounding.labs[0]?.labId,
+    'robotics_automation',
+    `Expected robotics_automation for "thử phòng 3D cơ điện tử", got ${mechatronicsGrounding.labs.map((l) => l.labId).join(',')}`,
+  );
+
+  const webBuildGrounding = retrieveGrounding('xây dựng giao diện web', undefined, {
+    messages: [],
+    knownFacts: [],
+    lastTopicEntity: null,
+  });
+  assert.equal(
+    webBuildGrounding.labs.some((l) => l.labId === 'civil_bridge'),
+    false,
+    'Software UI build query must not trigger civil_bridge',
+  );
+
+  const civilLawGrounding = retrieveGrounding('civil litigation', undefined, {
+    messages: [],
+    knownFacts: [],
+    lastTopicEntity: null,
+  });
+  assert.equal(
+    civilLawGrounding.labs.some((l) => l.labId === 'civil_bridge'),
+    false,
+    'Civil litigation query must not trigger civil_bridge',
+  );
 });

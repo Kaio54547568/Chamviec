@@ -238,7 +238,7 @@ const LAB_DOMAIN_KEYWORDS: Record<LabId, string[]> = {
     'o to', 'dong co', 'bu gi', 'sua chua o to', 'khoang may', 'automotive', 'engine',
   ],
   architecture: [
-    'kien truc', 'noi that', 'mat bang', 'xay dung', 'architecture', 'interior',
+    'kien truc', 'noi that', 'mat bang', 'quy hoach', 'architecture', 'interior',
   ],
   agriculture: [
     'nong nghiep', 'nha mang', 'nha kinh', 'thuy canh', 'cam bien cay trong',
@@ -246,6 +246,47 @@ const LAB_DOMAIN_KEYWORDS: Record<LabId, string[]> = {
   ],
   quantum: [
     'luong tu', 'quantum', 'qubit', 'bloch', 'mat ma hau luong tu',
+  ],
+  robotics_automation: [
+    'robot', 'robotics', 'canh tay robot', 'canh tay may', 'tu dong hoa',
+    'co dien tu', 'mechatronics', 'plc', 'day chuyen', 'cobot',
+    'lap trinh robot', 'automation', 'dieu khien tu dong', 'robotic arm',
+    'xe tu hanh', 'adas',
+  ],
+  medical_clinical: [
+    'y khoa', 'nganh y', 'nghe y', 'y hoc', 'bac si', 'dieu duong', 'y te',
+    'y ta', 'benh vien', 'lam sang', 'cap cuu', 'cham soc benh nhan',
+    'sinh hieu', 'kham chua benh', 'phau thuat', 'noi khoa', 'ngoai khoa',
+    'nhi khoa', 'ecg', 'spo2', 'medical', 'clinical', 'nursing', 'nurse',
+    'doctor', 'healthcare', 'medicine', 'triage',
+  ],
+  network_cybersec: [
+    'an ninh mang', 'an toan thong tin', 'mang may tinh', 'bao mat mang',
+    'cybersecurity', 'cyber security', 'soc', 'tuong lua', 'firewall', 'ddos',
+    'hacker mu trang', 'bao mat', 'quan tri mang', 'vlan', 'devsecops',
+    'cloud security', 'forensics', 'network security', 'network defense',
+    'network engineering', 'network admin', 'computer network', 'networking',
+    'infosec', 'pentest', 'incident response',
+  ],
+  smart_logistics: [
+    'logistics', 'chuoi cung ung', 'kho van', 'kho thong minh', 'agv',
+    'dieu phoi', 'van tai', 'xuat nhap khau', 'cang bien', 'cang container',
+    'van tai container', 'shipping container', 'supply chain', 'warehouse',
+    'fulfillment', 'giao nhan',
+  ],
+  media_studio: [
+    'truyen thong', 'lam phim', 'phim truong', 'dien anh', 'quay phim',
+    'dung phim', 'quay dung', 'dao dien', 'anh sang san khau', 'studio',
+    'san xuat noi dung', 'da phuong tien', 'podcast', 'art director',
+    'to chuc su kien', 'media', 'film', 'broadcast', 'cinematography',
+    'video production',
+  ],
+  civil_bridge: [
+    'xay dung', 'cau duong', 'ky thuat xay dung', 'ket cau', 'cau dan',
+    'cau thep', 'gian thep', 'cong trinh', 'cong trinh ngam', 'thi cong',
+    'be tong', 'tai trong', 'ky thuat ha tang', 'dan dung', 'civil engineering',
+    'civil engineer', 'civil bridge', 'structural engineering', 'bridge engineering',
+    'bridge', 'steel bridge', 'construction engineering', 'construction management',
   ],
 };
 
@@ -840,9 +881,9 @@ function extractLastEntityFromHistory(
         return u.officialName;
       }
     }
-    // Check electrical/thermal/energy topics from recent turn
+    // Check lab domain topics from recent turn (word-boundary safe)
     for (const lab of getLabCatalogSummaries()) {
-      if (lab.keywords.some((kw) => kw.length >= 4 && norm.includes(kw))) {
+      if (lab.keywords.some((kw) => kw.length >= 4 && hasWordBoundaryMatch(norm, kw))) {
         return lab.shortTitle;
       }
     }
@@ -931,6 +972,17 @@ function scoreCareerMatch(career: Career, normQuery: string, tokens: string[]): 
       score += 85;
       break;
     }
+  }
+  // Support focused multi-word Vietnamese compound queries (e.g. "co dien tu") containing stopwords
+  if (
+    score === 0 &&
+    normQuery.length >= 6 &&
+    normQuery.includes(' ') &&
+    (hasWordBoundaryMatch(titleCore, normQuery) ||
+      hasWordBoundaryMatch(titleNorm, normQuery) ||
+      synonymsNorm.some((s) => hasWordBoundaryMatch(s, normQuery)))
+  ) {
+    score += 65;
   }
 
   for (const tok of tokens) {
@@ -1106,6 +1158,21 @@ function scoreUniversityMatch(uni: University, normQuery: string): number {
   return score;
 }
 
+const NON_CIVIL_BUILD_PHRASE_RE =
+  /\bxay dung\s+(?=(?:giao dien|web|website|ung dung|app|phan mem|he thong|mo hinh|ai|thuong hieu|noi dung|ke hoach|lo trinh|du lieu|co so du lieu|game|kenh|doi ngu|su nghiep|cv|ho so|san pham|mang luoi|chien luoc|quy trinh|ky nang)\b)/gi;
+
+function sanitizeQueryForDomainRetrieval(norm: string): string {
+  return norm
+    .replace(
+      /\b(?:thu|mo|vao|xem|trai\s+nghiem|lam\s+thu)?\s*(?:phong|mo\s+phong|lab|xuong)\s*(?:mo\s+phong\s*)?3d\b/gi,
+      ' ',
+    )
+    .replace(/\b3d\s+(?:lab|labs|simulation|simulations|studio|career\s+lab)\b/gi, ' ')
+    .replace(NON_CIVIL_BUILD_PHRASE_RE, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function retrieveGrounding(
   query: string,
   profile?: Record<string, any>,
@@ -1120,7 +1187,8 @@ export function retrieveGrounding(
       ? ` ${normalizeText(normalizedHistory.lastTopicEntity)}`
       : '';
   const effectiveNorm = `${normQuery}${followUpSuffix}`.trim();
-  const tokens = tokenizeMeaningful(effectiveNorm);
+  const retrievalNorm = sanitizeQueryForDomainRetrieval(effectiveNorm);
+  const tokens = tokenizeMeaningful(retrievalNorm);
 
   // 1. Universities (STRICT: zero padding with first 3 schools!)
   const matchedUniversities = UNIVERSITIES_DATA
@@ -1135,7 +1203,7 @@ export function retrieveGrounding(
 
   // 2. Canonical Majors (STRICT: zero padding!)
   const matchedMajors = MAJORS_DATA
-    .map((m) => ({ item: m, score: scoreMajorMatch(m, effectiveNorm, tokens) }))
+    .map((m) => ({ item: m, score: scoreMajorMatch(m, retrievalNorm, tokens) }))
     .filter((entry) => entry.score >= 22)
     .sort((a, b) => b.score - a.score)
     .slice(0, 4)
@@ -1143,7 +1211,7 @@ export function retrieveGrounding(
 
   // 3. Careers (STRICT: NO single-letter RIASEC matching, NO padding with first 3 careers!)
   let matchedCareers = CAREERS_DATA
-    .map((c) => ({ item: c, score: scoreCareerMatch(c, effectiveNorm, tokens) }))
+    .map((c) => ({ item: c, score: scoreCareerMatch(c, retrievalNorm, tokens) }))
     .filter((entry) => entry.score >= 22)
     .sort((a, b) => b.score - a.score)
     .slice(0, 4)
@@ -1165,14 +1233,27 @@ export function retrieveGrounding(
       .filter((id): id is LabId => Boolean(id)),
   );
   const mentionsGeneralElectrical =
-    hasWordBoundaryMatch(effectiveNorm, 'dien') &&
-    !effectiveNorm.includes('dien thoai') &&
-    !effectiveNorm.includes('dien vien') &&
-    !effectiveNorm.includes('giao dien') &&
-    !effectiveNorm.includes('dien mat troi') &&
-    !effectiveNorm.includes('xe dien') &&
-    !effectiveNorm.includes('pin xe dien') &&
-    !effectiveNorm.includes('mach dien');
+    hasWordBoundaryMatch(retrievalNorm, 'dien') &&
+    !retrievalNorm.includes('dien thoai') &&
+    !retrievalNorm.includes('dien vien') &&
+    !retrievalNorm.includes('dien anh') &&
+    !retrievalNorm.includes('nhan dien') &&
+    !retrievalNorm.includes('co dien tu') &&
+    !retrievalNorm.includes('thuong mai dien tu') &&
+    !retrievalNorm.includes('giao dien') &&
+    !retrievalNorm.includes('dien mat troi') &&
+    !retrievalNorm.includes('xe dien') &&
+    !retrievalNorm.includes('pin xe dien') &&
+    !retrievalNorm.includes('mach dien');
+
+  const circuitSafeNorm = retrievalNorm
+    .replace(/\b(?:co dien tu|thuong mai dien tu|nhan dien)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const mediaSafeNorm = retrievalNorm
+    .replace(/\bnhan dien\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 
   const matchedLabs = labCatalog
     .map((lab) => {
@@ -1184,12 +1265,16 @@ export function retrieveGrounding(
         score += 55;
       }
 
+      const haystackForLab =
+        lab.labId === 'circuit'
+          ? circuitSafeNorm
+          : lab.labId === 'media_studio'
+            ? mediaSafeNorm
+            : retrievalNorm;
       for (const kw of lab.keywords) {
         if (!kw || kw.length < 2) continue;
-        if (kw.includes(' ')) {
-          if (effectiveNorm.includes(kw)) score += 60;
-        } else if (hasWordBoundaryMatch(effectiveNorm, kw)) {
-          score += 40;
+        if (hasWordBoundaryMatch(haystackForLab, kw)) {
+          score += kw.includes(' ') ? 60 : 40;
         }
       }
       return { lab, score };
@@ -1488,12 +1573,20 @@ export function classifyChatIntent(
 
   // Detect topic tags first
   const hasElectrical = /\b(dien cong nghiep|tu dien|tu dieu khien|he thong dien|bao tri dien|sua may|mach dien|electrical|control panel)\b/.test(norm)
-    || /\bdien\b/.test(norm) && !norm.includes('dien thoai') && !norm.includes('giao dien') && !norm.includes('dien vien') && !norm.includes('dien dat');
+    || /\bdien\b/.test(norm) && !norm.includes('dien thoai') && !norm.includes('giao dien') && !norm.includes('dien vien') && !norm.includes('dien anh') && !norm.includes('nhan dien') && !norm.includes('co dien tu') && !norm.includes('thuong mai dien tu') && !norm.includes('dien dat');
   const hasThermalHvac = /\b(nhiet lanh|ky thuat nhiet|hvac|dieu hoa|kho lanh|bms|lam mat|lo hoi|trung tam du lieu|thermal|cooling|chiller)\b/.test(norm);
   const hasSolarEv = /\b(dien mat troi|nang luong mat troi|nang luong tai tao|nang luong|kiem toan nang luong|vi luoi|pin xe dien|tram sac|xe dien|solar|microgrid|ev battery|charging station)\b/.test(norm);
+  const normForSubjectWorry = norm
+    .replace(/\b(quan ly|xu ly|tam ly|nguyen ly|dia ly|tro ly|phap ly)\b/g, ' ')
+    .replace(/\b(kho van|kho lanh|kho hang|kho bai|kho thong minh|nha kho)\b/g, ' ');
+  const subjectTokenRe = '(?:toan|vat ly|mon ly|toan ly|hoa hoc|mon hoa|math|physics)';
+  const worryBeforeRe = '(?:so|ngai|yeu|kem|dot|khong gioi|khong thich|weak|bad at|afraid of|struggle with)';
+  const worryAfterRe = '(?:nang|kho|yeu|kem|so|hard|heavy)';
   const hasMathPhysicsWorry =
-    /(so|ngai|yeu|kem|dot|khong gioi|khong thich|weak|bad at|afraid of|struggle with).*(toan|ly|vat ly|hoa|math|physics)/.test(norm) ||
-    /(toan|ly|vat ly|math|physics).*(nang|kho|yeu|kem|so|hard|heavy)/.test(norm);
+    new RegExp(`\\b${worryBeforeRe}\\b.{0,35}\\b${subjectTokenRe}\\b`).test(normForSubjectWorry) ||
+    new RegExp(`\\b${subjectTokenRe}\\b.{0,35}\\b${worryAfterRe}\\b`).test(normForSubjectWorry) ||
+    new RegExp(`\\b${worryBeforeRe}\\b.{0,25}\\bly\\b`).test(normForSubjectWorry) ||
+    new RegExp(`\\bly\\b.{0,25}\\b${worryAfterRe}\\b`).test(normForSubjectWorry);
   const hasAcademicWorry =
     hasMathPhysicsWorry ||
     /(hoc luc|diem trung binh|diem thap|hoc yeu|hoc kem|khong gioi|average grades?|low grades?|struggling academically)/.test(norm);

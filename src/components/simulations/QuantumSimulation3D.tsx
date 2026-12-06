@@ -109,6 +109,7 @@ export const QuantumSimulation3D: React.FC<QuantumSimulation3DProps> = ({ onClos
   const vi = language === 'vi';
   const mountRef = useRef<HTMLDivElement>(null);
   const [webglError, setWebglError] = useState(false);
+  const [contextLost, setContextLost] = useState(false);
 
   // Quantum lab state
   const [tempMk, setTempMk] = useState<number>(120); // Start warm (120 mK) so student cools down to ~15 mK
@@ -592,8 +593,22 @@ export const QuantumSimulation3D: React.FC<QuantumSimulation3DProps> = ({ onClos
     const startTime = performance.now();
     let animId = 0;
 
+    let isContextLost = false;
+    const handleContextLost = (e: Event) => {
+      e.preventDefault();
+      isContextLost = true;
+      setContextLost(true);
+    };
+    const handleContextRestored = () => {
+      isContextLost = false;
+      setContextLost(false);
+    };
+    dom.addEventListener('webglcontextlost', handleContextLost, false);
+    dom.addEventListener('webglcontextrestored', handleContextRestored, false);
+
     const animate = () => {
       animId = requestAnimationFrame(animate);
+      if (isContextLost) return;
       const t = (performance.now() - startTime) * 0.001;
       const live = liveRef.current;
 
@@ -691,6 +706,8 @@ export const QuantumSimulation3D: React.FC<QuantumSimulation3DProps> = ({ onClos
 
     return () => {
       cancelAnimationFrame(animId);
+      dom.removeEventListener('webglcontextlost', handleContextLost);
+      dom.removeEventListener('webglcontextrestored', handleContextRestored);
       dom.removeEventListener('mousedown', onMouseDown);
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mouseup', onMouseUp);
@@ -780,7 +797,7 @@ export const QuantumSimulation3D: React.FC<QuantumSimulation3DProps> = ({ onClos
   const handleSaveReflection = (e: React.FormEvent) => {
     e.preventDefault();
     setReflectionSaved(true);
-    onComplete?.();
+    if (!webglError && !contextLost) onComplete?.();
   };
 
   const basisLabels = ['|00⟩', '|01⟩', '|10⟩', '|11⟩'];
@@ -792,62 +809,22 @@ export const QuantumSimulation3D: React.FC<QuantumSimulation3DProps> = ({ onClos
       aria-label="QUANTUM COMPUTING LAB"
       className="lab-backdrop fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 overflow-y-auto"
     >
-      <div className="lab-session lab-quantum rounded-3xl max-w-6xl w-full flex flex-col overflow-hidden my-auto max-h-[96dvh] text-slate-100">
-        <LabToolbar name="QUANTUM COMPUTING STUDIO" onClose={onClose} />
-
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-indigo-500/20 bg-slate-950/70">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-indigo-500/20 text-cyan-300 flex items-center justify-center border border-indigo-400/40">
-              <Atom className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="text-[11px] font-bold text-indigo-300 uppercase tracking-wider">
-                {vi ? 'CÔNG NGHỆ LƯỢNG TỬ & ĐIỆN TOÁN TIÊN TIẾN' : 'QUANTUM COMPUTING & CRYOGENICS'}
-              </span>
-              <h2 className="text-base sm:text-lg font-bold text-white">
-                {vi
-                  ? 'Phòng Lab Máy tính Lượng tử 15 mK & Cầu Bloch 3D'
-                  : '15 mK Superconducting Quantum Computer & 3D Bloch Sphere'}
-              </h2>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <div className="hidden md:flex items-center gap-1 bg-slate-900/90 p-1 rounded-xl border border-indigo-500/25 text-[11px]">
-              {(
-                [
-                  ['lab', vi ? 'Toàn cảnh' : 'Full Lab'],
-                  ['cryostat', vi ? 'Đèn chùm 15 mK' : '15 mK Cryostat'],
-                  ['bloch', vi ? 'Cầu Bloch' : 'Bloch Sphere'],
-                ] as const
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  onClick={() => applyCameraPreset(id)}
-                  className={`px-2.5 py-1 rounded-lg font-semibold transition ${
-                    cameraPreset === id ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:bg-slate-800'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <button
-              onClick={onClose}
-              className="p-2 rounded-xl bg-slate-800 hover:bg-rose-900/60 text-slate-300 hover:text-white"
-              title={vi ? 'Đóng' : 'Close'}
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
+      <div className="lab-session lab-quantum lab-legacy-compact rounded-3xl max-w-6xl w-full flex flex-col overflow-hidden my-auto max-h-[96dvh] bg-[#121820] border border-white/[0.08] text-slate-100">
+        <LabToolbar
+          compact
+          name={vi ? 'Máy tính Lượng tử 15 mK & Cầu Bloch' : '15 mK Quantum Computer & Bloch Sphere'}
+          infoNote={vi
+            ? 'Nhiệm vụ: 1) Hạ buồng siêu lạnh ≤ 20 mK để giảm nhiễu nhiệt; 2) Bấm H → CNOT tạo cặp rối lượng tử Bell |Φ+⟩; 3) Đo 1.024 shots để xem tương quan |00⟩ & |11⟩. Kéo chuột để xoay 3D, cuộn để thu phóng. Mô phỏng giáo dục.'
+            : 'Mission: 1) Cool the dilution chamber ≤ 20 mK to suppress thermal noise; 2) Apply H → CNOT for a Bell entangled pair |Φ+⟩; 3) Measure 1,024 shots to observe |00⟩ & |11⟩ correlation. Drag to orbit, scroll to zoom. Educational simulation.'}
+          onReset={handleReset}
+          onClose={onClose}
+        />
 
         {/* Main Workspace Grid */}
         <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0 overflow-y-auto">
-          {/* Left 7 Cols: 3D Viewport */}
-          <div className="lg:col-span-7 flex flex-col bg-slate-950 relative border-b lg:border-b-0 lg:border-r border-indigo-500/20">
-            <div className="lab-viewport flex-1 min-h-[360px] lg:min-h-[460px] relative" ref={mountRef}>
+          {/* Left 8 Cols: 3D Viewport (~67% width on desktop) */}
+          <div className="lg:col-span-8 flex flex-col bg-slate-950 relative border-b lg:border-b-0 lg:border-r border-white/[0.08]">
+            <div className="lab-viewport flex-1 min-h-[360px] lg:min-h-[480px] relative" ref={mountRef}>
               {webglError && (
                 <p role="alert" className="lab-webgl-error">
                   {vi
@@ -855,73 +832,79 @@ export const QuantumSimulation3D: React.FC<QuantumSimulation3DProps> = ({ onClos
                     : 'WebGL 3D rendering is unavailable on this device. You can still operate the quantum circuit controls on the right.'}
                 </p>
               )}
+              {contextLost && (
+                <p role="alert" className="lab-webgl-error">
+                  {vi
+                    ? 'Khung đồ họa 3D bị gián đoạn WebGL. Đang chờ khôi phục hoặc hãy mở lại phòng để hoàn thành trải nghiệm 3D.'
+                    : '3D WebGL context was lost. Waiting to restore or reopen the studio to record 3D completion.'}
+                </p>
+              )}
 
-              {/* Live HUD Telemetry Overlay */}
-              <div className="pointer-events-none absolute top-3 left-3 right-3 flex flex-wrap items-start justify-between gap-2 text-[11px]">
-                <div className="bg-slate-950/75 backdrop-blur-md border border-cyan-500/30 rounded-xl px-3 py-2 space-y-0.5">
-                  <div className="flex items-center gap-1.5 text-cyan-300 font-bold">
-                    <Snowflake className="w-3.5 h-3.5" />
-                    <span>{tempMk} mK</span>
-                    <span className={`px-1.5 py-0.5 rounded text-[10px] ${metrics.optimalTemp ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}`}>
-                      {metrics.optimalTemp ? (vi ? 'Siêu dẫn ổn định' : 'Cryo Optimal') : (vi ? 'Nhiễu nhiệt cao' : 'Thermal Noise')}
-                    </span>
-                  </div>
-                  <div className="text-slate-300 font-mono text-[10px]">
-                    T2: <strong className="text-white">{metrics.t2Us} µs</strong> · Fidelity: <strong className="text-cyan-300">{metrics.fidelity}%</strong>
-                  </div>
+              {/* Compact Telemetry Strip */}
+              <div className="lab-ws-metrics">
+                <div className={`lab-ws-metric ${metrics.optimalTemp ? 'lab-ws-metric--good' : 'lab-ws-metric--warn'}`}>
+                  <span>{vi ? 'Nhiệt độ' : 'Temp'}</span>
+                  <strong>{tempMk} mK</strong>
                 </div>
-
-                <div className="bg-slate-950/75 backdrop-blur-md border border-indigo-400/30 rounded-xl px-3 py-2 text-right font-mono text-[10px]">
-                  <div className="text-indigo-300 font-bold">
-                    {isEntangled ? (vi ? '⚛️ RỐI LƯỢNG TỬ (ENTANGLED)' : '⚛️ MAXIMALLY ENTANGLED') : (vi ? 'CẦU BLOCH Q0' : 'Q0 BLOCH VECTOR')}
-                  </div>
-                  <div className="text-slate-300">
-                    X:{metrics.rx.toFixed(2)} Y:{metrics.ry.toFixed(2)} Z:{metrics.rz.toFixed(2)} · C:{metrics.concurrence.toFixed(2)}
-                  </div>
+                <div className="lab-ws-metric">
+                  <span>Fidelity</span>
+                  <strong>{metrics.fidelity}%</strong>
+                </div>
+                <div className={`lab-ws-metric ${isEntangled ? 'lab-ws-metric--good' : ''}`}>
+                  <span>{isEntangled ? 'Bell' : 'C'}</span>
+                  <strong>{isEntangled ? (vi ? 'Rối' : 'Entangled') : metrics.concurrence.toFixed(2)}</strong>
                 </div>
               </div>
 
-              {/* Mobile View Preset Pills */}
-              <div className="absolute bottom-3 left-3 flex md:hidden items-center gap-1 bg-slate-950/80 p-1 rounded-xl border border-indigo-500/30 text-[10px]">
-                {(['lab', 'cryostat', 'bloch'] as const).map((id) => (
+              {/* Camera Preset Pills (Desktop & Mobile) */}
+              <div className="lab-ws-cameras">
+                {(
+                  [
+                    ['lab', vi ? 'Toàn cảnh' : 'Full Lab'],
+                    ['cryostat', '15 mK'],
+                    ['bloch', vi ? 'Cầu Bloch' : 'Bloch'],
+                  ] as const
+                ).map(([id, label]) => (
                   <button
                     key={id}
+                    type="button"
+                    aria-pressed={cameraPreset === id}
                     onClick={() => applyCameraPreset(id)}
-                    className={`px-2 py-1 rounded-lg font-semibold ${cameraPreset === id ? 'bg-indigo-600 text-white' : 'text-slate-300'}`}
+                    className={`lab-ws-cam ${cameraPreset === id ? 'lab-ws-cam--active' : ''}`}
                   >
-                    {id === 'lab' ? (vi ? 'Toàn cảnh' : 'Lab') : id === 'cryostat' ? '15 mK' : 'Bloch'}
+                    {label}
                   </button>
                 ))}
               </div>
             </div>
-
-            {/* Bottom Mission Progress Bar */}
-            <div className="px-4 py-3 bg-slate-950/90 border-t border-indigo-500/20 grid grid-cols-3 gap-2 text-[11px]">
-              <div className={`px-2.5 py-1.5 rounded-xl border flex items-center gap-1.5 ${missionStep1Done ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300' : 'bg-slate-900 border-slate-700 text-slate-400'}`}>
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                <span>{vi ? '1. Hạ nhiệt ≤ 20 mK' : '1. Cool ≤ 20 mK'}</span>
-              </div>
-              <div className={`px-2.5 py-1.5 rounded-xl border flex items-center gap-1.5 ${missionStep2Done ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300' : 'bg-slate-900 border-slate-700 text-slate-400'}`}>
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                <span>{vi ? '2. Rối Bell (H + CNOT)' : '2. Bell (H + CNOT)'}</span>
-              </div>
-              <div className={`px-2.5 py-1.5 rounded-xl border flex items-center gap-1.5 ${missionStep3Done ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300' : 'bg-slate-900 border-slate-700 text-slate-400'}`}>
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                <span>{vi ? '3. Đo 1.024 shots' : '3. Measure 1024 shots'}</span>
-              </div>
-            </div>
           </div>
 
-          {/* Right 5 Cols: Interactive Quantum Controls & Readout */}
-          <div className="lg:col-span-5 p-4 sm:p-5 space-y-4 overflow-y-auto bg-slate-900/80">
+          {/* Right 4 Cols: Interactive Quantum Controls & Readout */}
+          <div className="lg:col-span-4 p-4 sm:p-5 space-y-3.5 overflow-y-auto bg-[#19222c]">
+            {/* Compact Mission Progress Pills */}
+            <div className="flex flex-wrap gap-1.5 text-[11px]">
+              <span className={`px-2.5 py-1 rounded-full border font-semibold flex items-center gap-1 ${missionStep1Done ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300' : 'bg-[#202b38] border-white/[0.08] text-slate-400'}`}>
+                <CheckCircle2 className="w-3 h-3 shrink-0" />
+                {vi ? '1. ≤20 mK' : '1. ≤20 mK'}
+              </span>
+              <span className={`px-2.5 py-1 rounded-full border font-semibold flex items-center gap-1 ${missionStep2Done ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300' : 'bg-[#202b38] border-white/[0.08] text-slate-400'}`}>
+                <CheckCircle2 className="w-3 h-3 shrink-0" />
+                {vi ? '2. Rối Bell' : '2. Bell'}
+              </span>
+              <span className={`px-2.5 py-1 rounded-full border font-semibold flex items-center gap-1 ${missionStep3Done ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300' : 'bg-[#202b38] border-white/[0.08] text-slate-400'}`}>
+                <CheckCircle2 className="w-3 h-3 shrink-0" />
+                {vi ? '3. Đo 1.024' : '3. Measure'}
+              </span>
+            </div>
+
             {/* Step 1: Cryogenic Dilution Refrigerator Control */}
-            <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-cyan-500/25 space-y-2.5">
+            <div className="p-3.5 rounded-2xl bg-[#202b38] border border-white/[0.08] space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-cyan-300 flex items-center gap-1.5">
                   <Snowflake className="w-4 h-4" />
-                  {vi ? '1. Buồng siêu lạnh (Mixing Chamber)' : '1. Dilution Refrigerator (Mixing Stage)'}
+                  {vi ? '1. Buồng siêu lạnh' : '1. Dilution Refrigerator'}
                 </span>
-                <span className="font-mono text-xs font-bold text-white">{tempMk} mK</span>
+                <span className="font-mono text-xs font-bold text-white">{tempMk} mK · T2 {metrics.t2Us} µs</span>
               </div>
               <input
                 type="range"
@@ -933,45 +916,48 @@ export const QuantumSimulation3D: React.FC<QuantumSimulation3DProps> = ({ onClos
                 aria-label={vi ? 'Nhiệt độ buồng siêu lạnh (mK)' : 'Cryostat temperature (mK)'}
                 className="w-full cursor-pointer"
               />
-              <div className="flex items-center justify-between text-[10px] text-slate-400">
+              <div className="flex items-center justify-between text-[11px] text-slate-400">
                 <span>15 mK ({vi ? 'lạnh hơn vũ trụ' : 'colder than deep space'})</span>
                 <button
+                  type="button"
                   onClick={() => setTempMk(15)}
-                  className="text-cyan-300 hover:text-cyan-200 underline font-semibold"
+                  className="text-teal-300 hover:text-teal-200 underline font-semibold"
                 >
-                  {vi ? 'Làm lạnh chuẩn 15 mK' : 'Cool to 15 mK'}
+                  {vi ? 'Chuẩn 15 mK' : 'Cool to 15 mK'}
                 </button>
               </div>
             </div>
 
             {/* Step 2: Quantum Logic Gates */}
-            <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-indigo-400/25 space-y-3">
+            <div className="p-3.5 rounded-2xl bg-[#202b38] border border-white/[0.08] space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-indigo-300 flex items-center gap-1.5">
                   <Cpu className="w-4 h-4" />
-                  {vi ? '2. Điều khiển cổng lượng tử (Qiskit / Pulse)' : '2. Quantum Logic Gates (RF Pulses)'}
+                  {vi ? '2. Cổng lượng tử (RF Pulse)' : '2. Quantum Logic Gates'}
                 </span>
                 <button
+                  type="button"
                   onClick={handleReset}
-                  className="text-[11px] text-slate-400 hover:text-white flex items-center gap-1"
+                  className="text-[11px] text-slate-300 hover:text-white flex items-center gap-1"
                 >
-                  <RotateCcw className="w-3 h-3" /> {vi ? 'Đặt lại |00⟩' : 'Reset |00⟩'}
+                  <RotateCcw className="w-3 h-3" /> |00⟩
                 </button>
               </div>
 
               <div className="grid grid-cols-3 gap-2">
                 {(
                   [
-                    ['H', vi ? 'Hadamard' : 'Superpose', 'bg-cyan-600/25 border-cyan-400/50 text-cyan-200 hover:bg-cyan-600/40'],
-                    ['X', 'Pauli-X', 'bg-rose-600/25 border-rose-400/50 text-rose-200 hover:bg-rose-600/40'],
-                    ['Y', 'Pauli-Y', 'bg-amber-600/25 border-amber-400/50 text-amber-200 hover:bg-amber-600/40'],
-                    ['Z', 'Pauli-Z', 'bg-emerald-600/25 border-emerald-400/50 text-emerald-200 hover:bg-emerald-600/40'],
-                    ['T', 'π/4 Phase', 'bg-violet-600/25 border-violet-400/50 text-violet-200 hover:bg-violet-600/40'],
-                    ['CNOT', vi ? 'Rối Q0→Q1' : 'Entangle', 'bg-fuchsia-600/30 border-fuchsia-400/60 text-fuchsia-200 hover:bg-fuchsia-600/45'],
+                    ['H', vi ? 'Hadamard' : 'Superpose', 'bg-cyan-600/20 border-cyan-400/40 text-cyan-200 hover:bg-cyan-600/35'],
+                    ['X', 'Pauli-X', 'bg-rose-600/20 border-rose-400/40 text-rose-200 hover:bg-rose-600/35'],
+                    ['Y', 'Pauli-Y', 'bg-amber-600/20 border-amber-400/40 text-amber-200 hover:bg-amber-600/35'],
+                    ['Z', 'Pauli-Z', 'bg-emerald-600/20 border-emerald-400/40 text-emerald-200 hover:bg-emerald-600/35'],
+                    ['T', 'π/4 Phase', 'bg-violet-600/20 border-violet-400/40 text-violet-200 hover:bg-violet-600/35'],
+                    ['CNOT', vi ? 'Rối Q0→Q1' : 'Entangle', 'bg-fuchsia-600/25 border-fuchsia-400/50 text-fuchsia-200 hover:bg-fuchsia-600/40'],
                   ] as const
                 ).map(([gate, sub, cls]) => (
                   <button
                     key={gate}
+                    type="button"
                     onClick={() => handleApplyGate(gate)}
                     className={`px-2.5 py-2 rounded-xl border text-center transition ${cls}`}
                   >
@@ -983,15 +969,17 @@ export const QuantumSimulation3D: React.FC<QuantumSimulation3DProps> = ({ onClos
 
               <div className="flex items-center gap-2 pt-1">
                 <button
+                  type="button"
                   onClick={handlePresetBell}
                   className="flex-1 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-1.5"
                 >
                   <Waves className="w-3.5 h-3.5" />
-                  <span>{vi ? 'Tạo nhanh Rối Bell |Φ+⟩' : 'Preset: Bell State |Φ+⟩'}</span>
+                  <span>{vi ? 'Rối Bell |Φ+⟩' : 'Bell |Φ+⟩'}</span>
                 </button>
                 <button
+                  type="button"
                   onClick={handleMeasure}
-                  className="flex-1 px-3 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5"
+                  className="flex-1 px-3 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5"
                 >
                   <Play className="w-3.5 h-3.5 fill-current" />
                   <span>{vi ? 'Đo 1.024 shots' : 'Measure 1024'}</span>
@@ -999,8 +987,8 @@ export const QuantumSimulation3D: React.FC<QuantumSimulation3DProps> = ({ onClos
               </div>
 
               {/* Active Circuit Tape */}
-              <div className="text-[11px] text-slate-400 flex items-center gap-1.5 flex-wrap pt-1 border-t border-slate-800">
-                <span className="font-semibold text-slate-300">{vi ? 'Mạch hiện tại:' : 'Circuit:'}</span>
+              <div className="text-[11px] text-slate-400 flex items-center gap-1.5 flex-wrap pt-1.5 border-t border-white/[0.07]">
+                <span className="font-semibold text-slate-300">{vi ? 'Mạch:' : 'Circuit:'}</span>
                 <span className="font-mono text-cyan-300">|00⟩</span>
                 {circuitHistory.map((g, i) => (
                   <span key={i} className="px-1.5 py-0.5 rounded bg-indigo-500/20 border border-indigo-400/30 text-indigo-200 font-mono text-[10px]">
@@ -1012,26 +1000,28 @@ export const QuantumSimulation3D: React.FC<QuantumSimulation3DProps> = ({ onClos
 
             {/* Live Status Feedback */}
             {statusMessage && (
-              <div className="p-3 rounded-xl bg-indigo-950/80 border border-indigo-400/30 text-xs text-indigo-100 leading-relaxed flex items-start gap-2">
+              <div className="p-3 rounded-xl bg-indigo-950/65 border border-indigo-400/25 text-xs text-indigo-100 leading-relaxed flex items-start gap-2">
                 <Sparkles className="w-4 h-4 text-cyan-300 shrink-0 mt-0.5" />
                 <span>{statusMessage}</span>
               </div>
             )}
 
             {/* Step 3: Probability / 1024-Shot Measurement Histogram */}
-            <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-700/70 space-y-2.5">
+            <div className="p-3.5 rounded-2xl bg-[#202b38] border border-white/[0.08] space-y-2.5">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-bold text-slate-200 flex items-center gap-1.5">
                   <Zap className="w-3.5 h-3.5 text-amber-400" />
                   {measurementCounts
                     ? vi
-                      ? 'Kết quả đo thực nghiệm (1.024 shots)'
-                      : 'Experimental Measurement (1,024 shots)'
+                      ? 'Kết quả đo 1.024 shots'
+                      : 'Measurement (1,024 shots)'
                     : vi
-                      ? 'Xác suất lý thuyết có tính nhiễu nhiệt'
-                      : 'State Probabilities (with thermal noise)'}
+                      ? 'Xác suất trạng thái'
+                      : 'State Probabilities'}
                 </span>
-                <span className="text-[10px] font-mono text-slate-400">2-Qubit Register</span>
+                <span className="text-[10px] font-mono text-slate-400">
+                  X:{metrics.rx.toFixed(1)} Y:{metrics.ry.toFixed(1)} Z:{metrics.rz.toFixed(1)}
+                </span>
               </div>
 
               <div className="grid grid-cols-4 gap-2 pt-1">
@@ -1040,8 +1030,8 @@ export const QuantumSimulation3D: React.FC<QuantumSimulation3DProps> = ({ onClos
                     ? Math.round((measurementCounts[idx] / 1024) * 100)
                     : Math.round(metrics.noisyProbs[idx] * 100);
                   return (
-                    <div key={lbl} className="bg-slate-900 rounded-xl p-2 border border-slate-800 flex flex-col items-center">
-                      <div className="w-full h-16 bg-slate-950 rounded-lg flex items-end overflow-hidden p-1">
+                    <div key={lbl} className="bg-[#121820]/80 rounded-xl p-2 border border-white/[0.07] flex flex-col items-center">
+                      <div className="w-full h-14 bg-slate-950 rounded-lg flex items-end overflow-hidden p-1">
                         <div
                           className="w-full rounded-sm bg-gradient-to-t from-indigo-500 to-cyan-400 transition-all duration-300"
                           style={{ height: `${Math.max(4, pct)}%` }}
@@ -1049,7 +1039,7 @@ export const QuantumSimulation3D: React.FC<QuantumSimulation3DProps> = ({ onClos
                       </div>
                       <span className="font-mono text-xs font-bold text-white mt-1.5">{lbl}</span>
                       <span className="text-[10px] text-cyan-300 font-mono">
-                        {measurementCounts ? `${measurementCounts[idx]} (${pct}%)` : `${pct}%`}
+                        {measurementCounts ? `${pct}%` : `${pct}%`}
                       </span>
                     </div>
                   );
@@ -1058,12 +1048,12 @@ export const QuantumSimulation3D: React.FC<QuantumSimulation3DProps> = ({ onClos
             </div>
 
             {/* Career Insight & Kolb Reflection */}
-            <details className="lab-help p-3.5 rounded-2xl bg-slate-950/60 border border-slate-800 text-xs text-slate-300 space-y-2">
+            <details className="lab-help p-3.5 rounded-2xl bg-[#202b38]/80 border border-white/[0.08] text-xs text-slate-300 space-y-2">
               <summary className="font-bold text-indigo-300 cursor-pointer">
                 <HelpCircle className="w-3.5 h-3.5" />
                 {vi ? 'Phản tư nghề Lượng tử & Lộ trình tại Việt Nam' : 'Quantum Career Reflection & Roadmap'}
               </summary>
-              <p className="text-[11px] text-slate-400 leading-relaxed">
+              <p className="text-[11px] text-slate-300 leading-relaxed">
                 {vi
                   ? 'Tại Việt Nam 2025–2026, công nghệ lượng tử là công nghệ chiến lược quốc gia (ĐHQGHN, ĐH Bách khoa & UIT ĐHQG-HCM, ĐH Quang Trung, VIASM). Bạn không nhất thiết phải có bằng Tiến sĩ — kỹ sư phần mềm Python/Qiskit và chuyên gia Mật mã Hậu lượng tử (NIST PQC) đang cực kỳ khan hiếm!'
                   : 'Quantum computing spans software (Python/Qiskit/Cirq), superconducting & photonic hardware, and Post-Quantum Cryptography (NIST ML-KEM/ML-DSA). Strong linear algebra, physics, and Python open doors globally.'}
@@ -1078,7 +1068,7 @@ export const QuantumSimulation3D: React.FC<QuantumSimulation3DProps> = ({ onClos
                       ? 'Cảm nhận của em sau khi điều khiển buồng 15 mK và tạo cặp rối lượng tử?'
                       : 'How did you feel operating the 15 mK cryostat and entangling qubits?'
                   }
-                  className="w-full rounded-xl bg-slate-900 border border-slate-700 p-2.5 text-xs text-white focus:outline-none focus:border-cyan-400"
+                  className="w-full rounded-xl bg-[#121820] border border-white/[0.1] p-2.5 text-xs text-white focus:outline-none focus:border-teal-400"
                 />
                 <div className="flex items-center justify-between">
                   {reflectionSaved ? (
@@ -1086,11 +1076,11 @@ export const QuantumSimulation3D: React.FC<QuantumSimulation3DProps> = ({ onClos
                       <ShieldCheck className="w-3.5 h-3.5" /> {vi ? 'Đã lưu ghi chú phản tư!' : 'Reflection saved!'}
                     </span>
                   ) : (
-                    <span className="text-[10px] text-slate-500">{vi ? 'Ghi chú học tập cá nhân' : 'Personal reflection'}</span>
+                    <span className="text-[10px] text-slate-400">{vi ? 'Ghi chú học tập cá nhân' : 'Personal reflection'}</span>
                   )}
                   <button
                     type="submit"
-                    className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold"
+                    className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold"
                   >
                     {vi ? 'Lưu phản tư' : 'Save Reflection'}
                   </button>

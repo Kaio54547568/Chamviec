@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { CAREERS_DATA } from '../src/data/careers.ts';
 import { CAREER_TAXONOMY_GROUPS, VALID_CAREER_GROUP_IDS } from '../src/data/careerTaxonomy.ts';
@@ -72,6 +72,7 @@ export interface CatalogAuditReport {
     officialMajorsWithInvalidCode: string[];
     has3DWithoutAvailableLab: string[];
     availableLabMissingHas3D: string[];
+    missingLabThumbnails: string[];
     snapshotHashMismatches: string[];
   };
   admissionsQuality: {
@@ -187,6 +188,11 @@ export function runCatalogAudit(): CatalogAuditReport {
     (c) => !c.has3D && hasAvailable3DLab(c.id),
   ).map((c) => c.id);
 
+  const missingLabThumbnails = LAB_REGISTRY.filter((lab) => {
+    if (!lab.thumbnail || !lab.thumbnail.startsWith('/')) return true;
+    return !existsSync(`public${lab.thumbnail}`);
+  }).map((lab) => `${lab.labId}:${lab.thumbnail}`);
+
   // 5. Admissions quality
   const uniById = new Map(UNIVERSITIES_DATA.map((u) => [u.id, u]));
   let thptComparableRecords = 0;
@@ -249,6 +255,7 @@ export function runCatalogAudit(): CatalogAuditReport {
   if (officialMajorsWithInvalidCode.length) failures.push(`Official majors with invalid 7-digit code: ${officialMajorsWithInvalidCode.join(', ')}`);
   if (has3DWithoutAvailableLab.length) failures.push(`has3D=true without available lab: ${has3DWithoutAvailableLab.join(', ')}`);
   if (availableLabMissingHas3D.length) failures.push(`Available lab career missing has3D=true: ${availableLabMissingHas3D.join(', ')}`);
+  if (missingLabThumbnails.length) failures.push(`Missing 3D lab thumbnails on disk: ${missingLabThumbnails.join(', ')}`);
   if (snapshotHashMismatches.length) failures.push(`Snapshot SHA-256 mismatch: ${snapshotHashMismatches.join('; ')}`);
   if (nonStandardCombosLeaked.size) failures.push(`Non-standard combinations leaked: ${Array.from(nonStandardCombosLeaked).join(', ')}`);
 
@@ -283,6 +290,7 @@ export function runCatalogAudit(): CatalogAuditReport {
       officialMajorsWithInvalidCode,
       has3DWithoutAvailableLab,
       availableLabMissingHas3D,
+      missingLabThumbnails,
       snapshotHashMismatches,
     },
     admissionsQuality: {
@@ -344,7 +352,7 @@ export function renderMarkdownAuditReport(audit: CatalogAuditReport): string {
   return `# Báo cáo Kiểm toán Dữ liệu CHẠM VIỆC (Trước & Sau Chuẩn hóa)
 
 - **Ngày kiểm toán:** ${audit.generatedAt}
-- **Nhánh triển khai:** \`codex/expand-chamviec\` (nền so sánh: commit \`adea15a\`)
+- **Nhánh triển khai:** \`main\` (nền so sánh: commit \`adea15a\`)
 - **Trạng thái kiểm tra tự động (\`npx tsx scripts/auditCatalogData.ts\`):** ${audit.passed ? '**ĐẠT (0 lỗi toàn vẹn)**' : `**CHƯA ĐẠT (${audit.failures.length} lỗi)**`}
 - **Nguồn đối chiếu ngành chuẩn:** Thông tư 09/2022/TT-BGDĐT (\`https://vanban.chinhphu.vn/?docid=205986&pageid=27160\`)
 - **Snapshot tuyển sinh:** \`20261107\` (SHA-256 kiểm khớp 100% với \`public/data/admissions/manifest.json\`, không chỉnh sửa hash gốc)
@@ -364,6 +372,7 @@ export function renderMarkdownAuditReport(audit: CatalogAuditReport): string {
 | Tổng số ngành trong \`MAJORS_DATA\` | 25 (2 mã sai/ghép: \`7480107\` ghép AI+DS, \`7480199\` tự đặt) | ${audit.counts.majors} (${audit.counts.officialMajors} mã chuẩn TT 09/2022 + ${audit.counts.compositeMajors} nhãn ghép \`officialCode: null\`) | Gỡ hoàn toàn mã tự đặt; tách rõ \`7480107\` & \`7460108\` |
 | Nhãn ghép tự gắn mã 7 chữ số | **2** (\`ai-ds\`, \`cong-nghe-luong-tu\`) | **${audit.taxonomyAndIntegrity.compositeMajorsWithOfficialCode.length}** | Để \`officialCode: null\`, \`isCompositeLabel: true\` |
 | Nghề \`has3D: true\` nhưng không có phòng 3D khả dụng | Không kiểm soát tự động | **${audit.taxonomyAndIntegrity.has3DWithoutAvailableLab.length}** (${audit.counts.careersWithHas3D} nghề ↔ ${audit.counts.available3DLabs} phòng 3D) | Đồng bộ 100% từ \`src/data/labRegistry.ts\` |
+| Ảnh thumbnail phòng 3D bị thiếu trên đĩa | Không kiểm soát tự động | **${audit.taxonomyAndIntegrity.missingLabThumbnails.length}** (${audit.counts.available3DLabs - audit.taxonomyAndIntegrity.missingLabThumbnails.length}/${audit.counts.available3DLabs} ảnh hợp lệ) | Kiểm tra trực tiếp file \`public/assets/labs/*.webp\` |
 | Kỳ thi (TSA/HSA/ĐGNL/SPT) lẫn vào danh sách tổ hợp môn | **Có (TSA, ĐGNL trong dropdown tổ hợp)** | **${audit.admissionsQuality.nonStandardCombosLeaked.length}** | Tách biệt \`classifyAdmissionMethod\` và \`extractSubjectCombinations\` |
 | Ánh xạ \`UniversityProgram\` (978 mục) bằng quy tắc xác minh | Chưa có (dùng substring 2 chiều) | **${audit.programMapping.mapped}/${audit.programMapping.total}** (\`${audit.programMapping.exactCode}\` mã chuẩn + \`${audit.programMapping.verifiedOverride}\` đối chiếu mã trường) | ${audit.programMapping.unmapped} mục chưa ánh xạ được gắn trạng thái rõ, vẫn xem được ở bộ lọc Tất cả |
 | Toàn vẹn SHA-256 snapshot tuyển sinh \`20261107\` | Khớp | **${audit.taxonomyAndIntegrity.snapshotHashMismatches.length === 0 ? 'Khớp 100%' : 'Lệch'}** | Không sửa file snapshot gốc |

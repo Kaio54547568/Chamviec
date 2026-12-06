@@ -1,7 +1,7 @@
 # Báo cáo Kiểm toán Dữ liệu CHẠM VIỆC (Trước & Sau Chuẩn hóa)
 
 - **Ngày kiểm toán:** 2026-12-06
-- **Nhánh triển khai:** `codex/expand-chamviec` (nền so sánh: commit `adea15a`)
+- **Nhánh triển khai:** `main` (nền so sánh: commit `adea15a`)
 - **Trạng thái kiểm tra tự động (`npx tsx scripts/auditCatalogData.ts`):** **ĐẠT (0 lỗi toàn vẹn)**
 - **Nguồn đối chiếu ngành chuẩn:** Thông tư 09/2022/TT-BGDĐT (`https://vanban.chinhphu.vn/?docid=205986&pageid=27160`)
 - **Snapshot tuyển sinh:** `20261107` (SHA-256 kiểm khớp 100% với `public/data/admissions/manifest.json`, không chỉnh sửa hash gốc)
@@ -16,11 +16,12 @@
 | Trùng ID (nghề / ngành / trường / lab / bản ghi / chương trình) | 0 | 0 | Kiểm tra tự động toàn bộ tập dữ liệu |
 | Liên kết mồ côi `MAJORS_DATA.linkedCareerIds` | **38** | **0** | Toàn bộ liên kết ngành → nghề đều trỏ tới ID tồn tại |
 | Liên kết mồ côi `CAREERS_DATA.linkedMajorIds` | 0 (chỉ 3/203 nghề có liên kết) | **0** (211/211 nghề có liên kết) | Quan hệ nhiều-nhiều nhất quán hai chiều |
-| Liên kết mồ côi `LAB_REGISTRY.careerIds` | Chưa có registry | **0** | Toàn bộ 10 phòng 3D map tới ID nghề hợp lệ |
+| Liên kết mồ côi `LAB_REGISTRY.careerIds` | Chưa có registry | **0** | Toàn bộ 16 phòng 3D map tới ID nghề hợp lệ |
 | Nghề có `group` lệch bộ lọc kho nghề | **19/20 nhóm UI không khớp** | **0** (21/21 nhóm hoạt động) | Hợp nhất qua `src/data/careerTaxonomy.ts` (`editorial_navigation`) |
 | Tổng số ngành trong `MAJORS_DATA` | 25 (2 mã sai/ghép: `7480107` ghép AI+DS, `7480199` tự đặt) | 43 (41 mã chuẩn TT 09/2022 + 2 nhãn ghép `officialCode: null`) | Gỡ hoàn toàn mã tự đặt; tách rõ `7480107` & `7460108` |
 | Nhãn ghép tự gắn mã 7 chữ số | **2** (`ai-ds`, `cong-nghe-luong-tu`) | **0** | Để `officialCode: null`, `isCompositeLabel: true` |
-| Nghề `has3D: true` nhưng không có phòng 3D khả dụng | Không kiểm soát tự động | **0** (35 nghề ↔ 10 phòng 3D) | Đồng bộ 100% từ `src/data/labRegistry.ts` |
+| Nghề `has3D: true` nhưng không có phòng 3D khả dụng | Không kiểm soát tự động | **0** (62 nghề ↔ 16 phòng 3D) | Đồng bộ 100% từ `src/data/labRegistry.ts` |
+| Ảnh thumbnail phòng 3D bị thiếu trên đĩa | Không kiểm soát tự động | **0** (16/16 ảnh hợp lệ) | Kiểm tra trực tiếp file `public/assets/labs/*.webp` |
 | Kỳ thi (TSA/HSA/ĐGNL/SPT) lẫn vào danh sách tổ hợp môn | **Có (TSA, ĐGNL trong dropdown tổ hợp)** | **0** | Tách biệt `classifyAdmissionMethod` và `extractSubjectCombinations` |
 | Ánh xạ `UniversityProgram` (978 mục) bằng quy tắc xác minh | Chưa có (dùng substring 2 chiều) | **382/978** (`253` mã chuẩn + `129` đối chiếu mã trường) | 596 mục chưa ánh xạ được gắn trạng thái rõ, vẫn xem được ở bộ lọc Tất cả |
 | Toàn vẹn SHA-256 snapshot tuyển sinh `20261107` | Khớp | **Khớp 100%** | Không sửa file snapshot gốc |

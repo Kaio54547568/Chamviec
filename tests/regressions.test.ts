@@ -14,7 +14,11 @@ import { ENTERPRISE_BATCHES } from '../src/server/enterpriseAndQuotaService.ts';
 import { ENTERPRISE_PARTNERS } from '../src/data/enterprisePartners.ts';
 import { getDatabaseConfig, endpoint } from '../src/server/database.ts';
 import registerEnterprise from '../api/enterprise-register.ts';
-import accountHandler, { normalizeSignupGrade, validateRegistrationProfile } from '../api/account.ts';
+import accountHandler, {
+  normalizeSignupGrade,
+  validateRegistrationProfile,
+  setAccountDbFactoryForTest,
+} from '../api/account.ts';
 import chamAiHandler from '../api/cham-ai.ts';
 import chamAiStreamHandler from '../api/cham-ai-stream.ts';
 import { enterpriseAdminHandler, grantCreditHandler, eieHandler } from '../src/server/supplementalApi.ts';
@@ -338,4 +342,224 @@ test('eieHandler accepts thi_sinh_tu_do alongside lop_10..lop_12', async () => {
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.success, true);
   assert.equal(res.body.data.gradeLevel, 'thi_sinh_tu_do');
+});
+
+test('signup and resend-otp handle identities: [], silent 200 confirmed resend, SMTP classification, and zero PII logs', async () => {
+  const validSignupBody = {
+    email: 'hocsinh.test@gmail.com',
+    password: 'password123',
+    profile: { fullName: 'Nguyễn Minh Quân', grade: '12', schoolName: 'THPT Chu Văn An' },
+  };
+  const warnLogs: unknown[][] = [];
+  const origWarn = console.warn;
+  console.warn = (...args: unknown[]) => {
+    warnLogs.push(args);
+  };
+
+  try {
+    // 1. Existing registered email -> Supabase returns error: null, session: null, identities: []
+    setAccountDbFactoryForTest(() => ({
+      auth: {
+        signUp: async () => ({
+          data: { user: { id: 'u-existing', email: validSignupBody.email, identities: [] }, session: null },
+          error: null,
+        }),
+      },
+    }));
+    const silentDupRes = response();
+    await accountHandler(
+      { method: 'POST', query: { action: 'signup' }, headers: {}, body: validSignupBody },
+      silentDupRes,
+    );
+    assert.equal(silentDupRes.statusCode, 409);
+    assert.equal(silentDupRes.body.success, false);
+    assert.equal(silentDupRes.body.code, 'EMAIL_ALREADY_REGISTERED');
+    assert.equal(silentDupRes.body.requiresOtp, undefined);
+
+    // 2. Supabase built-in SMTP restriction on signup -> 503 EMAIL_PROVIDER_RESTRICTED
+    setAccountDbFactoryForTest(() => ({
+      auth: {
+        signUp: async () => ({
+          data: { user: null, session: null },
+          error: {
+            status: 400,
+            code: 'email_address_not_authorized',
+            message: `Email address ${validSignupBody.email} cannot be used as it is not authorized`,
+          },
+        }),
+      },
+    }));
+    const smtpSignupRes = response();
+    await accountHandler(
+      { method: 'POST', query: { action: 'signup' }, headers: {}, body: validSignupBody },
+      smtpSignupRes,
+    );
+    assert.equal(smtpSignupRes.statusCode, 503);
+    assert.equal(smtpSignupRes.body.success, false);
+    assert.equal(smtpSignupRes.body.code, 'EMAIL_PROVIDER_RESTRICTED');
+
+    // 3. Generic transient SMTP outage & SMTP relay denials -> 503 EMAIL_DELIVERY_FAILED (NOT mislabeled as restricted!)
+    for (const smtpErr of [
+      { status: 500, message: `SMTP connection timeout sending to ${validSignupBody.email}` },
+      { status: 550, message: `SMTP relay not authorized for sender domain (${validSignupBody.email})` },
+      { status: 550, message: `SMTP relay denied: email address not authorized (${validSignupBody.email})` },
+    ]) {
+      setAccountDbFactoryForTest(() => ({
+        auth: {
+          signUp: async () => ({
+            data: { user: null, session: null },
+            error: smtpErr,
+          }),
+        },
+      }));
+      const transientSmtpRes = response();
+      await accountHandler(
+        { method: 'POST', query: { action: 'signup' }, headers: {}, body: validSignupBody },
+        transientSmtpRes,
+      );
+      assert.equal(transientSmtpRes.statusCode, 503);
+      assert.equal(transientSmtpRes.body.success, false);
+      assert.equal(transientSmtpRes.body.code, 'EMAIL_DELIVERY_FAILED');
+    }
+
+    // 4. Supabase built-in SMTP restriction on resend-otp -> 503 EMAIL_PROVIDER_RESTRICTED
+    setAccountDbFactoryForTest(() => ({
+      auth: {
+        resend: async () => ({
+          data: null,
+          error: { status: 400, code: 'email_address_not_authorized', message: 'Email address cannot be used as it is not authorized' },
+        }),
+      },
+    }));
+    const smtpResendRes = response();
+    await accountHandler(
+      { method: 'POST', query: { action: 'resend-otp' }, headers: {}, body: { email: validSignupBody.email } },
+      smtpResendRes,
+    );
+    assert.equal(smtpResendRes.statusCode, 503);
+    assert.equal(smtpResendRes.body.success, false);
+    assert.equal(smtpResendRes.body.code, 'EMAIL_PROVIDER_RESTRICTED');
+
+    // 5a. Real Supabase silent 200 {} on resend-otp: short pages (< perPage) with truthy nextPage across page 22 -> 409 EMAIL_ALREADY_CONFIRMED
+    let resendCalledForConfirmed = false;
+    let maxPageVisited = 0;
+    setAccountDbFactoryForTest(() => ({
+      auth: {
+        resend: async () => {
+          resendCalledForConfirmed = true;
+          return { data: {}, error: null };
+        },
+        admin: {
+          listUsers: async ({ page }: { page: number; perPage: number }) => {
+            maxPageVisited = Math.max(maxPageVisited, page);
+            if (page < 22) {
+              // Simulate short pages (< perPage) AND @supabase/auth-js's page 9 -> nextPage: 1 truncation bug!
+              return {
+                data: {
+                  users: [
+                    { id: `u-p${page}-1`, email: `other${page}a@example.com`, email_confirmed_at: '2026-12-01T00:00:00Z' },
+                    { id: `u-p${page}-2`, email: `other${page}b@example.com`, email_confirmed_at: '2026-12-01T00:00:00Z' },
+                  ],
+                  nextPage: page === 9 ? 1 : page + 1,
+                },
+                error: null,
+              };
+            }
+            return {
+              data: {
+                users: [{ id: 'u-p22-target', email: validSignupBody.email, email_confirmed_at: '2026-12-06T00:00:00Z' }],
+                nextPage: null,
+              },
+              error: null,
+            };
+          },
+        },
+      },
+    }));
+    const silentConfirmedResendRes = response();
+    await accountHandler(
+      { method: 'POST', query: { action: 'resend-otp' }, headers: {}, body: { email: validSignupBody.email } },
+      silentConfirmedResendRes,
+    );
+    assert.equal(maxPageVisited, 22);
+    assert.equal(silentConfirmedResendRes.statusCode, 409);
+    assert.equal(silentConfirmedResendRes.body.success, false);
+    assert.equal(silentConfirmedResendRes.body.code, 'EMAIL_ALREADY_CONFIRMED');
+    assert.equal(resendCalledForConfirmed, false);
+
+    // 5b. Admin lookup failure on resend-otp must return honest 503 AUTH_LOOKUP_FAILED (NEVER fall through to silent 200!)
+    let resendCalledOnLookupError = false;
+    setAccountDbFactoryForTest(() => ({
+      auth: {
+        resend: async () => {
+          resendCalledOnLookupError = true;
+          return { data: {}, error: null };
+        },
+        admin: {
+          listUsers: async () => ({
+            data: { users: [] },
+            error: { status: 500, message: `Admin DB unreachable for ${validSignupBody.email}` },
+          }),
+        },
+      },
+    }));
+    const lookupFailRes = response();
+    await accountHandler(
+      { method: 'POST', query: { action: 'resend-otp' }, headers: {}, body: { email: validSignupBody.email } },
+      lookupFailRes,
+    );
+    assert.equal(lookupFailRes.statusCode, 503);
+    assert.equal(lookupFailRes.body.success, false);
+    assert.equal(lookupFailRes.body.code, 'AUTH_LOOKUP_FAILED');
+    assert.equal(resendCalledOnLookupError, false);
+
+    // 6. Genuine unconfirmed user on resend-otp proceeds and succeeds 200
+    setAccountDbFactoryForTest(() => ({
+      auth: {
+        resend: async () => ({ data: {}, error: null }),
+        admin: {
+          listUsers: async () => ({
+            data: { users: [{ id: 'u-unconfirmed', email: validSignupBody.email, email_confirmed_at: null }], nextPage: null },
+            error: null,
+          }),
+        },
+      },
+    }));
+    const unconfirmedResendRes = response();
+    await accountHandler(
+      { method: 'POST', query: { action: 'resend-otp' }, headers: {}, body: { email: validSignupBody.email } },
+      unconfirmedResendRes,
+    );
+    assert.equal(unconfirmedResendRes.statusCode, 200);
+    assert.equal(unconfirmedResendRes.body.success, true);
+
+    // 7. Genuine new unconfirmed user (non-empty identities, no session) still returns 200 requiresOtp: true
+    setAccountDbFactoryForTest(() => ({
+      auth: {
+        signUp: async () => ({
+          data: {
+            user: { id: 'u-new', email: validSignupBody.email, identities: [{ id: 'ident-1' }] },
+            session: null,
+          },
+          error: null,
+        }),
+      },
+    }));
+    const newSignupRes = response();
+    await accountHandler(
+      { method: 'POST', query: { action: 'signup' }, headers: {}, body: validSignupBody },
+      newSignupRes,
+    );
+    assert.equal(newSignupRes.statusCode, 200);
+    assert.equal(newSignupRes.body.success, true);
+    assert.equal(newSignupRes.body.requiresOtp, true);
+
+    // 8. Verify NO console.warn log leaked recipient email PII or raw error messages
+    const serializedLogs = JSON.stringify(warnLogs);
+    assert.equal(serializedLogs.includes(validSignupBody.email), false, 'Auth logs must NEVER include recipient email PII');
+    assert.equal(serializedLogs.includes('reason'), false, 'Auth logs must only contain allowlisted non-PII keys');
+  } finally {
+    console.warn = origWarn;
+    setAccountDbFactoryForTest(null);
+  }
 });

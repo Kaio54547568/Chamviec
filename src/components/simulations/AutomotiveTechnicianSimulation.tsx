@@ -54,6 +54,7 @@ export const AutomotiveTechnicianSimulation: React.FC<AutomotiveTechnicianSimula
   const { language } = useLanguage();
   const mountRef = useRef<HTMLDivElement>(null);
   const [webglError,setWebglError]=useState(false);
+  const [contextLost, setContextLost] = useState(false);
 
   // 3D Scene Refs
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -815,9 +816,23 @@ export const AutomotiveTechnicianSimulation: React.FC<AutomotiveTechnicianSimula
 
     // --- ANIMATION LOOP ---
     let vibrationClock = 0;
+    let isContextLost = false;
+    const handleContextLost = (e: Event) => {
+      e.preventDefault();
+      isContextLost = true;
+      setContextLost(true);
+    };
+    const handleContextRestored = () => {
+      isContextLost = false;
+      setContextLost(false);
+    };
+    domElement.addEventListener('webglcontextlost', handleContextLost, false);
+    domElement.addEventListener('webglcontextrestored', handleContextRestored, false);
+
     const studio = createLabStudio(scene, renderer, camera, mountRef.current!, 'automotive');
     const animate = () => {
       animFrameIdRef.current = requestAnimationFrame(animate);
+      if (isContextLost) return;
 
       // Engine Vibration, Spinning Radiator Fan, Spark Firing & Headlight Glow when running
       const tNow = performance.now() * 0.001;
@@ -897,6 +912,8 @@ export const AutomotiveTechnicianSimulation: React.FC<AutomotiveTechnicianSimula
     // Cleanup
     return () => {
       if (animFrameIdRef.current) cancelAnimationFrame(animFrameIdRef.current);
+      domElement.removeEventListener('webglcontextlost', handleContextLost);
+      domElement.removeEventListener('webglcontextrestored', handleContextRestored);
       window.removeEventListener('resize', handleResize);
       domElement.removeEventListener('mousedown', handlePointerDown);
       domElement.removeEventListener('mousemove', handlePointerMove);
@@ -906,11 +923,12 @@ export const AutomotiveTechnicianSimulation: React.FC<AutomotiveTechnicianSimula
       window.removeEventListener('touchend', handlePointerUp);
       domElement.removeEventListener('click', handleClick);
 
-      if (rendererRef.current && rendererRef.current.domElement) {
-        container.removeChild(rendererRef.current.domElement);
-        studio.dispose();
-        rendererRef.current.dispose();
+      if (domElement.parentNode === container) {
+        container.removeChild(domElement);
       }
+      studio.dispose();
+      renderer.dispose();
+      rendererRef.current = null;
     };
   }, []);
 
@@ -1021,133 +1039,90 @@ export const AutomotiveTechnicianSimulation: React.FC<AutomotiveTechnicianSimula
   const isAllCompleted = completedCount === components.length;
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="AUTOMOTIVE WORKSHOP" className={`lab-session lab-automotive relative flex flex-col bg-slate-950 text-white rounded-3xl overflow-hidden shadow-2xl border border-slate-800 ${embedded ? 'w-full h-full' : 'max-w-6xl mx-auto my-6'}`}>
-      <LabToolbar name="AUTOMOTIVE WORKSHOP" onClose={onClose} />
+    <div role="dialog" aria-modal="true" aria-label="AUTOMOTIVE WORKSHOP" className={`lab-session lab-automotive lab-legacy-compact relative flex flex-col bg-[#121820] text-white rounded-3xl overflow-hidden shadow-2xl border border-white/[0.08] ${embedded ? 'w-full h-full' : 'max-w-6xl mx-auto my-6'}`}>
+      <LabToolbar
+        compact
+        name={language === 'vi' ? 'Chẩn đoán & bảo dưỡng ô tô' : 'Automotive diagnostics & servicing'}
+        infoNote={language === 'vi'
+          ? 'Khám phá khoang máy 3D (kéo để xoay, cuộn để thu phóng), chọn từng chi tiết để đo đạc & bảo dưỡng, rồi thử đề nổ 850 RPM. Mô phỏng giáo dục — không thay thế quy trình sửa chữa chính hãng.'
+          : 'Orbit the 3D engine bay (drag/touch to rotate), click parts or select from the list to inspect & service, then run an 850 RPM ignition test. Educational simulation only.'}
+        onReset={handleResetSimulation}
+        onClose={onClose}
+      />
       {webglError&&<p role="alert" className="lab-webgl-error">{language==='vi'?'Thiết bị không khởi tạo được đồ họa 3D. Bạn vẫn có thể đọc hướng dẫn và sử dụng bảng điều khiển bên dưới. Hãy thử trình duyệt hỗ trợ WebGL để xem mô hình.':'3D graphics are unavailable on this device. Instructions and the control panel remain accessible. Try a WebGL-capable browser to view the model.'}</p>}
-      {/* Top Header Bar */}
-      <div className="flex items-center justify-between px-6 py-4 bg-slate-900/90 border-b border-slate-800 backdrop-blur-md z-20">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-teal-500/20 text-teal-400 flex items-center justify-center border border-teal-500/30">
-            <Wrench className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-extrabold text-base sm:text-lg tracking-tight text-white">
-                {language === 'vi'
-                  ? 'Chẩn đoán & bảo dưỡng ô tô'
-                  : 'Automotive diagnostics & servicing'}
-              </span>
-            </div>
-            <p className="text-xs text-slate-400 hidden sm:block">
-              {language === 'vi'
-                ? 'Khám phá khoang máy động cơ, đo đạc điện áp, tháo lắp thay thế linh kiện và thử nghiệm nổ máy thực tế.'
-                : 'Inspect the 3D engine bay, measure battery voltage, service intake/ignition components, and perform a live ignition test.'}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            onClick={handleResetSimulation}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 hover:text-white transition-all font-semibold"
-            title={language === 'vi' ? 'Đặt lại mô phỏng ban đầu' : 'Reset simulation'}
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">{language === 'vi' ? 'Đặt lại' : 'Reset'}</span>
-          </button>
-          {onClose && (
-            <button
-              onClick={onClose}
-              className="p-1.5 rounded-xl bg-slate-800 hover:bg-rose-900/60 hover:text-rose-300 text-slate-400 transition-all"
-              title={language === 'vi' ? 'Đóng mô phỏng' : 'Close simulation'}
-            >
-              <X className="w-5 h-5" />
-            </button>
-          )}
-        </div>
-      </div>
+      {contextLost && <p role="alert" className="lab-webgl-error">{language === 'vi' ? 'Khung đồ họa 3D bị gián đoạn WebGL. Đang chờ khôi phục hoặc hãy mở lại phòng để hoàn thành trải nghiệm 3D.' : '3D WebGL context was lost. Waiting to restore or reopen the studio to record 3D completion.'}</p>}
 
       {/* Main Simulation Viewport & Controls */}
       <div className="relative flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-[580px]">
         {/* 3D Canvas Area (Left / Center) */}
         <div className="relative lg:col-span-8 flex flex-col bg-slate-950">
           <div ref={mountRef} className="lab-viewport w-full h-[400px] sm:h-[480px] lg:h-full cursor-grab active:cursor-grabbing relative">
-            {/* Overlay 3D Navigation Controls */}
-            <div className="absolute top-4 left-4 z-10 flex flex-wrap gap-1.5 bg-slate-900/80 p-1.5 rounded-2xl border border-slate-700/70 backdrop-blur-md text-xs">
-              <button
-                onClick={() => setPresetView('engine')}
-                className="px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-teal-600 text-slate-200 hover:text-white transition-all font-medium"
-              >
+            {/* Compact Telemetry Strip */}
+            <div className="lab-ws-metrics">
+              <div className={`lab-ws-metric ${isAllCompleted ? 'lab-ws-metric--good' : ''}`}>
+                <span>{language === 'vi' ? 'Tiến độ' : 'Service'}</span>
+                <strong>{completedCount}/{components.length}</strong>
+              </div>
+              <div className={`lab-ws-metric ${engineRunning ? 'lab-ws-metric--good' : ''}`}>
+                <span>{language === 'vi' ? 'Động cơ' : 'Engine'}</span>
+                <strong>{engineRunning ? `${rpmValue} RPM` : (language === 'vi' ? 'TẮT' : 'OFF')}</strong>
+              </div>
+            </div>
+
+            {/* Compact Camera & Zoom Pill Bar */}
+            <div className="lab-ws-cameras">
+              <button type="button" onClick={() => setPresetView('engine')} className="lab-ws-cam">
                 {language === 'vi' ? 'Khoang máy' : 'Engine Bay'}
               </button>
-              <button
-                onClick={() => setPresetView('front')}
-                className="px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-teal-600 text-slate-200 hover:text-white transition-all font-medium"
-              >
-                {language === 'vi' ? 'Chính diện' : 'Front View'}
+              <button type="button" onClick={() => setPresetView('front')} className="lab-ws-cam">
+                {language === 'vi' ? 'Chính diện' : 'Front'}
+              </button>
+              <button type="button" onClick={() => setPresetView('top')} className="lab-ws-cam">
+                {language === 'vi' ? 'Từ trên' : 'Top'}
               </button>
               <button
-                onClick={() => setPresetView('top')}
-                className="px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-teal-600 text-slate-200 hover:text-white transition-all font-medium"
-              >
-                {language === 'vi' ? 'Góc trên xuống' : 'Top-Down'}
-              </button>
-            </div>
-
-            {/* Zoom In/Out Buttons */}
-            <div className="absolute bottom-4 left-4 z-10 flex items-center gap-1.5 bg-slate-900/80 p-1.5 rounded-2xl border border-slate-700/70 backdrop-blur-md">
-              <button
+                type="button"
                 onClick={() => handleZoom(-1.2)}
-                className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white transition-all"
+                className="lab-ws-cam"
+                aria-label={language === 'vi' ? 'Phóng to' : 'Zoom In'}
                 title={language === 'vi' ? 'Phóng to' : 'Zoom In'}
               >
-                <ZoomIn className="w-4 h-4" />
+                <ZoomIn className="w-3.5 h-3.5" />
               </button>
               <button
+                type="button"
                 onClick={() => handleZoom(1.2)}
-                className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white transition-all"
+                className="lab-ws-cam"
+                aria-label={language === 'vi' ? 'Thu nhỏ' : 'Zoom Out'}
                 title={language === 'vi' ? 'Thu nhỏ' : 'Zoom Out'}
               >
-                <ZoomOut className="w-4 h-4" />
+                <ZoomOut className="w-3.5 h-3.5" />
               </button>
-              <div className="text-[11px] text-slate-400 px-1 hidden sm:block">
-                {language === 'vi' ? 'Kéo chuột/chạm để xoay 360°' : 'Drag/touch to orbit 360°'}
-              </div>
             </div>
 
-            {/* Engine Status HUD */}
-            <div className="absolute top-4 right-4 z-10 bg-slate-900/85 border border-slate-700/80 p-3 rounded-2xl backdrop-blur-md flex items-center gap-3">
-              <div className={`w-3.5 h-3.5 rounded-full ${engineRunning ? 'bg-emerald-400 animate-ping' : 'bg-slate-600'}`} />
-              <div>
-                <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-                  {language === 'vi' ? 'Trạng thái máy' : 'Engine Status'}
-                </div>
-                <div className="text-sm font-extrabold text-white flex items-center gap-2">
-                  <span>{engineRunning ? (language === 'vi' ? 'ĐANG CHẠY' : 'RUNNING') : (language === 'vi' ? 'ĐÃ TẮT' : 'OFF')}</span>
-                  {engineRunning && (
-                    <span className="text-emerald-400 text-xs font-mono font-bold">
-                      {rpmValue} RPM
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Floating Toast Notification */}
+            {/* Compact Dismissible Toast Notification */}
             {activeToast && (
-              <div className={`absolute bottom-4 right-4 max-w-sm p-3.5 rounded-2xl border shadow-xl backdrop-blur-md z-20 transition-all ${
-                activeToast.type === 'success' 
-                  ? 'bg-emerald-950/90 border-emerald-500/50 text-emerald-200' 
+              <div className={`absolute bottom-3 right-3 max-w-xs p-3 rounded-xl border shadow-xl backdrop-blur-md z-20 transition-all ${
+                activeToast.type === 'success'
+                  ? 'bg-emerald-950/92 border-emerald-500/45 text-emerald-100'
                   : activeToast.type === 'warning'
-                  ? 'bg-amber-950/90 border-amber-500/50 text-amber-200'
-                  : 'bg-slate-900/90 border-teal-500/40 text-teal-200'
+                  ? 'bg-amber-950/92 border-amber-500/45 text-amber-100'
+                  : 'bg-[#19222c]/92 border-white/[0.14] text-slate-100'
               }`}>
-                <div className="flex items-start gap-2.5">
-                  <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" />
-                  <div>
-                    <div className="font-bold text-xs sm:text-sm text-white">{activeToast.title}</div>
-                    <div className="text-xs opacity-90 mt-0.5 leading-relaxed">{activeToast.desc}</div>
+                <div className="flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-teal-300" />
+                  <div className="min-w-0 flex-1">
+                    <div className="font-bold text-xs text-white leading-snug">{activeToast.title}</div>
+                    <div className="text-[11px] opacity-90 mt-0.5 leading-relaxed">{activeToast.desc}</div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveToast(null)}
+                    aria-label={language === 'vi' ? 'Đóng thông báo' : 'Dismiss'}
+                    className="p-0.5 rounded text-slate-400 hover:text-white shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               </div>
             )}
@@ -1155,17 +1130,17 @@ export const AutomotiveTechnicianSimulation: React.FC<AutomotiveTechnicianSimula
         </div>
 
         {/* Diagnostic Panel & Task Workflow (Right Side) */}
-        <div className="lg:col-span-4 bg-slate-900/95 border-t lg:border-t-0 lg:border-l border-slate-800 p-5 flex flex-col justify-between overflow-y-auto max-h-[640px]">
+        <div className="lg:col-span-4 bg-[#19222c] border-t lg:border-t-0 lg:border-l border-white/[0.08] p-4 sm:p-5 flex flex-col justify-between overflow-y-auto max-h-[640px]">
           <div className="space-y-4">
             {/* Checklist Progress */}
-            <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-2">
-              <div className="flex items-center justify-between text-xs font-bold text-slate-300">
-                <span>{language === 'vi' ? 'Tiến độ chẩn đoán & bảo dưỡng' : 'Diagnostic & Service Progress'}</span>
-                <span className="text-teal-400 font-mono">
-                  {completedCount} / {components.length} {language === 'vi' ? 'hạng mục' : 'items'}
+            <div className="p-3 rounded-2xl bg-[#202b38] border border-white/[0.08] space-y-2">
+              <div className="flex items-center justify-between text-xs font-bold text-slate-200">
+                <span>{language === 'vi' ? 'Tiến độ bảo dưỡng' : 'Service Progress'}</span>
+                <span className="text-teal-300 font-mono">
+                  {completedCount}/{components.length}
                 </span>
               </div>
-              <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+              <div className="w-full h-2 rounded-full bg-white/[0.08] overflow-hidden">
                 <div 
                   className="h-full bg-gradient-to-r from-teal-500 to-emerald-400 transition-all duration-500"
                   style={{ width: `${(completedCount / components.length) * 100}%` }}
@@ -1176,7 +1151,7 @@ export const AutomotiveTechnicianSimulation: React.FC<AutomotiveTechnicianSimula
             {/* Quick Component Selector Buttons */}
             <div>
               <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-2">
-                {language === 'vi' ? 'Danh sách chi tiết khoang máy (Click để chọn):' : 'Engine Bay Components (Click to Inspect):'}
+                {language === 'vi' ? 'Hạng mục khoang máy' : 'Engine Bay Components'}
               </label>
               <div className="grid grid-cols-1 gap-1.5">
                 {components.map((comp) => {
@@ -1197,20 +1172,20 @@ export const AutomotiveTechnicianSimulation: React.FC<AutomotiveTechnicianSimula
                       }}
                       className={`flex items-center justify-between p-2.5 rounded-xl border text-left transition-all ${
                         isSelected 
-                          ? 'bg-teal-950/80 border-teal-500 text-white shadow-xs' 
-                          : 'bg-slate-950/40 border-slate-800/80 text-slate-300 hover:bg-slate-800/60'
+                          ? 'bg-teal-950/75 border-teal-400/70 text-white' 
+                          : 'bg-[#202b38]/70 border-white/[0.07] text-slate-300 hover:bg-[#202b38]'
                       }`}
                     >
                       <div className="flex items-center gap-2 text-xs font-semibold truncate">
-                        <span className={`w-2 h-2 rounded-full ${comp.fixed ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
+                        <span className={`w-2 h-2 rounded-full shrink-0 ${comp.fixed ? 'bg-emerald-400' : 'bg-amber-400'}`} />
                         <span className="truncate">{cText.title}</span>
                       </div>
-                      <span className={`text-[10px] px-2 py-0.5 rounded-md font-bold ${
+                      <span className={`text-[10px] px-2 py-0.5 rounded-md font-bold shrink-0 ${
                         comp.fixed 
-                          ? 'bg-emerald-950 text-emerald-300 border border-emerald-800' 
-                          : 'bg-amber-950 text-amber-300 border border-amber-800'
+                          ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-700/60' 
+                          : 'bg-amber-950/80 text-amber-300 border border-amber-700/60'
                       }`}>
-                        {comp.fixed ? (language === 'vi' ? 'ĐẠT CHUẨN' : 'NOMINAL') : (language === 'vi' ? 'CẦN XỬ LÝ' : 'SERVICE REQ')}
+                        {comp.fixed ? (language === 'vi' ? 'ĐẠT' : 'OK') : (language === 'vi' ? 'XỬ LÝ' : 'CHECK')}
                       </span>
                     </button>
                   );
@@ -1219,34 +1194,25 @@ export const AutomotiveTechnicianSimulation: React.FC<AutomotiveTechnicianSimula
             </div>
 
             {/* Active Component Inspection Card */}
-            <div className="p-4 rounded-2xl bg-slate-950 border border-teal-500/30 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-teal-400 uppercase tracking-wider">
-                  {language === 'vi' ? 'Chi tiết đang kiểm tra' : 'Active Component Inspection'}
-                </span>
-              </div>
-
+            <div className="p-4 rounded-2xl bg-[#202b38] border border-teal-400/25 space-y-3">
               <div>
-                <h4 className="font-extrabold text-sm sm:text-base text-white">
+                <h4 className="font-extrabold text-sm text-white">
                   {selectedCompText.title}
                 </h4>
-                <div className="text-[11px] text-slate-400 italic">
+                <div className="text-[11px] text-slate-400">
                   {selectedCompText.subtitle}
                 </div>
               </div>
 
               <div className="space-y-2 text-xs">
-                <div className="flex items-start justify-between p-2 rounded-lg bg-slate-900 border border-slate-800">
-                  <span className="text-slate-400">{language === 'vi' ? 'Thông số kỹ thuật:' : 'Diagnostic Reading:'}</span>
-                  <span className={`font-mono font-bold ${selectedComponent.fixed ? 'text-emerald-400' : 'text-amber-400'}`}>
+                <div className="flex items-start justify-between gap-2 p-2 rounded-lg bg-[#121820]/80 border border-white/[0.07]">
+                  <span className="text-slate-400">{language === 'vi' ? 'Thông số:' : 'Reading:'}</span>
+                  <span className={`font-mono font-bold text-right ${selectedComponent.fixed ? 'text-emerald-400' : 'text-amber-400'}`}>
                     {selectedCompText.reading}
                   </span>
                 </div>
 
-                <div className="p-2.5 rounded-lg bg-slate-900/90 border border-slate-800 text-slate-300 leading-relaxed text-xs">
-                  <span className="font-bold text-teal-300">
-                    {language === 'vi' ? 'Hướng dẫn kỹ thuật viên: ' : 'Technician Procedure: '}
-                  </span>
+                <div className="p-2.5 rounded-lg bg-[#121820]/60 border border-white/[0.06] text-slate-300 leading-relaxed text-xs">
                   {selectedCompText.instructions}
                 </div>
               </div>
@@ -1257,45 +1223,45 @@ export const AutomotiveTechnicianSimulation: React.FC<AutomotiveTechnicianSimula
                 disabled={selectedComponent.fixed}
                 className={`w-full py-2.5 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all ${
                   selectedComponent.fixed
-                    ? 'bg-emerald-900/50 text-emerald-300 border border-emerald-700/60 cursor-default'
-                    : 'bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-400 hover:to-emerald-400 text-slate-950 font-extrabold shadow-md hover:scale-[1.02]'
+                    ? 'bg-emerald-900/45 text-emerald-300 border border-emerald-700/50 cursor-default'
+                    : 'bg-teal-600 hover:bg-teal-500 text-white shadow-md'
                 }`}
               >
                 <CheckCircle2 className="w-4 h-4" />
                 <span>
                   {selectedComponent.fixed
-                    ? (language === 'vi' ? 'Đã kiểm tra & Xử lý đạt chuẩn' : 'Inspected & Serviced to Spec')
-                    : (language === 'vi' ? 'Kiểm tra & Thay thế linh kiện này' : 'Inspect & Service This Component')}
+                    ? (language === 'vi' ? 'Đã xử lý đạt chuẩn' : 'Serviced to Spec')
+                    : (language === 'vi' ? 'Kiểm tra & Xử lý linh kiện' : 'Inspect & Service Component')}
                 </span>
               </button>
             </div>
           </div>
 
           {/* Engine Ignition Test & Reflection Launch */}
-          <div className="pt-4 space-y-2 border-t border-slate-800 mt-4">
+          <div className="pt-4 space-y-2 border-t border-white/[0.08] mt-4">
             <button
               onClick={handleToggleEngine}
-              className={`w-full py-3 px-4 rounded-2xl font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg transition-all ${
+              className={`w-full py-3 px-4 rounded-xl font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg transition-all ${
                 engineRunning
                   ? 'bg-rose-600 hover:bg-rose-500 text-white'
-                  : 'bg-amber-500 hover:bg-amber-400 text-slate-950 hover:scale-[1.02]'
+                  : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
               }`}
             >
               <Zap className="w-4 h-4" />
               <span>
                 {engineRunning
                   ? (language === 'vi' ? 'Tắt động cơ' : 'Stop Engine')
-                  : (language === 'vi' ? 'Đề nổ & Thử máy thực tế' : 'Crank & Test Engine Ignition')}
+                  : (language === 'vi' ? 'Đề nổ & Thử máy' : 'Crank & Test Ignition')}
               </span>
             </button>
 
             {isAllCompleted && (
               <button
                 onClick={() => setShowReflectionModal(true)}
-                className="w-full py-2.5 px-4 rounded-xl bg-teal-600/90 hover:bg-teal-500 text-white text-xs font-bold flex items-center justify-center gap-2 transition-all shadow-md"
+                className="w-full py-2.5 px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold flex items-center justify-center gap-2 transition-all"
               >
                 <Sparkles className="w-4 h-4 text-amber-300" />
-                <span>{language === 'vi' ? 'Hoàn thành & Xem đúc kết nghề' : 'Complete & Open Career Reflection'}</span>
+                <span>{language === 'vi' ? 'Hoàn thành & Đúc kết nghề' : 'Complete & Reflect'}</span>
               </button>
             )}
           </div>
@@ -1398,7 +1364,7 @@ export const AutomotiveTechnicianSimulation: React.FC<AutomotiveTechnicianSimula
                 onClick={() => {
                   setReflectionSaved(true);
                   setShowReflectionModal(false);
-                  if (onComplete) onComplete();
+                  if (onComplete && !webglError && !contextLost) onComplete();
                   setActiveToast({
                     title: language === 'vi' ? 'Đã lưu phản tư thành công!' : 'Reflection Saved!',
                     desc: language === 'vi'

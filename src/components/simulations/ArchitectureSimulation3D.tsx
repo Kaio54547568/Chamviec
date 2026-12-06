@@ -40,6 +40,7 @@ export const ArchitectureSimulation3D: React.FC<ArchitectureSimulation3DProps> =
   const { t, language } = useLanguage();
   const mountRef = useRef<HTMLDivElement>(null);
   const [webglError,setWebglError]=useState(false);
+  const [contextLost, setContextLost] = useState(false);
 
   // Architectural State
   const [viewMode, setViewMode] = useState<'exterior' | 'cutaway'>('cutaway'); // Default to cutaway floorplan view!
@@ -384,15 +385,31 @@ export const ArchitectureSimulation3D: React.FC<ArchitectureSimulation3DProps> =
     window.addEventListener('mouseup', onMouseUp);
     dom.addEventListener('wheel', onWheel);
 
+    let isContextLost = false;
+    const handleContextLost = (e: Event) => {
+      e.preventDefault();
+      isContextLost = true;
+      setContextLost(true);
+    };
+    const handleContextRestored = () => {
+      isContextLost = false;
+      setContextLost(false);
+    };
+    dom.addEventListener('webglcontextlost', handleContextLost, false);
+    dom.addEventListener('webglcontextrestored', handleContextRestored, false);
+
     const studio = createLabStudio(scene, renderer, camera, mountRef.current!, 'architecture');
     const animate = () => {
       animFrameIdRef.current = requestAnimationFrame(animate);
+      if (isContextLost) return;
       studio.render();
     };
     animate();
 
     return () => {
       if (animFrameIdRef.current) cancelAnimationFrame(animFrameIdRef.current);
+      dom.removeEventListener('webglcontextlost', handleContextLost);
+      dom.removeEventListener('webglcontextrestored', handleContextRestored);
       dom.removeEventListener('mousedown', onMouseDown);
       dom.removeEventListener('touchstart',touchStart);
       dom.removeEventListener('touchmove',touchMove);
@@ -522,83 +539,86 @@ export const ArchitectureSimulation3D: React.FC<ArchitectureSimulation3DProps> =
   };
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="SPATIAL DESIGN" className="lab-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-2 sm:p-4">
-      <div className="lab-session lab-architecture relative w-full max-w-6xl h-[95vh] bg-slate-900 border border-slate-700 rounded-2xl flex flex-col overflow-hidden shadow-2xl">
-        <LabToolbar name="SPATIAL DESIGN" onClose={onClose} />
-      {webglError&&<p role="alert" className="lab-webgl-error">{language==='vi'?'Thiết bị không khởi tạo được đồ họa 3D. Bạn vẫn có thể đọc hướng dẫn và sử dụng bảng điều khiển bên dưới. Hãy thử trình duyệt hỗ trợ WebGL để xem mô hình.':'3D graphics are unavailable on this device. Instructions and the control panel remain accessible. Try a WebGL-capable browser to view the model.'}</p>}
-        {/* Top Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-slate-900/90">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-500/20 text-blue-400 flex items-center justify-center border border-blue-500/30">
-              <Building2 className="w-6 h-6" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-slate-400">
-                  {language === 'vi' ? 'Kiến trúc & thiết kế' : 'Architecture & design'}
-                </span>
-              </div>
-              <h2 className="text-lg font-bold text-white">
-                {language === 'vi'
-                  ? 'Thiết kế không gian sống'
-                  : 'Design a living space'}
-              </h2>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-2 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition"
-            title={language === 'vi' ? 'Đóng mô phỏng' : 'Close simulation'}
-          >
-            <X className="w-6 h-6" />
-          </button>
-        </div>
+    <div role="dialog" aria-modal="true" aria-label="SPATIAL DESIGN" className="lab-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-0 sm:p-3">
+      <div className="lab-session lab-architecture lab-legacy-compact relative w-full max-w-6xl h-[96dvh] rounded-none sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl">
+        <LabToolbar
+          compact
+          name={language === 'vi' ? 'Thiết kế Không gian sống 3D' : '3D Living Space Design'}
+          infoNote={
+            language === 'vi'
+              ? 'Kéo để xoay 360°, cuộn để thu phóng. Lớp khung cột dầm cam chỉ minh họa vị trí chịu lực cơ bản cho học sinh THPT, không thay thế tính toán kết cấu chuyên nghiệp.'
+              : 'Drag to orbit 360°, scroll to zoom. The orange column/beam frame illustrates primary load-bearing positions for high school exploration and does not replace professional structural calculations.'
+          }
+          onClose={onClose}
+        />
+        {webglError && <p role="alert" className="lab-webgl-error">{language === 'vi' ? 'Thiết bị không khởi tạo được đồ họa 3D. Bạn vẫn có thể đọc hướng dẫn và sử dụng bảng điều khiển bên dưới. Hãy thử trình duyệt hỗ trợ WebGL để xem mô hình.' : '3D graphics are unavailable on this device. Instructions and the control panel remain accessible. Try a WebGL-capable browser to view the model.'}</p>}
+        {contextLost && <p role="alert" className="lab-webgl-error">{language === 'vi' ? 'Khung đồ họa 3D bị gián đoạn WebGL. Đang chờ khôi phục hoặc hãy tải lại phòng để hoàn thành trải nghiệm 3D.' : '3D WebGL context was lost. Waiting to restore or reopen the studio to record 3D completion.'}</p>}
 
-        {/* View Mode & Structural Toggles Sub-bar */}
-        <div className="flex flex-wrap items-center justify-between px-6 py-2.5 bg-slate-950 border-b border-slate-800 text-xs gap-3">
-          <div className="flex items-center gap-2">
-            <span className="text-slate-400">{language === 'vi' ? 'Góc nhìn:' : 'View Mode:'}</span>
-            <button
-              onClick={() => setViewMode('cutaway')}
-              className={`px-3 py-1.5 rounded-lg border font-medium transition ${
-                viewMode === 'cutaway'
-                  ? 'bg-blue-600 text-white border-blue-400'
-                  : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
-              }`}
-            >
-              {language === 'vi' ? 'Mặt bằng cắt lớp (Nhìn trong phòng)' : 'Cutaway Floorplan (Interior View)'}
-            </button>
-            <button
-              onClick={() => setViewMode('exterior')}
-              className={`px-3 py-1.5 rounded-lg border font-medium transition ${
-                viewMode === 'exterior'
-                  ? 'bg-blue-600 text-white border-blue-400'
-                  : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
-              }`}
-            >
-              {language === 'vi' ? 'Ngoại thất có mái' : 'Full Exterior with Roof'}
-            </button>
-          </div>
+        {/* Main Grid */}
+        <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0 overflow-hidden">
+          {/* 3D Viewport (8 cols) */}
+          <div className="lg:col-span-8 relative bg-[#121820] flex flex-col">
+            <div ref={mountRef} className="lab-viewport flex-1 w-full h-full cursor-grab active:cursor-grabbing" />
 
-          <div className="flex items-center gap-4">
-            {/* Structural Layer Toggle */}
-            <label className="flex items-center gap-2 cursor-pointer text-slate-300 hover:text-white">
-              <input
-                type="checkbox"
-                checked={showStructuralLayer}
-                onChange={(e) => setShowStructuralLayer(e.target.checked)}
-                className="rounded border-slate-600 text-orange-500 focus:ring-0"
-              />
-              <span className="flex items-center gap-1 font-medium text-orange-400">
-                <Layers className="w-4 h-4" /> {language === 'vi' ? 'Khung kết cấu (Cột/Dầm cam)' : 'Structural Frame (Columns/Beams)'}
+            {/* Slim Top-Left Telemetry Strip */}
+            <div className="lab-ws-metrics" role="status" aria-live="polite">
+              <span className="lab-ws-metric lab-ws-metric--ok">
+                <i aria-hidden="true" />
+                <span>{language === 'vi' ? 'Công năng' : 'Zones'}</span>
+                <b>3/3</b>
               </span>
-            </label>
+              <span className={`lab-ws-metric lab-ws-metric--${circulationWarning ? 'danger' : 'ok'}`}>
+                <i aria-hidden="true" />
+                <span>{language === 'vi' ? 'Lưu thông' : 'Egress'}</span>
+                <b>{circulationWarning ? (language === 'vi' ? 'Nghẽn cửa' : 'Blocked') : (language === 'vi' ? 'Thông thoáng' : 'Clear')}</b>
+              </span>
+              <span className="lab-ws-metric lab-ws-metric--warn">
+                <i aria-hidden="true" />
+                <span>{language === 'vi' ? 'Nắng' : 'Sun'}</span>
+                <b>{timeOfDayHours}:00</b>
+              </span>
+            </div>
 
-            {/* Time of Day Sun Slider */}
-            <div className="flex items-center gap-2 bg-slate-900 border border-slate-700 px-3 py-1 rounded-lg">
-              <Sun className="w-4 h-4 text-amber-400" />
-              <span className="text-slate-400">{language === 'vi' ? 'Giờ nắng:' : 'Solar Time:'}</span>
-              <span className="font-mono font-bold text-amber-300">{timeOfDayHours}:00</span>
+            {/* Subtle Bottom-Left View & Frame Pills */}
+            <div className="lab-ws-cameras" role="group" aria-label={language === 'vi' ? 'Góc nhìn kiến trúc' : 'Architecture view'}>
+              <button
+                type="button"
+                onClick={() => setViewMode('cutaway')}
+                aria-pressed={viewMode === 'cutaway'}
+                className={viewMode === 'cutaway' ? 'is-active' : ''}
+              >
+                {language === 'vi' ? 'Cắt lớp' : 'Cutaway'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('exterior')}
+                aria-pressed={viewMode === 'exterior'}
+                className={viewMode === 'exterior' ? 'is-active' : ''}
+              >
+                {language === 'vi' ? 'Ngoại thất' : 'Exterior'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowStructuralLayer((v) => !v)}
+                aria-pressed={showStructuralLayer}
+                className={showStructuralLayer ? 'is-active' : ''}
+              >
+                {language === 'vi' ? 'Khung cột/dầm' : 'Structure'}
+              </button>
+            </div>
+          </div>
+
+          {/* Right Panel: Furniture & Placement Controls (4 cols) */}
+          <div className="lg:col-span-4 bg-[#19222c] border-l border-white/[0.08] flex flex-col overflow-y-auto p-4 gap-3">
+            {/* Compact Sun Slider */}
+            <div className="bg-[#202b38] border border-white/[0.08] rounded-2xl p-3.5 space-y-2 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-[#dbe5ec] flex items-center gap-1.5">
+                  <Sun className="w-4 h-4 text-amber-400" aria-hidden="true" />
+                  {language === 'vi' ? 'Giờ nắng tự nhiên' : 'Natural Solar Time'}
+                </span>
+                <span className="font-mono font-bold text-amber-300">{timeOfDayHours}:00</span>
+              </div>
               <input
                 type="range"
                 min={6}
@@ -606,70 +626,19 @@ export const ArchitectureSimulation3D: React.FC<ArchitectureSimulation3DProps> =
                 step={1}
                 value={timeOfDayHours}
                 onChange={(e) => setTimeOfDayHours(Number(e.target.value))}
-                className="w-24 accent-amber-400 cursor-pointer"
+                aria-label={language === 'vi' ? 'Giờ nắng' : 'Solar time'}
+                className="w-full cursor-pointer"
               />
+              {circulationWarning && (
+                <div className="p-2.5 rounded-xl bg-rose-950/70 border border-rose-500/40 text-rose-200 flex items-start gap-2 leading-snug">
+                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>{circulationWarning}</span>
+                </div>
+              )}
             </div>
-          </div>
-        </div>
 
-        {/* Structural disclaimer banner */}
-        {showStructuralLayer && (
-          <div className="bg-amber-950/40 border-b border-amber-800/40 px-6 py-1.5 text-[11px] text-amber-300 flex items-center gap-2">
-            <Info className="w-3.5 h-3.5 flex-shrink-0" />
-            <span>
-              {language === 'vi'
-                ? 'Lưu ý sư phạm: Lớp khung cột dầm hiển thị trực quan cơ bản giúp học sinh THPT hiểu vị trí chịu lực, không thay thế tính toán tải trọng kết cấu chuyên nghiệp của kỹ sư xây dựng.'
-                : 'Educational Note: The column/beam frame overlay illustrates primary load-bearing positions for high school exploration and does not replace structural engineering load calculations.'}
-            </span>
-          </div>
-        )}
-
-        {/* Main Grid */}
-        <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0 overflow-hidden">
-          {/* 3D Viewport (8 cols) */}
-          <div className="lg:col-span-8 relative bg-slate-950 flex flex-col">
-            <div ref={mountRef} className="lab-viewport flex-1 w-full h-full cursor-grab active:cursor-grabbing" />
-
-            {/* Floating circulation warning */}
-            {circulationWarning && (
-              <div className="absolute top-4 left-4 right-4 bg-rose-950/90 border border-rose-500/60 p-3 rounded-xl text-xs text-rose-200 flex items-center gap-2 backdrop-blur-md shadow-lg">
-                <AlertTriangle className="w-5 h-5 text-rose-400 flex-shrink-0" />
-                <span>{circulationWarning}</span>
-              </div>
-            )}
-
-            {/* Scorecard Overlay */}
-            <div className="absolute bottom-4 left-4 bg-slate-900/90 backdrop-blur-md border border-slate-700/60 p-3 rounded-xl text-xs text-slate-300 space-y-1.5 shadow-lg">
-              <div className="font-bold text-white flex items-center gap-1.5 mb-1 text-xs">
-                <Sparkles className="w-4 h-4 text-blue-400" /> {language === 'vi' ? 'Tiêu chí đánh giá mặt bằng:' : 'Floorplan Evaluation Rubric:'}
-              </div>
-              <div className="flex items-center justify-between gap-4">
-                <span>{language === 'vi' ? '• Công năng sử dụng:' : '• Functional Zoning:'}</span>
-                <span className="font-bold text-emerald-400">
-                  {language === 'vi' ? 'Đầy đủ 3 khu vực (3/3)' : 'All 3 Zones Active (3/3)'}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-4">
-                <span>{language === 'vi' ? '• Luồng lưu thông:' : '• Egress & Circulation:'}</span>
-                <span className={`font-bold ${circulationWarning ? 'text-rose-400' : 'text-emerald-400'}`}>
-                  {circulationWarning
-                    ? (language === 'vi' ? 'Bị nghẽn cửa (1/3)' : 'Doorway Blocked (1/3)')
-                    : (language === 'vi' ? 'Thông thoáng (3/3)' : 'Clear Path (3/3)')}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-4">
-                <span>{language === 'vi' ? '• Đón sáng tự nhiên:' : '• Natural Daylighting:'}</span>
-                <span className="font-bold text-amber-400">
-                  {language === 'vi' ? 'Bàn học đón nắng chiều (3/3)' : 'Optimal Desk Daylight (3/3)'}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Right Panel: Furniture & Placement Controls (4 cols) */}
-          <div className="lg:col-span-4 bg-slate-900/70 border-l border-slate-800 flex flex-col overflow-y-auto p-4 sm:p-5 gap-4">
             {/* Add Components Toolbox */}
-            <div className="bg-slate-800/80 border border-slate-700 rounded-xl p-4">
+            <div className="bg-[#202b38] border border-white/[0.08] rounded-2xl p-4">
               <h3 className="text-sm font-bold text-white mb-2.5 flex items-center gap-2">
                 <Plus className="w-4 h-4 text-blue-400" /> {language === 'vi' ? 'Thêm thành phần vào phòng (Snap lưới 0.5m):' : 'Add Interior Modules (0.5m Grid Snap):'}
               </h3>
@@ -796,7 +765,11 @@ export const ArchitectureSimulation3D: React.FC<ArchitectureSimulation3DProps> =
                 className="w-full h-16 p-2.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500 text-xs"
               />
               <button
-                onClick={() => { if (reflectionAnswer.trim()) setReflectionSaved(true); }}
+                onClick={() => {
+                  if (!reflectionAnswer.trim()) return;
+                  setReflectionSaved(true);
+                  if (onComplete && !webglError && !contextLost) onComplete();
+                }}
                 disabled={reflectionSaved || !reflectionAnswer.trim()}
                 className="mt-2.5 w-full py-2 bg-slate-700 hover:bg-slate-600 text-white font-medium rounded-lg transition disabled:opacity-50 flex items-center justify-center gap-2"
               >

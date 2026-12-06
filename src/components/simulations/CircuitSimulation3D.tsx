@@ -30,6 +30,8 @@ export const CircuitSimulation3D: React.FC<CircuitSimulation3DProps> = ({ onClos
   const [wireConnected, setWireConnected] = useState(true);
   const [voltage, setVoltage] = useState(12); // Volts: 6V, 12V, 24V
   const [is2DMode, setIs2DMode] = useState(false);
+  const [webglError, setWebglError] = useState(false);
+  const [contextLost, setContextLost] = useState(false);
   const [missionStep, setMissionStep] = useState(1);
   const [reflectionAnswer, setReflectionAnswer] = useState('');
   const [reflectionSaved, setReflectionSaved] = useState(false);
@@ -77,8 +79,11 @@ export const CircuitSimulation3D: React.FC<CircuitSimulation3DProps> = ({ onClos
       renderer.shadowMap.enabled = true;
       mountRef.current.appendChild(renderer.domElement);
       rendererRef.current = renderer;
+      setWebglError(false);
+      setContextLost(false);
     } catch (e) {
       console.warn('WebGL not supported, falling back to 2D:', e);
+      setWebglError(true);
       setIs2DMode(true);
       return;
     }
@@ -390,9 +395,23 @@ export const CircuitSimulation3D: React.FC<CircuitSimulation3DProps> = ({ onClos
     // Animation Loop
     let animId: number;
     let flowPhase = 0;
+    let isContextLost = false;
+    const handleContextLost = (e: Event) => {
+      e.preventDefault();
+      isContextLost = true;
+      setContextLost(true);
+    };
+    const handleContextRestored = () => {
+      isContextLost = false;
+      setContextLost(false);
+    };
+    dom.addEventListener('webglcontextlost', handleContextLost, false);
+    dom.addEventListener('webglcontextrestored', handleContextRestored, false);
+
     const studio = createLabStudio(scene, renderer, camera, mountRef.current!, 'circuit');
     const animate = () => {
       animId = requestAnimationFrame(animate);
+      if (isContextLost) return;
       const { closed, voltage: liveV } = liveCircuitRef.current;
 
       // Smooth knife switch lever animation
@@ -443,6 +462,8 @@ export const CircuitSimulation3D: React.FC<CircuitSimulation3DProps> = ({ onClos
 
     return () => {
       cancelAnimationFrame(animId);
+      dom.removeEventListener('webglcontextlost', handleContextLost);
+      dom.removeEventListener('webglcontextrestored', handleContextRestored);
       dom.removeEventListener('mousedown', handleMouseDown);
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
@@ -450,11 +471,12 @@ export const CircuitSimulation3D: React.FC<CircuitSimulation3DProps> = ({ onClos
       dom.removeEventListener('touchstart', handleTouchStart);
       dom.removeEventListener('touchmove', handleTouchMove);
       window.removeEventListener('resize', handleResize);
-      if (mountRef.current && dom) {
-        mountRef.current.removeChild(dom);
+      if (dom.parentNode) {
+        dom.parentNode.removeChild(dom);
       }
       studio.dispose();
       renderer.dispose();
+      rendererRef.current = null;
     };
   }, [is2DMode]);
 
@@ -510,267 +532,232 @@ export const CircuitSimulation3D: React.FC<CircuitSimulation3DProps> = ({ onClos
   const handleSaveReflection = (e: React.FormEvent) => {
     e.preventDefault();
     setReflectionSaved(true);
-    if (onComplete) onComplete();
+    if (onComplete && !is2DMode && !webglError && !contextLost) onComplete();
   };
 
   const isLit = isSwitchClosed && wireConnected;
 
   return (
     <div role="dialog" aria-modal="true" aria-label="ELECTRICAL BENCH" className="lab-backdrop fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 animate-fade-in overflow-y-auto">
-      <div className="lab-session lab-circuit bg-slate-900 border border-slate-700 rounded-3xl max-w-5xl w-full p-4 sm:p-6 shadow-2xl flex flex-col space-y-4 my-auto max-h-[95vh] overflow-y-auto text-slate-100">
-        <LabToolbar name="ELECTRICAL BENCH" onClose={onClose} />
-        {/* Top Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center border border-amber-500/30">
-              <Zap className="w-5 h-5 fill-current" />
-            </div>
-            <div>
-              <span className="text-[11px] font-bold text-amber-400 uppercase tracking-wider">
-                {language === 'vi' ? 'ĐIỆN & ĐIỆN TỬ' : 'ELECTRICAL ENGINEERING'}
-              </span>
-              <h3 className="text-base sm:text-lg font-bold text-white">
-                {language === 'vi' ? 'Lắp mạch & thử điện áp' : 'Circuit wiring & voltage control'}
-              </h3>
-            </div>
-          </div>
+      <div className="lab-session lab-circuit lab-legacy-compact bg-[#121820] border border-white/[0.08] rounded-3xl max-w-5xl w-full shadow-2xl flex flex-col my-auto max-h-[95vh] overflow-hidden text-slate-100">
+        <LabToolbar
+          compact
+          name={language === 'vi' ? 'Lắp mạch & thử điện áp' : 'Circuit wiring & voltage control'}
+          infoNote={language === 'vi'
+            ? 'Mục tiêu: Đóng cầu dao và chỉnh điện áp DC (6V–24V) để thắp sáng đèn theo định luật Ohm (I = U/R). Kéo chuột hoặc chạm để xoay 3D, cuộn để thu phóng. Mô phỏng giáo dục — không thay thế quy trình an toàn điện thực tế.'
+            : 'Goal: Close the knife switch and adjust DC supply (6V–24V) to illuminate the lamp via Ohm’s Law (I = V/R). Drag or touch to orbit 3D, scroll to zoom. Educational simulation only.'}
+          onReset={handleResetCamera}
+          onClose={onClose}
+        />
+        {contextLost && <p role="alert" className="lab-webgl-error">{language === 'vi' ? 'Khung đồ họa 3D bị gián đoạn WebGL. Đang chờ khôi phục hoặc hãy mở lại phòng để hoàn thành trải nghiệm 3D.' : '3D WebGL context was lost. Waiting to restore or reopen the studio to record 3D completion.'}</p>}
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setIs2DMode(prev => !prev)}
-              className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium border border-slate-700 flex items-center gap-1.5"
-              title={is2DMode ? t.simulation.toggle3D : t.simulation.toggle2DFallback}
-            >
-              <Layers className="w-3.5 h-3.5 text-cyan-400" />
-              <span className="hidden sm:inline">{is2DMode ? (language === 'vi' ? 'Chế độ 3D' : '3D Mode') : (language === 'vi' ? 'Chế độ 2D' : '2D Mode')}</span>
-            </button>
+        <div className="p-4 sm:p-5 space-y-4 overflow-y-auto">
+          {/* Main Simulation View (3D or 2D Fallback) */}
+          <div className="relative rounded-2xl overflow-hidden border border-white/[0.08] bg-slate-950 aspect-video sm:aspect-[16/9] max-h-[460px] flex items-center justify-center">
+            {is2DMode ? (
+              /* 2D Fallback SVG / Schematic Diagram */
+              <div className="w-full h-full p-6 flex flex-col items-center justify-center space-y-6 bg-slate-950">
+                <div className="relative w-72 sm:w-96 h-48 border-2 border-dashed border-slate-700 rounded-2xl p-4 flex items-center justify-between">
+                  {/* Battery */}
+                  <div className="flex flex-col items-center p-3 rounded-xl bg-sky-950 border border-sky-600">
+                    <span className="font-mono font-bold text-sky-400 text-sm">+{voltage}V</span>
+                    <span className="text-[10px] text-slate-400">{language === 'vi' ? 'Nguồn Pin' : 'DC Source'}</span>
+                  </div>
 
-            {/* Explicit Close Button */}
-            <button
-              onClick={onClose}
-              className="p-2 rounded-xl bg-slate-800 hover:bg-rose-900/60 text-slate-400 hover:text-white transition-colors"
-              title={t.common.close}
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
+                  {/* Switch */}
+                  <button
+                    onClick={handleToggleSwitch}
+                    className={`p-3 rounded-xl border font-bold text-xs transition-all ${
+                      isSwitchClosed ? 'bg-emerald-950 border-emerald-500 text-emerald-300' : 'bg-rose-950 border-rose-500 text-rose-300'
+                    }`}
+                  >
+                    {isSwitchClosed
+                      ? (language === 'vi' ? 'Cầu dao: ĐÓNG' : 'Switch: CLOSED')
+                      : (language === 'vi' ? 'Cầu dao: MỞ' : 'Switch: OPEN')}
+                  </button>
 
-        {/* Mission Banner */}
-        <div className="p-3.5 rounded-2xl bg-slate-800/80 border border-slate-700/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
-          <div className="space-y-0.5">
-            <div className="font-bold text-cyan-300 flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-cyan-400" />
-              <span>
-                {language === 'vi'
-                  ? `${t.simulation.missionGoal}: Đóng mạch kín và nâng điện áp nguồn lên 12V để thắp sáng bóng đèn nhà xưởng`
-                  : `${t.simulation.missionGoal}: Close the circuit and raise DC supply voltage to 12V to illuminate the industrial lamp`}
-              </span>
-            </div>
-            <p className="text-slate-400">
-              {language === 'vi'
-                ? 'Thao tác: Bấm nút "Đóng / Ngắt cầu dao" hoặc kéo thanh trượt điện áp bên dưới.'
-                : 'Action: Click "Close / Open Circuit" or select DC voltage levels below to observe circuit behavior.'}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <span className={`px-3 py-1 rounded-full font-bold text-[11px] ${
-              isLit ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40' : 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
-            }`}>
-              {isLit 
-                ? (language === 'vi' ? '✓ Mạch Kín (Đèn Sáng)' : '✓ Closed Circuit (Lit)') 
-                : (language === 'vi' ? '○ Mạch Hở (Đèn Tắt)' : '○ Open Circuit (Off)')}
-            </span>
-          </div>
-        </div>
-
-        {/* Main Simulation View (3D or 2D Fallback) */}
-        <div className="relative rounded-2xl overflow-hidden border border-slate-800 bg-slate-950 aspect-video sm:aspect-[16/9] max-h-[460px] flex items-center justify-center">
-          {is2DMode ? (
-            /* 2D Fallback SVG / Schematic Diagram */
-            <div className="w-full h-full p-6 flex flex-col items-center justify-center space-y-6 bg-slate-950">
-              <div className="relative w-72 sm:w-96 h-48 border-2 border-dashed border-slate-700 rounded-2xl p-4 flex items-center justify-between">
-                {/* Battery */}
-                <div className="flex flex-col items-center p-3 rounded-xl bg-sky-950 border border-sky-600">
-                  <span className="font-mono font-bold text-sky-400 text-sm">+{voltage}V</span>
-                  <span className="text-[10px] text-slate-400">{language === 'vi' ? 'Nguồn Pin' : 'DC Source'}</span>
+                  {/* Bulb */}
+                  <div className={`w-14 h-14 rounded-full flex items-center justify-center border-2 transition-all shadow-lg ${
+                    isLit ? 'bg-amber-300 border-amber-100 shadow-amber-400/50 scale-110' : 'bg-slate-800 border-slate-600 text-slate-500'
+                  }`}>
+                    <Zap className={`w-6 h-6 ${isLit ? 'text-amber-950 fill-current' : 'text-slate-500'}`} />
+                  </div>
                 </div>
-
-                {/* Switch */}
-                <button
-                  onClick={handleToggleSwitch}
-                  className={`p-3 rounded-xl border font-bold text-xs transition-all ${
-                    isSwitchClosed ? 'bg-emerald-950 border-emerald-500 text-emerald-300' : 'bg-rose-950 border-rose-500 text-rose-300'
-                  }`}
-                >
-                  {isSwitchClosed
-                    ? (language === 'vi' ? 'Cầu dao: ĐÓNG' : 'Switch: CLOSED')
-                    : (language === 'vi' ? 'Cầu dao: MỞ' : 'Switch: OPEN')}
-                </button>
-
-                {/* Bulb */}
-                <div className={`w-14 h-14 rounded-full flex items-center justify-center border-2 transition-all shadow-lg ${
-                  isLit ? 'bg-amber-300 border-amber-100 shadow-amber-400/50 scale-110' : 'bg-slate-800 border-slate-600 text-slate-500'
-                }`}>
-                  <Zap className={`w-6 h-6 ${isLit ? 'text-amber-950 fill-current' : 'text-slate-500'}`} />
-                </div>
+                <p className="text-xs text-slate-400">
+                  {language === 'vi' ? 'Chế độ 2D sơ đồ mạch điện nguyên lý' : '2D Electrical Schematic View'}
+                </p>
               </div>
-              <p className="text-xs text-slate-400">
-                {language === 'vi' ? 'Chế độ 2D sơ đồ mạch điện nguyên lý' : '2D Electrical Schematic View'}
-              </p>
-            </div>
-          ) : (
-            <>
-              {/* 3D WebGL Canvas Container */}
+            ) : (
+              /* 3D WebGL Canvas Container */
               <div ref={mountRef} className="lab-viewport w-full h-full cursor-grab active:cursor-grabbing" />
+            )}
 
-              {/* Floating Camera / Controls Tip */}
-              <div className="absolute bottom-3 left-3 bg-slate-900/80 backdrop-blur-md px-3 py-1.5 rounded-xl border border-slate-700/80 text-[11px] text-slate-400 flex items-center gap-2">
-                <Eye className="w-3.5 h-3.5 text-cyan-400" />
-                <span>{t.simulation.controlsHelp}</span>
+            {/* Compact Live Telemetry Strip */}
+            <div className="lab-ws-metrics">
+              <div className={`lab-ws-metric ${isLit ? 'lab-ws-metric--good' : 'lab-ws-metric--warn'}`}>
+                <span>{language === 'vi' ? 'Mạch' : 'Circuit'}</span>
+                <strong>{isLit ? (language === 'vi' ? 'Kín (Sáng)' : 'Closed (Lit)') : (language === 'vi' ? 'Hở (Tắt)' : 'Open (Off)')}</strong>
               </div>
+              <div className="lab-ws-metric">
+                <span>{language === 'vi' ? 'Điện áp' : 'Voltage'}</span>
+                <strong>{voltage} V</strong>
+              </div>
+              <div className="lab-ws-metric">
+                <span>{language === 'vi' ? 'Dòng' : 'Current'}</span>
+                <strong>{isLit ? (voltage / 6).toFixed(1) : '0.0'} A</strong>
+              </div>
+            </div>
 
+            {/* Compact 3D / 2D Mode Toggle */}
+            <div className="lab-ws-cameras">
               <button
-                onClick={handleResetCamera}
-                className="absolute top-3 right-3 p-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-300 border border-slate-700 text-xs flex items-center gap-1.5 backdrop-blur-md"
-                title={t.simulation.resetView}
+                type="button"
+                aria-pressed={!is2DMode}
+                onClick={() => setIs2DMode(false)}
+                className={`lab-ws-cam ${!is2DMode ? 'lab-ws-cam--active' : ''}`}
               >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span className="text-[11px]">{t.simulation.resetView}</span>
+                3D
               </button>
-            </>
-          )}
-        </div>
-
-        {/* Interactive Controls Bar */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 rounded-2xl bg-slate-800/60 border border-slate-700/60 text-xs">
-          {/* Switch Toggle */}
-          <div className="flex flex-col justify-center space-y-1.5">
-            <span className="font-bold text-slate-300">
-              {language === 'vi' ? '1. Cầu dao điều khiển (Switch):' : '1. Knife Switch Control:'}
-            </span>
-            <button
-              onClick={handleToggleSwitch}
-              className={`py-2 px-4 rounded-xl font-bold transition-all shadow-md flex items-center justify-center gap-2 ${
-                isSwitchClosed
-                  ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                  : 'bg-amber-600 hover:bg-amber-500 text-white'
-              }`}
-            >
-              <Zap className="w-4 h-4 fill-current" />
-              <span>{isSwitchClosed ? (language === 'vi' ? 'Ngắt Cầu Dao (Mở Mạch)' : 'Open Circuit') : (language === 'vi' ? 'Đóng Cầu Dao (Kín Mạch)' : 'Close Circuit')}</span>
-            </button>
+              <button
+                type="button"
+                aria-pressed={is2DMode}
+                onClick={() => setIs2DMode(true)}
+                className={`lab-ws-cam ${is2DMode ? 'lab-ws-cam--active' : ''}`}
+              >
+                {language === 'vi' ? 'Sơ đồ 2D' : '2D Schematic'}
+              </button>
+            </div>
           </div>
 
-          {/* Voltage Selector */}
-          <div className="flex flex-col justify-center space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="font-bold text-slate-300">
-                {language === 'vi' ? '2. Điện áp nguồn DC:' : '2. DC Supply Voltage:'}
+          {/* Interactive Controls Bar */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 rounded-2xl bg-[#202b38] border border-white/[0.08] text-xs">
+            {/* Switch Toggle */}
+            <div className="flex flex-col justify-center space-y-1.5">
+              <span className="font-bold text-slate-200">
+                {language === 'vi' ? '1. Cầu dao điều khiển' : '1. Knife Switch Control'}
               </span>
-              <span className="font-mono font-bold text-cyan-400">{voltage} V</span>
+              <button
+                onClick={handleToggleSwitch}
+                className={`py-2 px-4 rounded-xl font-bold transition-all shadow-md flex items-center justify-center gap-2 ${
+                  isSwitchClosed
+                    ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                    : 'bg-amber-600 hover:bg-amber-500 text-white'
+                }`}
+              >
+                <Zap className="w-4 h-4 fill-current" />
+                <span>{isSwitchClosed ? (language === 'vi' ? 'Ngắt cầu dao (Mở)' : 'Open Circuit') : (language === 'vi' ? 'Đóng cầu dao (Kín)' : 'Close Circuit')}</span>
+              </button>
             </div>
-            <div className="flex items-center gap-2">
-              {[6, 12, 24].map((v) => (
-                <button
-                  key={v}
-                  onClick={() => setVoltage(v)}
-                  className={`flex-1 py-1.5 rounded-lg font-mono font-semibold transition-colors ${
-                    voltage === v
-                      ? 'bg-cyan-600 text-white'
-                      : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
-                  }`}
-                >
-                  {v}V
-                </button>
-              ))}
-            </div>
-          </div>
 
-          {/* Circuit Health Indicator */}
-          <div className="flex flex-col justify-center space-y-1">
-            <span className="font-bold text-slate-300">
-              {language === 'vi' ? '3. Thông số kỹ thuật mạch:' : '3. Live Circuit Telemetry:'}
-            </span>
-            <div className="text-[11px] text-slate-400 space-y-0.5">
-              <div>
-                {language === 'vi' ? 'Dòng điện dự tính:' : 'Estimated Current:'}{' '}
-                <strong className="text-white font-mono">{isLit ? (voltage / 6).toFixed(1) + ' A' : '0.0 A'}</strong>
-              </div>
-              <div>
-                {language === 'vi' ? 'Công suất tiêu thụ:' : 'Power Consumption:'}{' '}
-                <strong className="text-white font-mono">{isLit ? ((voltage * voltage) / 6).toFixed(0) + ' W' : '0 W'}</strong>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Kolb Experiential Reflection Form */}
-        <details className="lab-help p-4 rounded-2xl bg-slate-800/80 border border-slate-700 space-y-3 text-xs">
-          <summary className="font-bold text-amber-400 cursor-pointer">
-            <HelpCircle className="w-4 h-4 text-amber-400" />
-            <span>{language === 'vi' ? 'Ghi lại trải nghiệm của bạn' : 'Reflect on your experience'}</span>
-          </summary>
-
-          {language === 'vi' ? (
-            <ol className="list-decimal list-inside space-y-1 text-slate-300 leading-relaxed">
-              <li><strong>Trải nghiệm (Experience):</strong> Khi đóng cầu dao và tăng điện áp từ 6V lên 24V, bóng đèn và dòng điện thay đổi thế nào?</li>
-              <li><strong>Quan sát (Reflect):</strong> Tại sao nếu hở bất kỳ đoạn dây nào thì toàn bộ hệ thống không thể hoạt động?</li>
-              <li><strong>Khái niệm hóa (Think):</strong> Định luật Ohm (I = U / R) và an toàn lao động điện trong nhà máy công nghiệp.</li>
-              <li><strong>Thử nghiệm (Apply):</strong> Trong nhà máy sản xuất tự động, kỹ sư điện sử dụng rơ-le và cảm biến để tự ngắt mạch khi quá tải ra sao?</li>
-            </ol>
-          ) : (
-            <ol className="list-decimal list-inside space-y-1 text-slate-300 leading-relaxed">
-              <li><strong>Experience:</strong> When closing the switch and raising voltage from 6V to 24V, how do bulb brightness and current change?</li>
-              <li><strong>Reflect:</strong> Why does any break along the conductor loop stop the entire electrical circuit from operating?</li>
-              <li><strong>Conceptualize:</strong> Review Ohm&apos;s Law (I = V / R) and electrical safety protocols in industrial plants.</li>
-              <li><strong>Apply:</strong> In automated factories, how do electrical engineers use relays and circuit breakers to trip on overload?</li>
-            </ol>
-          )}
-
-          <form onSubmit={handleSaveReflection} className="space-y-2 pt-1">
-            <textarea
-              value={reflectionAnswer}
-              onChange={(e) => setReflectionAnswer(e.target.value)}
-              placeholder={
-                language === 'vi'
-                  ? 'Ghi lại bài học hoặc cảm nhận của em sau khi hoàn thành phòng thí nghiệm mạch điện...'
-                  : 'Record your takeaways or impressions after completing the electrical circuit lab...'
-              }
-              className="w-full h-16 p-2.5 rounded-xl bg-slate-900 border border-slate-700 text-slate-200 text-xs focus:ring-2 focus:ring-cyan-500 focus:outline-none"
-            />
-            <div className="flex items-center justify-between">
-              {reflectionSaved ? (
-                <span className="text-xs text-emerald-400 font-bold flex items-center gap-1">
-                  <CheckCircle2 className="w-4 h-4" />
-                  {language === 'vi' ? 'Đã lưu phản tư vào báo cáo!' : 'Saved reflection to your career report!'}
+            {/* Voltage Selector */}
+            <div className="flex flex-col justify-center space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-slate-200">
+                  {language === 'vi' ? '2. Điện áp nguồn DC' : '2. DC Supply Voltage'}
                 </span>
-              ) : (
-                <span className="text-[11px] text-slate-500">
-                  {language === 'vi'
-                    ? 'Hoàn thành chu trình Kolb giúp em đánh giá độ phù hợp với nhóm nghề Kỹ thuật (R - Realistic).'
-                    : 'Completing the Kolb cycle helps evaluate your fit with Engineering & Technical careers (R - Realistic).'}
-                </span>
-              )}
+                <span className="font-mono font-bold text-teal-300">{voltage} V</span>
+              </div>
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="px-3.5 py-1.5 rounded-xl border border-slate-700 text-slate-300 hover:bg-slate-800 text-xs font-medium"
-                >
-                  {t.common.close}
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs"
-                >
-                  {language === 'vi' ? 'Lưu phản tư' : 'Save Reflection'}
-                </button>
+                {[6, 12, 24].map((v) => (
+                  <button
+                    key={v}
+                    onClick={() => setVoltage(v)}
+                    className={`flex-1 py-1.5 rounded-lg font-mono font-semibold transition-colors ${
+                      voltage === v
+                        ? 'bg-teal-600 text-white'
+                        : 'bg-white/[0.06] text-slate-300 hover:bg-white/[0.12]'
+                    }`}
+                  >
+                    {v}V
+                  </button>
+                ))}
               </div>
             </div>
-          </form>
-        </details>
+
+            {/* Circuit Health Indicator */}
+            <div className="flex flex-col justify-center space-y-1">
+              <span className="font-bold text-slate-200">
+                {language === 'vi' ? '3. Thông số mạch điện' : '3. Live Telemetry'}
+              </span>
+              <div className="text-[11px] text-slate-300 space-y-0.5">
+                <div>
+                  {language === 'vi' ? 'Dòng điện (R = 6Ω):' : 'Current (R = 6Ω):'}{' '}
+                  <strong className="text-white font-mono">{isLit ? (voltage / 6).toFixed(1) + ' A' : '0.0 A'}</strong>
+                </div>
+                <div>
+                  {language === 'vi' ? 'Công suất tiêu thụ:' : 'Power Consumption:'}{' '}
+                  <strong className="text-white font-mono">{isLit ? ((voltage * voltage) / 6).toFixed(0) + ' W' : '0 W'}</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Kolb Experiential Reflection Form */}
+          <details className="lab-help p-3.5 rounded-2xl bg-[#19222c] border border-white/[0.08] space-y-3 text-xs">
+            <summary className="font-bold text-amber-300 cursor-pointer">
+              <HelpCircle className="w-4 h-4 text-amber-300" />
+              <span>{language === 'vi' ? 'Ghi lại trải nghiệm của bạn' : 'Reflect on your experience'}</span>
+            </summary>
+
+            {language === 'vi' ? (
+              <ol className="list-decimal list-inside space-y-1 text-slate-300 leading-relaxed">
+                <li><strong>Trải nghiệm (Experience):</strong> Khi đóng cầu dao và tăng điện áp từ 6V lên 24V, bóng đèn và dòng điện thay đổi thế nào?</li>
+                <li><strong>Quan sát (Reflect):</strong> Tại sao nếu hở bất kỳ đoạn dây nào thì toàn bộ hệ thống không thể hoạt động?</li>
+                <li><strong>Khái niệm hóa (Think):</strong> Định luật Ohm (I = U / R) và an toàn lao động điện trong nhà máy công nghiệp.</li>
+                <li><strong>Thử nghiệm (Apply):</strong> Trong nhà máy sản xuất tự động, kỹ sư điện sử dụng rơ-le và cảm biến để tự ngắt mạch khi quá tải ra sao?</li>
+              </ol>
+            ) : (
+              <ol className="list-decimal list-inside space-y-1 text-slate-300 leading-relaxed">
+                <li><strong>Experience:</strong> When closing the switch and raising voltage from 6V to 24V, how do bulb brightness and current change?</li>
+                <li><strong>Reflect:</strong> Why does any break along the conductor loop stop the entire electrical circuit from operating?</li>
+                <li><strong>Conceptualize:</strong> Review Ohm&apos;s Law (I = V / R) and electrical safety protocols in industrial plants.</li>
+                <li><strong>Apply:</strong> In automated factories, how do electrical engineers use relays and circuit breakers to trip on overload?</li>
+              </ol>
+            )}
+
+            <form onSubmit={handleSaveReflection} className="space-y-2 pt-1">
+              <textarea
+                value={reflectionAnswer}
+                onChange={(e) => setReflectionAnswer(e.target.value)}
+                placeholder={
+                  language === 'vi'
+                    ? 'Ghi lại bài học hoặc cảm nhận của em sau khi hoàn thành phòng thí nghiệm mạch điện...'
+                    : 'Record your takeaways or impressions after completing the electrical circuit lab...'
+                }
+                className="w-full h-16 p-2.5 rounded-xl bg-[#121820] border border-white/[0.1] text-slate-200 text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none"
+              />
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                {reflectionSaved ? (
+                  <span className="text-xs text-emerald-400 font-bold flex items-center gap-1">
+                    <CheckCircle2 className="w-4 h-4" />
+                    {language === 'vi' ? 'Đã lưu phản tư vào báo cáo!' : 'Saved reflection to your career report!'}
+                  </span>
+                ) : (
+                  <span className="text-[11px] text-slate-400">
+                    {language === 'vi'
+                      ? 'Hoàn thành chu trình Kolb giúp em đánh giá độ phù hợp với nhóm nghề Kỹ thuật (R).'
+                      : 'Completing the Kolb cycle helps evaluate your fit with Engineering & Technical careers (R).'}
+                  </span>
+                )}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="px-3.5 py-1.5 rounded-xl border border-white/[0.1] text-slate-300 hover:bg-white/[0.06] text-xs font-medium"
+                  >
+                    {t.common.close}
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs"
+                  >
+                    {language === 'vi' ? 'Lưu phản tư' : 'Save Reflection'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </details>
+        </div>
       </div>
     </div>
   );

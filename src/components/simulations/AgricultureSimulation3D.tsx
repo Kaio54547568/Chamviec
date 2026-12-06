@@ -32,6 +32,8 @@ export const AgricultureSimulation3D: React.FC<AgricultureSimulation3DProps> = (
   const [moisture, setMoisture] = useState(65); // 0% to 100% (Optimal: 60% - 75%)
   const [nutrientEC, setNutrientEC] = useState(2.2); // 0 to 4.0 mS/cm (Optimal: 2.0 - 2.8)
   const [is2DMode, setIs2DMode] = useState(false);
+  const [webglError, setWebglError] = useState(false);
+  const [contextLost, setContextLost] = useState(false);
   const [reflectionAnswer, setReflectionAnswer] = useState('');
   const [reflectionSaved, setReflectionSaved] = useState(false);
 
@@ -88,8 +90,11 @@ export const AgricultureSimulation3D: React.FC<AgricultureSimulation3DProps> = (
       renderer.shadowMap.enabled = true;
       mountRef.current.appendChild(renderer.domElement);
       rendererRef.current = renderer;
+      setWebglError(false);
+      setContextLost(false);
     } catch (e) {
       console.warn('WebGL failed, fallback to 2D:', e);
+      setWebglError(true);
       setIs2DMode(true);
       return;
     }
@@ -374,10 +379,24 @@ export const AgricultureSimulation3D: React.FC<AgricultureSimulation3DProps> = (
     window.addEventListener('resize', handleResize);
 
     let animId: number;
+    let isContextLost = false;
+    const handleContextLost = (e: Event) => {
+      e.preventDefault();
+      isContextLost = true;
+      setContextLost(true);
+    };
+    const handleContextRestored = () => {
+      isContextLost = false;
+      setContextLost(false);
+    };
+    dom.addEventListener('webglcontextlost', handleContextLost, false);
+    dom.addEventListener('webglcontextrestored', handleContextRestored, false);
+
     const startClock = performance.now();
     const studio = createLabStudio(scene, renderer, camera, mountRef.current!, 'agriculture');
     const animate = () => {
       animId = requestAnimationFrame(animate);
+      if (isContextLost) return;
       const t = (performance.now() - startClock) * 0.001;
       const { lightLux: lx, moisture: ms } = liveAgriRef.current;
 
@@ -416,6 +435,8 @@ export const AgricultureSimulation3D: React.FC<AgricultureSimulation3DProps> = (
 
     return () => {
       cancelAnimationFrame(animId);
+      dom.removeEventListener('webglcontextlost', handleContextLost);
+      dom.removeEventListener('webglcontextrestored', handleContextRestored);
       dom.removeEventListener('mousedown', handleMouseDown);
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
@@ -423,11 +444,12 @@ export const AgricultureSimulation3D: React.FC<AgricultureSimulation3DProps> = (
       dom.removeEventListener('touchstart', handleTouchStart);
       dom.removeEventListener('touchmove', handleTouchMove);
       window.removeEventListener('resize', handleResize);
-      if (mountRef.current && dom) {
-        mountRef.current.removeChild(dom);
+      if (dom.parentNode) {
+        dom.parentNode.removeChild(dom);
       }
       studio.dispose();
       renderer.dispose();
+      rendererRef.current = null;
     };
   }, [is2DMode]);
 
@@ -485,86 +507,31 @@ export const AgricultureSimulation3D: React.FC<AgricultureSimulation3DProps> = (
   const handleSaveReflection = (e: React.FormEvent) => {
     e.preventDefault();
     setReflectionSaved(true);
-    if (onComplete) onComplete();
+    if (onComplete && !is2DMode && !webglError && !contextLost) onComplete();
   };
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="LIVING SYSTEMS" className="lab-backdrop fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 animate-fade-in overflow-y-auto">
-      <div className="lab-session lab-agriculture bg-slate-900 border border-slate-700 rounded-3xl max-w-5xl w-full p-4 sm:p-6 shadow-2xl flex flex-col space-y-4 my-auto max-h-[95vh] overflow-y-auto text-slate-100">
-        <LabToolbar name="LIVING SYSTEMS" onClose={onClose} />
-        {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center border border-emerald-500/30">
-              <Sprout className="w-5 h-5 fill-current" />
-            </div>
-            <div>
-              <span className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider">
-                {t.simulation.agriTitle}
-              </span>
-              <h3 className="text-base sm:text-lg font-bold text-white">
-                {language === 'vi' ? 'Nhà kính thông minh' : 'Smart greenhouse'}
-              </h3>
-            </div>
-          </div>
+    <div role="dialog" aria-modal="true" aria-label="LIVING SYSTEMS" className="lab-backdrop fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-0 sm:p-3 overflow-y-auto">
+      <div className="lab-session lab-agriculture lab-legacy-compact rounded-none sm:rounded-3xl max-w-5xl w-full shadow-2xl flex flex-col my-auto max-h-[96dvh] overflow-hidden text-slate-100">
+        <LabToolbar
+          compact
+          name={language === 'vi' ? 'Nhà kính Nông nghiệp Thông minh' : 'Smart Greenhouse IoT'}
+          infoNote={
+            language === 'vi'
+              ? 'Dải tối ưu Cà chua bi: Ánh sáng 25k–35k Lux, Độ ẩm 60%–75%, EC 2.0–2.8 mS/cm để đạt sức sống > 85%. Kéo để xoay 3D, cuộn để thu phóng.'
+              : 'Optimal cherry tomato band: 25k–35k Lux, 60%–75% moisture, 2.0–2.8 mS/cm EC for > 85% vitality. Drag to orbit, scroll to zoom.'
+          }
+          onReset={handleResetCamera}
+          onClose={onClose}
+        />
+        {contextLost && <p role="alert" className="lab-webgl-error">{language === 'vi' ? 'Khung đồ họa 3D bị gián đoạn WebGL. Đang chờ khôi phục hoặc hãy mở lại phòng để hoàn thành trải nghiệm 3D.' : '3D WebGL context was lost. Waiting to restore or reopen the studio to record 3D completion.'}</p>}
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setIs2DMode(prev => !prev)}
-              className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium border border-slate-700 flex items-center gap-1.5"
-            >
-              <Layers className="w-3.5 h-3.5 text-emerald-400" />
-              <span className="hidden sm:inline">{is2DMode ? (language === 'vi' ? 'Chế độ 3D' : '3D View') : (language === 'vi' ? 'Dashboard 2D' : '2D Dashboard')}</span>
-            </button>
-
-            <button
-              onClick={onClose}
-              className="p-2 rounded-xl bg-slate-800 hover:bg-rose-900/60 text-slate-400 hover:text-white transition-colors"
-              title={t.common.close}
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
-
-        {/* Mission & Health Score Bar */}
-        <div className="p-3.5 rounded-2xl bg-slate-800/80 border border-slate-700/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
-          <div className="space-y-0.5">
-            <div className="font-bold text-emerald-300 flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-emerald-400" />
-              <span>
-                {language === 'vi'
-                  ? `${t.simulation.missionGoal}: Điều chỉnh 3 chỉ số vào dải tối ưu để đạt Chỉ số Sức sống cây trồng > 85%`
-                  : `${t.simulation.missionGoal}: Tune the 3 microclimate parameters into the optimal band to reach Plant Vitality > 85%`}
-              </span>
-            </div>
-            <p className="text-slate-400">
-              {language === 'vi'
-                ? 'Dải tối ưu cho Cà chua bi: Ánh sáng (25k - 35k Lux), Độ ẩm (60% - 75%), Dinh dưỡng EC (2.0 - 2.8 mS/cm).'
-                : 'Optimal band for cherry tomatoes: Lux (25k - 35k), Moisture (60% - 75%), EC (2.0 - 2.8 mS/cm).'}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3 shrink-0">
-            <div className="flex items-center gap-2 bg-slate-900/90 px-3.5 py-1.5 rounded-xl border border-slate-700">
-              <Activity className="w-4 h-4 text-emerald-400" />
-              <div className="text-right">
-                <span className="text-[10px] text-slate-400 block leading-none">
-                  {language === 'vi' ? 'Chỉ số sinh trưởng:' : 'Plant Vitality:'}
-                </span>
-                <span className={`font-mono font-bold text-sm ${healthScore >= 80 ? 'text-emerald-400' : healthScore >= 50 ? 'text-amber-400' : 'text-rose-400'}`}>
-                  {healthScore}%
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-
+        <div className="p-4 sm:p-5 space-y-4 overflow-y-auto">
         {/* 3D Canvas Viewport or 2D Dashboard */}
-        <div className="relative rounded-2xl overflow-hidden border border-slate-800 bg-slate-950 aspect-video sm:aspect-[16/9] max-h-[460px] flex items-center justify-center">
+        <div className="relative rounded-2xl overflow-hidden border border-white/[0.08] bg-[#121820] aspect-video sm:aspect-[16/9] max-h-[440px] flex items-center justify-center">
           {is2DMode ? (
-            <div className="w-full h-full p-8 flex flex-col items-center justify-center space-y-4 bg-slate-950">
-              <div className="w-80 sm:w-96 p-6 rounded-2xl bg-slate-900 border border-emerald-500/40 space-y-4">
+            <div className="w-full h-full p-6 flex flex-col items-center justify-center space-y-4 bg-[#121820]">
+              <div className="w-full max-w-md p-5 rounded-2xl bg-[#19222c] border border-white/[0.08] space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-white text-sm">
                     {language === 'vi' ? 'Cảm biến IoT Nhà Màng 4.0' : 'Greenhouse 4.0 IoT Telemetry'}
@@ -585,7 +552,7 @@ export const AgricultureSimulation3D: React.FC<AgricultureSimulation3DProps> = (
                     <span>{language === 'vi' ? 'Dẫn điện dinh dưỡng EC:' : 'Nutrient EC Level:'}</span>
                     <strong className="font-mono text-emerald-300">{nutrientEC} mS/cm</strong>
                   </div>
-                  <div className="pt-2 border-t border-slate-800 flex justify-between font-bold text-sm">
+                  <div className="pt-2 border-t border-white/[0.08] flex justify-between font-bold text-sm">
                     <span>{language === 'vi' ? 'Đánh giá sức khỏe cây:' : 'Crop Health Status:'}</span>
                     <span className={healthScore >= 80 ? 'text-emerald-400' : 'text-amber-400'}>
                       {healthScore >= 80
@@ -595,33 +562,53 @@ export const AgricultureSimulation3D: React.FC<AgricultureSimulation3DProps> = (
                   </div>
                 </div>
               </div>
-              <p className="text-xs text-slate-400">
-                {language === 'vi' ? 'Chế độ 2D Bảng Điều Khiển Cảm Biến Nông Nghiệp Thông Minh' : '2D Smart Agriculture IoT Sensor Control Panel'}
-              </p>
             </div>
           ) : (
-            <>
-              <div ref={mountRef} className="lab-viewport w-full h-full cursor-grab active:cursor-grabbing" />
-
-              <div className="absolute bottom-3 left-3 bg-slate-900/80 backdrop-blur-md px-3 py-1.5 rounded-xl border border-slate-700/80 text-[11px] text-slate-400 flex items-center gap-2">
-                <Eye className="w-3.5 h-3.5 text-emerald-400" />
-                <span>{t.simulation.controlsHelp}</span>
-              </div>
-
-              <button
-                onClick={handleResetCamera}
-                className="absolute top-3 right-3 p-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-300 border border-slate-700 text-xs flex items-center gap-1.5 backdrop-blur-md"
-                title={t.simulation.resetView}
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span className="text-[11px]">{t.simulation.resetView}</span>
-              </button>
-            </>
+            <div ref={mountRef} className="lab-viewport w-full h-full cursor-grab active:cursor-grabbing" />
           )}
+
+          {/* Slim Top-Left Telemetry Strip */}
+          <div className="lab-ws-metrics" role="status" aria-live="polite">
+            <span className={`lab-ws-metric lab-ws-metric--${healthScore >= 80 ? 'ok' : healthScore >= 50 ? 'warn' : 'danger'}`}>
+              <i aria-hidden="true" />
+              <span>{language === 'vi' ? 'Sức sống' : 'Vitality'}</span>
+              <b>{healthScore}%</b>
+            </span>
+            <span className="lab-ws-metric lab-ws-metric--neutral">
+              <i aria-hidden="true" />
+              <span>Lux</span>
+              <b>{(lightLux / 1000).toFixed(0)}k</b>
+            </span>
+            <span className="lab-ws-metric lab-ws-metric--neutral">
+              <i aria-hidden="true" />
+              <span>EC</span>
+              <b>{nutrientEC}</b>
+            </span>
+          </div>
+
+          {/* Compact Bottom-Left 3D/2D Switch */}
+          <div className="lab-ws-cameras">
+            <button
+              type="button"
+              onClick={() => setIs2DMode(false)}
+              aria-pressed={!is2DMode}
+              className={!is2DMode ? 'is-active' : ''}
+            >
+              3D
+            </button>
+            <button
+              type="button"
+              onClick={() => setIs2DMode(true)}
+              aria-pressed={is2DMode}
+              className={is2DMode ? 'is-active' : ''}
+            >
+              {language === 'vi' ? 'Bảng 2D' : '2D Panel'}
+            </button>
+          </div>
         </div>
 
         {/* 3 Parameter Sliders */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 rounded-2xl bg-slate-800/60 border border-slate-700/60 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 rounded-2xl bg-[#202b38] border border-white/[0.08] text-xs">
           {/* Light Lux */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
@@ -767,6 +754,7 @@ export const AgricultureSimulation3D: React.FC<AgricultureSimulation3DProps> = (
             </div>
           </form>
         </details>
+        </div>
       </div>
     </div>
   );

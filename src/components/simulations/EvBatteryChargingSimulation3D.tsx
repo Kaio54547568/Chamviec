@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import {
-  Activity,
   AlertTriangle,
   BatteryCharging,
   CheckCircle2,
@@ -9,17 +8,17 @@ import {
   Droplets,
   Eye,
   Flame,
-  Info,
-  RotateCcw,
-  ShieldAlert,
   ShieldCheck,
-  Thermometer,
-  X,
-  Zap,
 } from 'lucide-react';
 import { beveledBox } from './labGeometry';
 import { createLabStudio } from './labStudio';
-import { LabToolbar } from './LabToolbar';
+import {
+  LabWorkspaceLayout,
+  type LabCameraPreset,
+  type LabLegendItem,
+  type LabMetricPill,
+  type LabStepItem,
+} from './LabWorkspaceLayout';
 import { useLanguage } from '../../i18n/LanguageContext';
 
 export interface EvLabCompletionPayload {
@@ -93,6 +92,7 @@ export const EvBatteryChargingSimulation3D: React.FC<EvBatteryChargingSimulation
 
   const [webglError, setWebglError] = useState(false);
   const [contextLost, setContextLost] = useState(false);
+  const [activeStep, setActiveStep] = useState(0);
 
   // EV Battery + BMS + Cooling + Charger State (starts with real fault scenario!)
   const [modules, setModules] = useState<CellModuleState[]>(INITIAL_MODULES);
@@ -905,6 +905,7 @@ export const EvBatteryChargingSimulation3D: React.FC<EvBatteryChargingSimulation
   };
 
   const handleResetScenario = () => {
+    setActiveStep(0);
     setModules(INITIAL_MODULES);
     setSocPct(58.0);
     setChargeMode('dc_150');
@@ -925,7 +926,7 @@ export const EvBatteryChargingSimulation3D: React.FC<EvBatteryChargingSimulation
   };
 
   const handleConfirmComplete = () => {
-    if (webglError || !packMetrics.allSafeAndVerified) return;
+    if (webglError || contextLost || !packMetrics.allSafeAndVerified) return;
     setVerified3D(true);
     onComplete?.({
       labId: 'ev_battery_charging',
@@ -948,9 +949,9 @@ export const EvBatteryChargingSimulation3D: React.FC<EvBatteryChargingSimulation
 
   const handleSaveReflection = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!reflectionText.trim()) return;
-    setReflectionSaved(true);
-    if (!webglError && packMetrics.allSafeAndVerified) {
+    if (webglError || contextLost || !reflectionText.trim()) return;
+    if (packMetrics.allSafeAndVerified) {
+      setReflectionSaved(true);
       setVerified3D(true);
       onComplete?.({
         labId: 'ev_battery_charging',
@@ -966,535 +967,389 @@ export const EvBatteryChargingSimulation3D: React.FC<EvBatteryChargingSimulation
 
   const selectedModule = modules.find((m) => m.id === selectedModuleId) || modules[0];
 
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={vi ? 'Phòng 3D Pin và Trạm sạc xe điện' : 'EV Battery Pack & Charging Station 3D Lab'}
-      className="lab-backdrop fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 overflow-y-auto"
-    >
-      <div
-        className="lab-session rounded-3xl max-w-6xl w-full flex flex-col overflow-hidden my-auto max-h-[96dvh] text-slate-100"
-        style={{ '--lab-accent': '#22d3ee' } as React.CSSProperties}
-      >
-        <LabToolbar name="EV BATTERY & CHARGING STUDIO" onClose={onClose} />
+  const steps: LabStepItem[] = [
+    { id: 'inspect', shortLabel: vi ? 'Kiểm tra 6 module cell' : 'Inspect 6 Modules', done: inspectedFaultModule },
+    { id: 'charge', shortLabel: vi ? 'Chế độ sạc an toàn' : 'Safe Charge Mode', done: !bmsTripped && (chargeMode === 'ac_11' || chargeMode === 'dc_50') },
+    { id: 'thermal', shortLabel: vi ? 'BMS & Làm mát lỏng' : 'BMS & Cooling', done: packMetrics.balanceSafe && packMetrics.tempSafe },
+    { id: 'verify', shortLabel: vi ? 'Xác nhận & Phản tư' : 'Verify & Reflect', done: verified3D },
+  ];
 
-        {/* Header */}
-        <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-3 border-b border-cyan-500/20 bg-slate-950/75">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-cyan-500/20 text-cyan-300 flex items-center justify-center border border-cyan-400/40 shrink-0">
-              <BatteryCharging className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <span className="text-[10px] sm:text-[11px] font-bold text-cyan-300 uppercase tracking-wider block">
-                {vi ? 'PIN CAO ÁP XE ĐIỆN, BMS & TRẠM SẠC' : 'EV LITHIUM-ION PACK, BMS & CHARGING'}
-              </span>
-              <h2 className="text-sm sm:text-lg font-bold text-white truncate">
+  const metrics: LabMetricPill[] = [
+    {
+      label: vi ? 'Nhiệt độ max' : 'Max Temp',
+      value: `${packMetrics.maxTempC}°C`,
+      tone: packMetrics.tempSafe ? 'ok' : packMetrics.maxTempC >= 46 ? 'danger' : 'warn',
+    },
+    {
+      label: 'ΔV Cell',
+      value: `${packMetrics.deltaMv} mV`,
+      tone: packMetrics.balanceSafe ? 'ok' : packMetrics.deltaMv > 80 ? 'danger' : 'warn',
+    },
+    {
+      label: bmsTripped ? 'BMS' : `SoC ${socPct.toFixed(0)}%`,
+      value: bmsTripped ? 'TRIP' : `${packMetrics.activePowerKw} kW`,
+      tone: bmsTripped ? 'danger' : packMetrics.isDerating ? 'warn' : 'ok',
+    },
+  ];
+
+  const cameraPresets: LabCameraPreset[] = [
+    { id: 'pack', label: 'Pack' },
+    { id: 'bms', label: 'BMS' },
+    { id: 'cooling', label: vi ? 'Làm mát' : 'Cooling' },
+    { id: 'charger', label: vi ? 'Trụ sạc' : 'Charger' },
+  ];
+
+  const legend: LabLegendItem[] = [
+    { color: '#10b981', label: vi ? 'Cell an toàn' : 'Safe cell' },
+    { color: '#f59e0b', label: vi ? 'Lệch áp / Ấm' : 'Warm / Imbalanced' },
+    { color: '#ef4444', label: vi ? 'Quá nhiệt' : 'Hotspot' },
+  ];
+
+  const tripBanner = bmsTripped ? (
+    <div role="status" className="p-2.5 rounded-xl bg-rose-500/20 border border-rose-400/50 text-xs text-rose-100 space-y-2">
+      <div className="flex items-center justify-between gap-2 font-bold">
+        <span className="flex items-center gap-1.5 text-rose-200">
+          <Flame className="w-4 h-4 shrink-0 text-rose-400" />
+          {vi ? 'BMS đã ngắt bảo vệ quá nhiệt!' : 'BMS Thermal Trip Triggered!'}
+        </span>
+        <button
+          type="button"
+          onClick={handleResetBmsTrip}
+          className="px-2.5 py-1 rounded-lg bg-rose-500 hover:bg-rose-400 text-white text-[11px] font-bold shrink-0"
+        >
+          {vi ? 'Khôi phục BMS' : 'Reset BMS'}
+        </button>
+      </div>
+      <p className="text-[11px] leading-relaxed">{tripReason}</p>
+    </div>
+  ) : null;
+
+  const stepContent = (
+    <div className="space-y-3.5 text-sm">
+      {tripBanner}
+
+      {activeStep === 0 && (
+        <>
+          <p className="text-slate-200 leading-relaxed">
+            {vi
+              ? 'Trạm sạc nhanh DC 150 kW đang cảnh báo nóng cục bộ và lệch áp. Bấm vào các module (trên 3D hoặc bên dưới) để tìm module lỗi.'
+              : 'The 150 kW DC charger raised a hotspot & imbalance alert. Inspect the 6 modules (in 3D or below) to diagnose the faulty module.'}
+          </p>
+
+          <div className="grid grid-cols-3 gap-1.5 font-mono text-xs">
+            {modules.map((m) => {
+              const selected = selectedModuleId === m.id;
+              const hot = m.tempC >= 46;
+              const warm = m.tempC > SAFE_MAX_TEMP_C;
+              return (
+                <button
+                  type="button"
+                  key={m.id}
+                  onClick={() => handleSelectModule(m.id)}
+                  className={`p-2 rounded-xl border text-left transition ${
+                    selected
+                      ? 'ring-2 ring-cyan-400 bg-slate-800 border-cyan-400 text-white'
+                      : hot
+                        ? 'bg-rose-500/20 border-rose-400/50 text-rose-100'
+                        : warm
+                          ? 'bg-amber-500/15 border-amber-400/40 text-amber-100'
+                          : 'bg-emerald-500/15 border-emerald-400/35 text-emerald-100'
+                  }`}
+                >
+                  <div className="flex items-center justify-between font-bold">
+                    <span>{m.id}</span>
+                    <span className="text-[10px]">{m.tempC.toFixed(1)}°C</span>
+                  </div>
+                  <div className="text-[10px] opacity-90">{m.voltageV.toFixed(2)} V</div>
+                </button>
+              );
+            })}
+          </div>
+
+          {inspectedFaultModule && (
+            <div className="p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-xs text-emerald-200 flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>
                 {vi
-                  ? 'Phòng 3D Bộ pin cắt lớp, Quản lý BMS & Làm mát Trạm sạc EV'
-                  : 'EV Battery Pack Cutaway, BMS Balancing & Thermal Cooling 3D Lab'}
-              </h2>
+                  ? 'Đã xác định lỗi tại Module M4 (nhiệt cao & lệch điện áp +150 mV). Sang Bước 2 để hạ chế độ sạc.'
+                  : 'Fault confirmed at Module M4 (hotspot & +150 mV imbalance). Proceed to Step 2 to lower charge power.'}
+              </span>
+            </div>
+          )}
+        </>
+      )}
+
+      {activeStep === 1 && (
+        <>
+          <p className="text-slate-200 leading-relaxed">
+            {vi
+              ? 'Giảm dòng sạc từ DC 150 kW xuống mức an toàn (DC 50 kW hoặc AC 11 kW) để cắt nguồn sinh nhiệt I²R trước khi nhiệt chạm ngưỡng ngắt 55 °C.'
+              : 'Lower charging rate from overloaded 150 kW DC to Balanced DC (50 kW) or AC (11 kW) to curb I²R heating below the 55 °C trip threshold.'}
+          </p>
+
+          <div className="grid grid-cols-2 gap-2">
+            {CHARGE_MODES.map((mode) => {
+              const active = chargeMode === mode.id;
+              const highRisk = mode.id === 'dc_150';
+              return (
+                <button
+                  type="button"
+                  key={mode.id}
+                  onClick={() => {
+                    setChargeMode(mode.id);
+                    setStatusLog(
+                      vi ? `Đã chuyển trạm sạc sang ${mode.labelVi}.` : `Switched charger mode to ${mode.labelEn}.`
+                    );
+                  }}
+                  className={`px-2.5 py-2.5 rounded-xl border text-left text-xs font-semibold transition ${
+                    active
+                      ? highRisk
+                        ? 'bg-rose-500/30 border-rose-400 text-white'
+                        : 'bg-cyan-400 border-cyan-300 text-slate-950'
+                      : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+                  }`}
+                >
+                  {vi ? mode.labelVi : mode.labelEn}
+                </button>
+              );
+            })}
+          </div>
+
+          {chargeMode === 'dc_150' && !bmsTripped && (
+            <div role="status" className="p-2.5 rounded-xl bg-amber-500/15 border border-amber-400/40 text-xs text-amber-200 flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>
+                {vi
+                  ? 'DC 150 kW đang làm nhiệt Module M4 tăng nhanh về ngưỡng ngắt BMS (55 °C). Hãy chuyển sang DC 50 kW hoặc AC 11 kW!'
+                  : '150 kW DC is rapidly heating Module M4 toward the 55 °C BMS trip! Switch to DC 50 kW or AC 11 kW.'}
+              </span>
+            </div>
+          )}
+        </>
+      )}
+
+      {activeStep === 2 && (
+        <>
+          <p className="text-slate-200 leading-relaxed">
+            {vi
+              ? 'Bật cân bằng cell BMS để đưa ΔV ≤ 25 mV và tăng lưu lượng bơm làm mát chất lỏng ≥ 80% để kéo nhiệt độ pack về ≤ 38 °C.'
+              : 'Enable active BMS cell balancing (ΔV ≤ 25 mV) and raise liquid coolant pump flow ≥ 80% to cool pack temperature ≤ 38 °C.'}
+          </p>
+
+          <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white/5 border border-white/10">
+            <div className="flex items-center gap-2">
+              <Cpu className={`w-4 h-4 ${bmsBalancing ? 'text-cyan-300' : 'text-slate-400'}`} />
+              <div className="text-xs">
+                <div className="font-semibold text-white">
+                  {vi ? 'Cân bằng cell (BMS Balancing)' : 'BMS Cell Balancing'}
+                </div>
+                <div className="text-[11px] text-slate-400">
+                  {vi ? `Chênh lệch hiện tại: ${packMetrics.deltaMv} mV` : `Current delta: ${packMetrics.deltaMv} mV`}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={bmsBalancing}
+              onClick={() => setBmsBalancing((v) => !v)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold ${
+                bmsBalancing ? 'bg-cyan-400 text-slate-950' : 'bg-slate-800 text-slate-300 border border-white/15'
+              }`}
+            >
+              {bmsBalancing ? (vi ? 'Bật' : 'ON') : vi ? 'Tắt' : 'OFF'}
+            </button>
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex justify-between text-xs">
+              <label htmlFor="ev-coolant-pump" className="text-slate-200 font-semibold flex items-center gap-1.5">
+                <Droplets className="w-3.5 h-3.5 text-cyan-300" />
+                {vi ? 'Bơm làm mát chất lỏng' : 'Liquid Cooling Pump'}
+              </label>
+              <span className={`font-mono font-bold ${pumpFlowPct >= 75 ? 'text-emerald-300' : 'text-amber-300'}`}>
+                {pumpFlowPct}%
+              </span>
+            </div>
+            <input
+              id="ev-coolant-pump"
+              type="range"
+              min={20}
+              max={100}
+              step={5}
+              value={pumpFlowPct}
+              onChange={(e) => setPumpFlowPct(Number(e.target.value))}
+              className="w-full cursor-pointer"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex justify-between text-[11px] text-slate-300">
+              <span>{vi ? 'Tiến độ sạc SoC' : 'Charge Progress SoC'}</span>
+              <span className="font-mono text-cyan-300 font-bold">{socPct.toFixed(1)}% · {packMetrics.activePowerKw} kW</span>
+            </div>
+            <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
+              <div
+                className={`h-full transition-all duration-300 ${
+                  bmsTripped ? 'bg-rose-500' : packMetrics.tempSafe ? 'bg-emerald-400' : 'bg-amber-400'
+                }`}
+                style={{ width: `${Math.min(100, socPct)}%` }}
+              />
+            </div>
+          </div>
+        </>
+      )}
+
+      {activeStep === 3 && (
+        <form onSubmit={handleSaveReflection} className="space-y-3">
+          <div className="space-y-1.5 text-xs">
+            <div className={`p-2 rounded-lg flex items-center gap-2 ${inspectedFaultModule ? 'bg-emerald-500/15 text-emerald-200' : 'bg-white/5 text-slate-400'}`}>
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              <span>{vi ? 'Đã kiểm tra phát hiện lỗi Module M4' : 'Diagnosed fault at Module M4'}</span>
+            </div>
+            <div className={`p-2 rounded-lg flex items-center gap-2 ${packMetrics.balanceSafe ? 'bg-emerald-500/15 text-emerald-200' : 'bg-white/5 text-slate-400'}`}>
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              <span>{vi ? `Cân bằng cell ≤ ${SAFE_DELTA_MV} mV (hiện tại: ${packMetrics.deltaMv} mV)` : `Cell delta ≤ ${SAFE_DELTA_MV} mV (now: ${packMetrics.deltaMv} mV)`}</span>
+            </div>
+            <div className={`p-2 rounded-lg flex items-center gap-2 ${packMetrics.tempSafe ? 'bg-emerald-500/15 text-emerald-200' : 'bg-white/5 text-slate-400'}`}>
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              <span>{vi ? `Nhiệt độ pack ≤ ${SAFE_MAX_TEMP_C} °C (hiện tại: ${packMetrics.maxTempC} °C)` : `Pack temp ≤ ${SAFE_MAX_TEMP_C} °C (now: ${packMetrics.maxTempC} °C)`}</span>
+            </div>
+            <div className={`p-2 rounded-lg flex items-center gap-2 ${packMetrics.chargingSafe ? 'bg-emerald-500/15 text-emerald-200' : 'bg-white/5 text-slate-400'}`}>
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              <span>{vi ? `Sạc an toàn đạt SoC ≥ ${TARGET_SOC_PCT}% (hiện tại: ${socPct.toFixed(1)}%)` : `Safe charging SoC ≥ ${TARGET_SOC_PCT}% (now: ${socPct.toFixed(1)}%)`}</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="hidden md:flex items-center gap-1 bg-slate-900/90 p-1 rounded-xl border border-cyan-500/25 text-[11px]">
-              {(
-                [
-                  ['pack', vi ? 'Toàn bộ Pack' : 'Full Pack'],
-                  ['bms', vi ? 'Mạch BMS' : 'BMS Board'],
-                  ['cooling', vi ? 'Làm mát lỏng' : 'Cooling Loop'],
-                  ['charger', vi ? 'Trụ sạc EV' : 'EV Charger'],
-                ] as const
-              ).map(([id, label]) => (
-                <button
-                  type="button"
-                  key={id}
-                  onClick={() => applyCameraPreset(id)}
-                  className={`px-2.5 py-1 rounded-lg font-semibold ${
-                    cameraPreset === id ? 'bg-cyan-500 text-slate-950' : 'text-slate-300 hover:bg-slate-800'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+          <textarea
+            rows={2}
+            value={reflectionText}
+            onChange={(e) => setReflectionText(e.target.value)}
+            placeholder={
+              vi
+                ? 'Phản tư: Vì sao trạm sạc nhanh DC cần BMS và làm mát chất lỏng phối hợp thay vì chỉ đẩy công suất tối đa?'
+                : 'Reflection: Why must DC fast chargers coordinate BMS balancing and liquid cooling instead of pushing maximum power?'
+            }
+            className="w-full rounded-xl bg-slate-900/90 border border-white/15 p-2.5 text-xs text-white focus:outline-none focus:border-cyan-400"
+          />
+
+          <button
+            type="button"
+            disabled={!packMetrics.allSafeAndVerified || webglError || contextLost}
+            onClick={handleConfirmComplete}
+            className="w-full py-2.5 px-4 rounded-xl bg-emerald-400 hover:bg-emerald-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-xs font-bold inline-flex items-center justify-center gap-1.5"
+          >
+            <ShieldCheck className="w-4 h-4" />
+            {verified3D
+              ? vi ? 'Đã hoàn thành & lưu hồ sơ ✓' : 'Completed & Saved ✓'
+              : vi ? 'Xác nhận hoàn thành' : 'Confirm Completion'}
+          </button>
+          {reflectionSaved && (
+            <p className="text-[11px] text-emerald-300 text-center">
+              {vi ? 'Đã lưu phản tư (tách biệt với điểm RIASEC).' : 'Reflection saved separately from RIASEC scores.'}
+            </p>
+          )}
+        </form>
+      )}
+    </div>
+  );
+
+  const webglFallback = (
+    <div role="alert" className="p-5 space-y-3 text-slate-200 max-w-xl mx-auto">
+      <div className="font-bold text-amber-300 flex items-center gap-2 text-sm">
+        <AlertTriangle className="w-4 h-4 shrink-0" />
+        <span>
+          {vi
+            ? 'Chế độ thay thế không dùng WebGL 3D (không đánh dấu hoàn thành 3D)'
+            : 'Non-3D Accessible Fallback Mode (3D completion not recorded)'}
+        </span>
+      </div>
+      <p className="text-xs text-slate-300 leading-relaxed">
+        {vi
+          ? 'Thiết bị không hỗ trợ WebGL 3D. Em vẫn có thể kiểm tra 6 module cell bên dưới, hạ chế độ sạc, bật cân bằng BMS và tăng bơm làm mát ở bảng bên phải.'
+          : 'WebGL 3D is unavailable. You can still inspect the 6 cell modules below, adjust charge mode, enable BMS balancing, and tune cooling on the right panel.'}
+      </p>
+      <div className="grid grid-cols-3 gap-2 text-xs font-mono">
+        {modules.map((m) => (
+          <button
+            type="button"
+            key={m.id}
+            onClick={() => handleSelectModule(m.id)}
+            className={`p-2 rounded-xl border text-left ${
+              m.tempC >= 46
+                ? 'bg-rose-500/20 border-rose-400 text-rose-100'
+                : m.tempC > SAFE_MAX_TEMP_C
+                  ? 'bg-amber-500/20 border-amber-400 text-amber-100'
+                  : 'bg-emerald-500/20 border-emerald-400 text-emerald-100'
+            }`}
+          >
+            <div className="font-bold">{m.id}</div>
+            <div>{m.voltageV.toFixed(2)}V · {m.tempC.toFixed(1)}°C</div>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+
+  return (
+    <LabWorkspaceLayout
+      title={vi ? 'Pin Cao áp EV, BMS & Trạm sạc 3D' : 'EV Battery Pack, BMS & Charging 3D'}
+      subtitle={
+        vi
+          ? 'Chẩn đoán lệch áp cell & quá nhiệt khi sạc nhanh DC trên bộ pin cắt lớp có làm mát chất lỏng.'
+          : 'Diagnose cell voltage imbalance and DC fast-charge overheating on a liquid-cooled cutaway EV battery pack.'
+      }
+      accentColor="#22d3ee"
+      icon={<BatteryCharging size={18} />}
+      steps={steps}
+      activeStepIndex={activeStep}
+      onSelectStep={setActiveStep}
+      metrics={metrics}
+      cameraPresets={cameraPresets}
+      activeCamera={cameraPreset}
+      onSelectCamera={(id) => applyCameraPreset(id as CameraPreset)}
+      legend={legend}
+      assumptions={
+        vi
+          ? `Pack giả lập 400V / 64 kWh gồm 6 cụm module đại diện. Mô hình nhiệt I²R & làm mát chất lỏng được đơn giản hóa: BMS tự giảm công suất (derating) trên ${DERATE_TEMP_C}°C và ngắt bảo vệ tại ${TRIP_TEMP_C}°C.`
+          : `Representative 400V / 64 kWh pack with 6 modules. Simplified educational I²R heating & cooling: BMS derates above ${DERATE_TEMP_C}°C and trips at ${TRIP_TEMP_C}°C.`
+      }
+      safetyNote={
+        vi
+          ? 'Mô phỏng kỹ thuật giáo dục — KHÔNG hướng dẫn tháo mở, đo kiểm hay tác động trực tiếp lên bộ pin cao áp (400V–800V) hay trạm sạc xe điện thực tế.'
+          : 'Educational technical simulation — NEVER open, probe, or service real high-voltage (400V–800V) EV battery packs or live charging stations.'
+      }
+      extraDetails={
+        <div className="space-y-2 text-xs text-slate-300">
+          <div className="flex items-center justify-between gap-2">
+            <span>
+              <strong className="text-cyan-300">{vi ? `Đầu dò [${selectedModule.id}]:` : `Probe [${selectedModule.id}]:`}</strong>{' '}
+              {selectedModule.voltageV.toFixed(2)} V · {selectedModule.tempC.toFixed(1)} °C
+            </span>
             <button
               type="button"
               onClick={() => setCutawayOpen((v) => !v)}
-              className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-200 text-xs font-semibold hidden sm:inline-flex items-center gap-1"
-              title={vi ? 'Mở/đóng nắp cắt lớp bộ pin' : 'Toggle pack cutaway lid'}
+              className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-cyan-200 inline-flex items-center gap-1"
             >
-              <Eye className="w-3.5 h-3.5" />
+              <Eye className="w-3 h-3" />
               {cutawayOpen ? (vi ? 'Nắp mở' : 'Cutaway') : vi ? 'Nắp đóng' : 'Lid On'}
             </button>
-            <button
-              type="button"
-              onClick={handleResetScenario}
-              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200"
-              title={vi ? 'Đặt lại tình huống' : 'Reset scenario'}
-              aria-label={vi ? 'Đặt lại tình huống' : 'Reset scenario'}
-            >
-              <RotateCcw className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-2 rounded-xl bg-slate-800 hover:bg-rose-900/60 text-slate-300 hover:text-white"
-              title={vi ? 'Đóng' : 'Close'}
-              aria-label={vi ? 'Đóng phòng mô phỏng' : 'Close simulation'}
-            >
-              <X className="w-5 h-5" />
-            </button>
           </div>
+          <div className="text-[11px] font-mono text-slate-400">
+            Pack {packMetrics.packVoltageV} V · Coolant {packMetrics.coolantOutletC}°C
+          </div>
+          {statusLog && <div className="text-slate-400">{statusLog}</div>}
         </div>
-
-        {/* Main Workspace */}
-        <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0 overflow-y-auto">
-          {/* Left 7 Cols: 3D Battery Pack & Charger Viewport */}
-          <div className="lg:col-span-7 flex flex-col bg-slate-950 relative border-b lg:border-b-0 lg:border-r border-cyan-500/20">
-            <div className="lab-viewport flex-1 min-h-[340px] lg:min-h-[460px] relative" ref={mountRef}>
-              {webglError && (
-                <div role="alert" className="lab-webgl-error space-y-2.5">
-                  <div className="font-bold text-amber-300 flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4 shrink-0" />
-                    <span>
-                      {vi
-                        ? 'Chế độ thay thế không dùng WebGL 3D (không đánh dấu hoàn thành 3D)'
-                        : 'Non-3D Accessible Fallback Mode (3D completion not recorded)'}
-                    </span>
-                  </div>
-                  <p className="text-xs leading-relaxed">
-                    {vi
-                      ? 'Thiết bị không hỗ trợ WebGL 3D. Em vẫn có thể kiểm tra bảng 6 module cell bên dưới, bật cân bằng BMS, điều chỉnh bơm làm mát và chọn chế độ sạc an toàn ở bảng điều khiển.'
-                      : 'WebGL 3D is unavailable on this device. You can still inspect all 6 cell modules below, enable BMS balancing, increase coolant pump flow, and select a safe charging mode.'}
-                  </p>
-                  <div className="grid grid-cols-3 gap-2 text-[11px] font-mono">
-                    {modules.map((m) => (
-                      <button
-                        type="button"
-                        key={m.id}
-                        onClick={() => handleSelectModule(m.id)}
-                        className={`p-2 rounded-lg border text-left ${
-                          m.tempC >= 46
-                            ? 'bg-rose-500/20 border-rose-400 text-rose-100'
-                            : m.tempC > SAFE_MAX_TEMP_C
-                              ? 'bg-amber-500/20 border-amber-400 text-amber-100'
-                              : 'bg-emerald-500/20 border-emerald-400 text-emerald-100'
-                        }`}
-                      >
-                        <div className="font-bold">{m.id}</div>
-                        <div>{m.voltageV.toFixed(2)}V · {m.tempC.toFixed(1)}°C</div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {contextLost && !webglError && (
-                <div role="alert" className="absolute inset-4 z-20 flex items-center justify-center bg-slate-950/90 rounded-2xl p-4 text-center">
-                  <div className="space-y-2 max-w-sm">
-                    <AlertTriangle className="w-6 h-6 text-amber-400 mx-auto" />
-                    <p className="text-xs text-slate-200">
-                      {vi
-                        ? 'Ngữ cảnh đồ họa WebGL tạm thời bị gián đoạn. Hãy đóng và mở lại phòng hoặc chọn chế độ Tiết kiệm pin.'
-                        : 'WebGL graphics context lost. Please reopen the studio or switch to Battery saver mode.'}
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {/* Live HUD Telemetry Overlay */}
-              {!webglError && (
-                <div className="pointer-events-none absolute top-3 left-3 right-3 flex flex-wrap items-start justify-between gap-2 text-[11px]">
-                  <div className="bg-slate-950/80 backdrop-blur-md border border-cyan-500/35 rounded-xl px-3 py-2 space-y-0.5">
-                    <div className="flex items-center gap-1.5 font-bold">
-                      <Thermometer className={`w-3.5 h-3.5 ${packMetrics.tempSafe ? 'text-emerald-300' : 'text-rose-400'}`} />
-                      <span className={packMetrics.tempSafe ? 'text-emerald-300' : 'text-rose-300'}>
-                        Max {packMetrics.maxTempC} °C
-                      </span>
-                      <span className="text-slate-400">·</span>
-                      <span className={packMetrics.balanceSafe ? 'text-emerald-300' : 'text-amber-300'}>
-                        ΔV {packMetrics.deltaMv} mV
-                      </span>
-                    </div>
-                    <div className="text-[10px] font-mono text-slate-300">
-                      Pack: <strong className="text-white">{packMetrics.packVoltageV} V</strong> · Coolant:{' '}
-                      <strong className="text-cyan-300">{pumpFlowPct}%</strong> ({packMetrics.coolantOutletC}°C)
-                    </div>
-                  </div>
-
-                  <div className="bg-slate-950/80 backdrop-blur-md border border-slate-600/50 rounded-xl px-3 py-2 text-right font-mono text-[10px]">
-                    <div className={`font-bold ${bmsTripped ? 'text-rose-400' : 'text-cyan-300'}`}>
-                      {bmsTripped
-                        ? vi ? '⚠ BMS NGẮT BẢO VỆ' : '⚠ BMS PROTECTION TRIP'
-                        : `${packMetrics.activePowerKw} kW ${packMetrics.isDerating ? '(DERATING)' : ''}`}
-                    </div>
-                    <div className="text-slate-200">
-                      SoC: <strong>{socPct.toFixed(1)}%</strong> · BMS Balance:{' '}
-                      <strong className={bmsBalancing ? 'text-emerald-300' : 'text-slate-400'}>
-                        {bmsBalancing ? 'ON' : 'OFF'}
-                      </strong>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Bottom Selected Module Quick Readout + Mobile Camera Presets */}
-              <div className="absolute bottom-3 left-3 right-3 flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-                <div className="bg-slate-950/85 backdrop-blur-md border border-slate-700/80 rounded-xl px-3 py-2 text-[11px] text-slate-200">
-                  <span className="text-cyan-300 font-bold mr-1.5">
-                    {vi ? `Đầu dò BMS [${selectedModule.id}]:` : `BMS Probe [${selectedModule.id}]:`}
-                  </span>
-                  <span className="font-mono">
-                    {selectedModule.voltageV.toFixed(2)} V · {selectedModule.tempC.toFixed(1)} °C
-                  </span>
-                  {selectedModule.id === 'M4' && !packMetrics.balanceSafe && (
-                    <span className="ml-2 text-rose-300 font-bold">
-                      {vi ? '← Điểm nóng & lệch áp!' : '← Hotspot & Imbalance!'}
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex md:hidden items-center gap-1 bg-slate-950/85 p-1 rounded-xl border border-cyan-500/30 text-[10px] self-start">
-                  {(['pack', 'bms', 'cooling', 'charger'] as const).map((id) => (
-                    <button
-                      type="button"
-                      key={id}
-                      onClick={() => applyCameraPreset(id)}
-                      className={`px-2 py-1 rounded-lg font-semibold ${
-                        cameraPreset === id ? 'bg-cyan-500 text-slate-950' : 'text-slate-300'
-                      }`}
-                    >
-                      {id === 'pack' ? 'Pack' : id === 'bms' ? 'BMS' : id === 'cooling' ? (vi ? 'Lạnh' : 'Cool') : vi ? 'Sạc' : 'Chg'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* Mission Checklist Strip */}
-            <div className="px-3 sm:px-4 py-2.5 bg-slate-950/90 border-t border-cyan-500/20 grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
-              <div
-                className={`px-2.5 py-1.5 rounded-xl border flex items-center gap-1.5 ${
-                  inspectedFaultModule
-                    ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
-                    : 'bg-slate-900 border-slate-700 text-slate-400'
-                }`}
-              >
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                <span>{vi ? '1. Đo lỗi Module M4' : '1. Inspect M4 fault'}</span>
-              </div>
-              <div
-                className={`px-2.5 py-1.5 rounded-xl border flex items-center gap-1.5 ${
-                  packMetrics.balanceSafe
-                    ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
-                    : 'bg-amber-500/15 border-amber-400/40 text-amber-200'
-                }`}
-              >
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                <span>{vi ? '2. Cân bằng ≤25 mV' : '2. Balance ≤25 mV'}</span>
-              </div>
-              <div
-                className={`px-2.5 py-1.5 rounded-xl border flex items-center gap-1.5 ${
-                  packMetrics.tempSafe
-                    ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
-                    : 'bg-rose-500/15 border-rose-400/40 text-rose-200'
-                }`}
-              >
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                <span>{vi ? '3. Hạ nhiệt ≤38 °C' : '3. Cool ≤38 °C'}</span>
-              </div>
-              <div
-                className={`px-2.5 py-1.5 rounded-xl border flex items-center gap-1.5 ${
-                  packMetrics.chargingSafe
-                    ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
-                    : 'bg-slate-900 border-slate-700 text-slate-400'
-                }`}
-              >
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                <span>{vi ? `4. Sạc ổn định ≥${TARGET_SOC_PCT}%` : `4. Safe SoC ≥${TARGET_SOC_PCT}%`}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Right 5 Cols: BMS Diagnostics & Thermal Control Console */}
-          <div className="lg:col-span-5 p-4 sm:p-5 space-y-3.5 overflow-y-auto bg-slate-900/85">
-            {/* Mandatory High-Voltage Educational Safety Disclaimer */}
-            <div className="p-3 rounded-2xl bg-amber-950/60 border border-amber-400/40 text-[11px] text-amber-100 flex items-start gap-2">
-              <ShieldAlert className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
-              <div className="space-y-0.5">
-                <div className="font-bold text-amber-200">
-                  {vi ? 'Lưu ý an toàn giáo dục (Pin cao áp EV)' : 'Educational Safety Disclaimer (HV EV Battery)'}
-                </div>
-                <p className="leading-relaxed opacity-95">
-                  {vi
-                    ? 'Mô phỏng kỹ thuật giáo dục (pack giả lập 400V / 64 kWh, 6 cụm module đại diện) — KHÔNG hướng dẫn tháo mở, đo kiểm hay tác động trực tiếp lên pin cao áp xe điện thực tế.'
-                    : 'Educational technical simulation (illustrative 400V / 64 kWh pack, 6 representative modules) — NOT a guide for opening, probing, or servicing real high-voltage EV batteries.'}
-                </p>
-              </div>
-            </div>
-
-            {/* Active Thermal / BMS Trip Alert */}
-            {(bmsTripped || packMetrics.maxTempC >= 46 || !packMetrics.balanceSafe) && (
-              <div
-                role="status"
-                className={`p-3 rounded-xl border text-xs space-y-1.5 ${
-                  bmsTripped
-                    ? 'bg-rose-950/85 border-rose-400 text-rose-100'
-                    : 'bg-amber-950/65 border-amber-400/45 text-amber-100'
-                }`}
-              >
-                <div className="font-bold flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-1.5">
-                    <Flame className="w-4 h-4 shrink-0 text-rose-400" />
-                    {bmsTripped
-                      ? vi ? 'BMS ĐÃ NGẮT BẢO VỆ QUÁ NHIỆT!' : 'BMS THERMAL PROTECTION TRIPPED!'
-                      : vi ? 'Cảnh báo trạm sạc: Quá nhiệt cục bộ & Lệch áp cell' : 'Charger Alert: Localized Overheating & Cell Imbalance'}
-                  </span>
-                  {bmsTripped && (
-                    <button
-                      type="button"
-                      onClick={handleResetBmsTrip}
-                      className="px-2.5 py-1 rounded-lg bg-rose-500 hover:bg-rose-400 text-white text-[11px] font-bold shrink-0"
-                    >
-                      {vi ? 'Khôi phục BMS' : 'Reset BMS'}
-                    </button>
-                  )}
-                </div>
-                <p className="text-[11px] leading-relaxed">
-                  {bmsTripped
-                    ? tripReason
-                    : vi
-                      ? `Trạm sạc DC 150 kW đang đẩy nhiệt Module M4 lên ${packMetrics.maxTempC} °C (ngưỡng ngắt ${TRIP_TEMP_C} °C) với chênh lệch cell ΔV = ${packMetrics.deltaMv} mV. Hãy bấm kiểm tra Module M4, giảm công suất sạc, bật cân bằng BMS và tăng bơm làm mát!`
-                      : `150 kW DC charging is pushing Module M4 to ${packMetrics.maxTempC} °C (trip at ${TRIP_TEMP_C} °C) with ΔV = ${packMetrics.deltaMv} mV imbalance. Inspect Module M4, lower charge rate, enable BMS balancing, and raise cooling pump flow!`}
-                </p>
-              </div>
-            )}
-
-            {/* Step 1 & 2: Inspect 6 Cell Modules */}
-            <div className="p-3 rounded-2xl bg-slate-950/80 border border-slate-700/80 space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-slate-100 flex items-center gap-1.5">
-                  <Activity className="w-3.5 h-3.5 text-cyan-300" />
-                  {vi ? '1. Kiểm tra điện áp (V) & nhiệt độ (°C) 6 module cell' : '1. Inspect 6 Cell Modules (Voltage & Temp)'}
-                </span>
-                <span className="font-mono text-[10px] text-slate-400">ΔV: {packMetrics.deltaMv} mV</span>
-              </div>
-              <div className="grid grid-cols-3 gap-1.5 font-mono text-[11px]">
-                {modules.map((m) => {
-                  const selected = selectedModuleId === m.id;
-                  const hot = m.tempC >= 46;
-                  const warm = m.tempC > SAFE_MAX_TEMP_C;
-                  return (
-                    <button
-                      type="button"
-                      key={m.id}
-                      onClick={() => handleSelectModule(m.id)}
-                      className={`p-2 rounded-xl border text-left transition ${
-                        selected
-                          ? 'ring-2 ring-cyan-400 bg-slate-800 border-cyan-400'
-                          : hot
-                            ? 'bg-rose-500/15 border-rose-400/50 text-rose-100'
-                            : warm
-                              ? 'bg-amber-500/15 border-amber-400/40 text-amber-100'
-                              : 'bg-emerald-500/10 border-emerald-400/35 text-emerald-100'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between font-bold">
-                        <span>{m.id}</span>
-                        <span className="text-[10px]">{m.tempC.toFixed(1)}°C</span>
-                      </div>
-                      <div className="text-[10px] opacity-90">{m.voltageV.toFixed(2)} V</div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Step 3: Charging Mode, BMS Cell Balancing & Liquid Cooling Pump */}
-            <div className="p-3 rounded-2xl bg-slate-950/80 border border-slate-700/80 space-y-3">
-              <div className="text-xs font-bold text-slate-100 flex items-center gap-1.5">
-                <Zap className="w-3.5 h-3.5 text-cyan-300" />
-                {vi ? '2. Chọn chế độ sạc an toàn tại trạm' : '2. Select Safe Charging Mode'}
-              </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                {CHARGE_MODES.map((mode) => {
-                  const active = chargeMode === mode.id;
-                  const highRisk = mode.id === 'dc_150';
-                  return (
-                    <button
-                      type="button"
-                      key={mode.id}
-                      onClick={() => {
-                        setChargeMode(mode.id);
-                        setStatusLog(
-                          vi
-                            ? `Đã chuyển trạm sạc sang ${mode.labelVi}.`
-                            : `Switched charger mode to ${mode.labelEn}.`
-                        );
-                      }}
-                      className={`px-2.5 py-2 rounded-xl border text-left text-[11px] font-semibold transition ${
-                        active
-                          ? highRisk
-                            ? 'bg-rose-600/35 border-rose-400 text-white'
-                            : 'bg-cyan-500 border-cyan-400 text-slate-950'
-                          : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
-                      }`}
-                    >
-                      <div>{vi ? mode.labelVi : mode.labelEn}</div>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* BMS Balancing Switch */}
-              <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-900 border border-slate-700">
-                <div className="flex items-center gap-2">
-                  <Cpu className={`w-4 h-4 ${bmsBalancing ? 'text-cyan-300' : 'text-slate-400'}`} />
-                  <div className="text-[11px]">
-                    <div className="font-bold text-slate-100">
-                      {vi ? 'Cân bằng cell chủ động (BMS Balancing)' : 'Active Cell Balancing (BMS)'}
-                    </div>
-                    <div className="text-[10px] text-slate-400">
-                      {vi ? 'Giảm chênh lệch điện áp ΔV về ≤ 25 mV' : 'Converges cell voltage delta ΔV ≤ 25 mV'}
-                    </div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={bmsBalancing}
-                  onClick={() => setBmsBalancing((v) => !v)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold ${
-                    bmsBalancing ? 'bg-cyan-400 text-slate-950' : 'bg-slate-800 text-slate-300 border border-slate-600'
-                  }`}
-                >
-                  {bmsBalancing ? (vi ? 'Đang bật' : 'ON') : vi ? 'Đang tắt' : 'OFF'}
-                </button>
-              </div>
-
-              {/* Liquid Cooling Pump Flow Slider */}
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-[11px]">
-                  <label htmlFor="ev-coolant-pump" className="text-slate-200 font-semibold flex items-center gap-1.5">
-                    <Droplets className="w-3.5 h-3.5 text-cyan-300" />
-                    {vi ? 'Lưu lượng bơm làm mát chất lỏng' : 'Liquid Cooling Pump Flow'}
-                  </label>
-                  <span className={`font-mono font-bold ${pumpFlowPct >= 75 ? 'text-emerald-300' : 'text-amber-300'}`}>
-                    {pumpFlowPct}%
-                  </span>
-                </div>
-                <input
-                  id="ev-coolant-pump"
-                  type="range"
-                  min={20}
-                  max={100}
-                  step={5}
-                  value={pumpFlowPct}
-                  onChange={(e) => setPumpFlowPct(Number(e.target.value))}
-                  className="w-full cursor-pointer"
-                />
-                <div className="flex justify-between text-[10px] text-slate-400">
-                  <span>20% ({vi ? 'quá yếu' : 'too weak'})</span>
-                  <span>80–100% ({vi ? 'tản nhiệt nhanh' : 'high cooling'})</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Live Progress Gauges (SoC / Temp / Delta V / Power) */}
-            <div className="p-3 rounded-2xl bg-slate-950/80 border border-slate-700/80 space-y-2">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="font-bold text-slate-200">{vi ? 'Mức pin (SoC) & Tốc độ sạc thực tế' : 'State of Charge (SoC) & Live Rate'}</span>
-                <span className="font-mono text-cyan-300 font-bold">
-                  {socPct.toFixed(1)}% · {packMetrics.activePowerKw} kW
-                </span>
-              </div>
-              <div className="h-2.5 rounded-full bg-slate-800 overflow-hidden">
-                <div
-                  className={`h-full transition-all duration-300 ${
-                    bmsTripped ? 'bg-rose-500' : packMetrics.tempSafe ? 'bg-emerald-400' : 'bg-amber-400'
-                  }`}
-                  style={{ width: `${Math.min(100, socPct)}%` }}
-                />
-              </div>
-              <div className="text-[10px] text-slate-400 flex items-center gap-1.5">
-                <Info className="w-3 h-3 text-cyan-300 shrink-0" />
-                <span>
-                  {vi
-                    ? `Mô hình đơn giản hóa: nhiệt tăng theo công suất sạc (tổn thất I²R) & lệch áp; BMS tự giảm công suất (derating) trên ${DERATE_TEMP_C}°C và ngắt bảo vệ tại ${TRIP_TEMP_C}°C.`
-                    : `Simplified model: heating scales with charge power (I²R) & imbalance; BMS derates above ${DERATE_TEMP_C}°C and trips at ${TRIP_TEMP_C}°C.`}
-                </span>
-              </div>
-            </div>
-
-            {statusLog && (
-              <div className="px-3 py-2 rounded-xl bg-slate-950/75 border border-slate-800 text-[11px] text-slate-300">
-                {statusLog}
-              </div>
-            )}
-
-            {/* Step 5: Complete & Reflect */}
-            <div className="p-3 rounded-2xl bg-slate-950/80 border border-emerald-500/30 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4" />
-                  {vi ? 'Xác nhận vùng an toàn & Phản tư' : 'Confirm Safe Window & Reflect'}
-                </span>
-                <button
-                  type="button"
-                  disabled={!packMetrics.allSafeAndVerified || webglError}
-                  onClick={handleConfirmComplete}
-                  className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-xs font-black"
-                >
-                  {verified3D
-                    ? vi ? 'Đã hoàn thành ✓' : 'Completed ✓'
-                    : vi ? 'Xác nhận hoàn thành' : 'Confirm Completion'}
-                </button>
-              </div>
-              {!packMetrics.allSafeAndVerified && (
-                <p className="text-[11px] text-slate-400">
-                  {vi
-                    ? 'Các bước đưa pack về vùng an toàn: (1) Bấm kiểm tra Module M4, (2) chuyển sang DC 50 kW hoặc AC 11 kW, (3) bật BMS Balancing và tăng bơm làm mát ≥ 80%, đợi nhiệt ≤ 38 °C, ΔV ≤ 25 mV và SoC ≥ 68%.'
-                    : 'To reach safe operation: (1) inspect Module M4, (2) switch to DC 50 kW or AC 11 kW, (3) enable BMS Balancing and raise coolant pump ≥ 80%, then wait for Max ≤ 38 °C, ΔV ≤ 25 mV, and SoC ≥ 68%.'}
-                </p>
-              )}
-
-              <form onSubmit={handleSaveReflection} className="space-y-2">
-                <textarea
-                  rows={2}
-                  value={reflectionText}
-                  onChange={(e) => setReflectionText(e.target.value)}
-                  placeholder={
-                    vi
-                      ? 'Phản tư: Vì sao trạm sạc nhanh DC cần BMS và hệ thống làm mát chất lỏng phối hợp thay vì chỉ đẩy công suất tối đa?'
-                      : 'Reflection: Why must DC fast chargers coordinate BMS balancing and liquid cooling instead of pushing maximum power?'
-                  }
-                  className="w-full rounded-xl bg-slate-900 border border-slate-700 p-2 text-xs text-white focus:outline-none focus:border-cyan-400"
-                />
-                <div className="flex items-center justify-between text-[11px]">
-                  {reflectionSaved ? (
-                    <span className="text-emerald-400 font-bold">
-                      {vi ? 'Đã lưu phản tư vào hồ sơ học tập!' : 'Reflection saved to profile!'}
-                    </span>
-                  ) : (
-                    <span className="text-slate-400">
-                      {vi ? 'Không ảnh hưởng điểm RIASEC' : 'Does not modify RIASEC scores'}
-                    </span>
-                  )}
-                  <button
-                    type="submit"
-                    className="px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold"
-                  >
-                    {vi ? 'Lưu phản tư' : 'Save Reflection'}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+      }
+      extraDetailsLabel={vi ? 'Đầu dò BMS & Nắp cắt lớp 3D' : 'BMS Probe & Cutaway Lid'}
+      viewportRef={mountRef}
+      useFallback={webglError}
+      webglFallback={webglFallback}
+      webglLost={contextLost}
+      onReset={handleResetScenario}
+      onClose={onClose}
+      stepContent={stepContent}
+    />
   );
 };
 
