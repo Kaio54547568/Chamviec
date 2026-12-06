@@ -13,6 +13,8 @@ import { UNIVERSITIES_DATA, ADMISSION_RECORDS } from './src/data/admissions.ts';
 import { MAJORS_DATA } from './src/data/majors.ts';
 import { CAREERS_DATA } from './src/data/careers.ts';
 
+import { coachRouteHandler } from './src/server/coachEndpoint.ts';
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -22,8 +24,6 @@ dotenv.config({ path: path.resolve(process.cwd(), '.env') });
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-
-app.use(express.json());
 
 // CORS configuration (crucial for cross-origin preview, iframes, mobile clients, and Vercel)
 app.use((req, res, next) => {
@@ -35,6 +35,30 @@ app.use((req, res, next) => {
   }
   next();
 });
+
+// Dedicated 12 KB JSON body limit for Trợ lý AI đồng hành thử nghề
+app.post(
+  '/api/cham-viec/coach',
+  express.json({ limit: '12kb' }),
+  (err: any, _req: any, res: any, next: any) => {
+    if (!err) return next();
+    if (err.type === 'entity.too.large' || err.status === 413) {
+      return res.status(413).json({
+        ok: false,
+        error: 'PAYLOAD_TOO_LARGE',
+        message: 'Dữ liệu gửi lên vượt quá giới hạn 12 KB.',
+      });
+    }
+    return res.status(400).json({
+      ok: false,
+      error: 'INVALID_JSON',
+      message: 'Dữ liệu JSON không hợp lệ.',
+    });
+  },
+  coachRouteHandler
+);
+
+app.use(express.json());
 
 import { processChamAiChat, streamChamAiChat, getGeminiApiKey } from './src/server/chamAiService.ts';
 

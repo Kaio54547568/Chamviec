@@ -2,6 +2,10 @@
   "version": 2,
   "rewrites": [
     {
+      "source": "/api/cham-viec/coach",
+      "destination": "/api/cham-viec-coach"
+    },
+    {
       "source": "/api/cham-ai/stream",
       "destination": "/api/cham-ai-stream"
     },

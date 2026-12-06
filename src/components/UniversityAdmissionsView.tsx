@@ -1066,7 +1066,7 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
                           )}
                         </td>
 
-                        {/* Source URL & CHẠM AI Trigger */}
+                        {/* Source URL & Lumi Trigger */}
                         <td className="p-3.5 whitespace-nowrap space-y-1">
                           <div>
                             <a
@@ -1095,10 +1095,10 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
                                     : `Please explain the curriculum and career opportunities for ${rec.majorName} at ${rec.universityName}.`
                                 )
                               }
-                              className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 px-2 py-0.5 rounded border border-amber-200"
+                              className="inline-flex items-center gap-1 text-[10px] font-bold text-[#0E3A38] bg-[#DFF2EC] hover:bg-[#cdeae0] px-2 py-0.5 rounded border border-[#E9B949]"
                             >
-                              <Sparkles className="w-2.5 h-2.5" />
-                              <span>{language === 'vi' ? 'Hỏi CHẠM AI' : 'Ask CHẠM AI'}</span>
+                              <Sparkles className="w-2.5 h-2.5 text-[#b8860b]" />
+                              <span>{language === 'vi' ? 'Hỏi Lumi' : 'Ask Lumi'}</span>
                             </button>
                           )}
                         </td>

@@ -68,6 +68,31 @@ export interface StudentProfile {
   estimatedScore?: number; // Điểm thi tốt nghiệp dự kiến (ví dụ: 25.5)
   targetCombinations?: string[]; // Tổ hợp xét tuyển dự kiến (ví dụ: ['D01', 'A00'])
   reflections: ReflectionRecord[];
+  coachProgress?: CoachProgress | null;
+}
+
+export interface CoachTrialEntry {
+  careerId: string;
+  careerTitle: string;
+  taskTitle: string;
+  choiceIndex: number;
+  choiceLabel: string;
+  feedback: string;
+  fitHint: string;
+  reflectionIndex: number;
+  feeling: string;
+  completedAt: string;
+}
+
+export interface CoachProgress {
+  version: number;
+  updatedAt: string;
+  intake: {
+    careerId: string;
+    motiveIndex: number;
+    barrierIndex: number;
+  } | null;
+  completedCareers: CoachTrialEntry[];
 }
 
 export interface ReflectionRecord {
