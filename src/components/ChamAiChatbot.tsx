@@ -55,6 +55,7 @@ export interface ChamAiSseEvent {
   suggestedAction?: ChatSuggestedAction;
   sources?: string[];
   isOfflineMode?: boolean;
+  errorDetail?: string;
 }
 
 /**
@@ -184,6 +185,7 @@ interface ChatMessage {
   isError?: boolean;
   errorMessage?: string;
   failedPrompt?: string;
+  sourcePrompt?: string;
   canRetry?: boolean;
   isOfflineMode?: boolean;
   suggestedAction?: ChatSuggestedAction;
@@ -435,10 +437,16 @@ export const ChamAiChatbot: React.FC<ChamAiChatbotProps> = ({
 
   const handleSendMessage = async (
     textToSend?: string,
-    options?: { skipAppendUserMessage?: boolean },
+    options?: { skipAppendUserMessage?: boolean; forceLiveGemini?: boolean; replaceMessageId?: string },
   ) => {
     const text = (textToSend ?? inputText).trim();
     if (!text || chatStatus === 'sending' || chatStatus === 'streaming') return;
+
+    if (options?.forceLiveGemini && useScenarioMode) {
+      setUseScenarioMode(false);
+    }
+    const effectiveMode: 'auto' | 'curated' =
+      options?.forceLiveGemini ? 'auto' : useScenarioMode ? 'curated' : 'auto';
 
     lastUserPromptRef.current = text;
     const timeLabel = new Date().toLocaleTimeString(language === 'vi' ? 'vi-VN' : 'en-US', {
@@ -448,12 +456,16 @@ export const ChamAiChatbot: React.FC<ChamAiChatbotProps> = ({
 
     // Build clean history snapshot BEFORE appending the current turn (shared pipeline also deduplicates)
     const chatHistory = messages
-      .filter((m) => !m.isError && !m.isWelcome && m.text.trim())
+      .filter((m) => !m.isError && !m.isWelcome && m.id !== options?.replaceMessageId && m.text.trim())
       .slice(-8)
       .map((m) => ({
         sender: m.sender,
         text: m.text,
       }));
+
+    if (options?.replaceMessageId) {
+      setMessages((prev) => prev.filter((m) => m.id !== options.replaceMessageId));
+    }
 
     if (!options?.skipAppendUserMessage) {
       const userMsg: ChatMessage = {
@@ -489,7 +501,7 @@ export const ChamAiChatbot: React.FC<ChamAiChatbotProps> = ({
       message: text,
       language,
       persona: 'cham_ai' as const,
-      mode: useScenarioMode ? ('curated' as const) : ('auto' as const),
+      mode: effectiveMode,
       profile: buildCompactProfilePayload(profile),
       currentContext,
       chatHistory,
@@ -565,6 +577,7 @@ export const ChamAiChatbot: React.FC<ChamAiChatbotProps> = ({
                       suggestedAction: finalAction,
                       sources: finalSources,
                       isOfflineMode: finalOffline,
+                      sourcePrompt: text,
                     }
                   : m,
               ),
@@ -642,6 +655,7 @@ export const ChamAiChatbot: React.FC<ChamAiChatbotProps> = ({
           suggestedAction: data?.suggestedAction,
           sources: data?.sources,
           isOfflineMode: Boolean(data?.isOfflineMode),
+          sourcePrompt: text,
           timestamp: timeLabel,
         };
 
@@ -1229,15 +1243,36 @@ export const ChamAiChatbot: React.FC<ChamAiChatbotProps> = ({
                           ? renderFormattedMessage(m.text, isCurrentlyStreaming)
                           : m.text}
 
-                        {/* Local reference mode subtle indicator */}
+                        {/* Local reference mode indicator + 1-click Retry with Gemini */}
                         {m.sender === 'ai' && m.isOfflineMode && !isCurrentlyStreaming && (
-                          <div className="mt-2 pt-2 border-t border-slate-100 flex items-center gap-1.5 text-[11px] text-teal-800">
-                            <BookOpen className="w-3.5 h-3.5 shrink-0 text-teal-600" />
-                            <span>
-                              {language === 'vi'
-                                ? 'Đối chiếu từ dữ liệu tham khảo CHẠM VIỆC'
-                                : 'Grounded in CHẠM VIỆC reference data'}
+                          <div className="mt-2 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-teal-800">
+                            <span className="inline-flex items-center gap-1.5">
+                              <BookOpen className="w-3.5 h-3.5 shrink-0 text-teal-600" />
+                              <span>
+                                {language === 'vi'
+                                  ? 'Đối chiếu từ dữ liệu tham khảo CHẠM VIỆC'
+                                  : 'Grounded in CHẠM VIỆC reference data'}
+                              </span>
                             </span>
+                            {(m.sourcePrompt || lastUserPromptRef.current) && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() =>
+                                  handleSendMessage(m.sourcePrompt || lastUserPromptRef.current, {
+                                    skipAppendUserMessage: true,
+                                    forceLiveGemini: true,
+                                    replaceMessageId: m.id,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-teal-50 hover:bg-teal-100 text-teal-800 font-bold border border-teal-200 transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                <RefreshCw className="w-3 h-3" />
+                                <span>
+                                  {language === 'vi' ? 'Thử lại với Gemini' : 'Retry with Gemini'}
+                                </span>
+                              </button>
+                            )}
                           </div>
                         )}
 

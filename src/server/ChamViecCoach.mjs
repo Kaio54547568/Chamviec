@@ -425,24 +425,67 @@ function getServerGeminiClient() {
   return { ai, model };
 }
 
+function isThinkingArgError(err) {
+  const status = err?.status || err?.statusCode || err?.code;
+  const msg = String(err?.message || err || '').toLowerCase();
+  return (
+    (status === 400 || msg.includes('400') || msg.includes('invalid_argument')) &&
+    (msg.includes('thinking') || msg.includes('thinking_level') || msg.includes('thinking_budget'))
+  );
+}
+
 async function callGeminiPlainText({ prompt, systemInstruction }) {
   const client = getServerGeminiClient();
   if (!client) {
     return { ok: false, reason: 'MISSING_GEMINI_KEY' };
   }
 
-  try {
-    const timeoutPromise = new Promise((_, reject) =>
-      setTimeout(() => reject(new Error('GEMINI_TIMEOUT')), 15000)
-    );
-    const callPromise = client.ai.models.generateContent({
-      model: client.model,
-      contents: prompt,
-      config: {
+  const COACH_TIMEOUT_MS = 10000;
+  const modelLower = String(client.model || '').toLowerCase();
+  const initialThinkingConfig = /^gemini-(?:4|3\.)/.test(modelLower)
+    ? { thinkingLevel: 'MINIMAL' }
+    : /^gemini-2\.5|gemini-flash-latest/.test(modelLower)
+      ? { thinkingBudget: 0 }
+      : undefined;
+
+  const invokeOnce = async (withThinking) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), COACH_TIMEOUT_MS);
+    try {
+      const config = {
         systemInstruction,
-      },
-    });
-    const response = await Promise.race([callPromise, timeoutPromise]);
+        temperature: 0.65,
+        maxOutputTokens: 600,
+        abortSignal: controller.signal,
+      };
+      if (withThinking && initialThinkingConfig) {
+        config.thinkingConfig = initialThinkingConfig;
+      }
+      const timeoutPromise = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('GEMINI_TIMEOUT')), COACH_TIMEOUT_MS)
+      );
+      const callPromise = client.ai.models.generateContent({
+        model: client.model,
+        contents: prompt,
+        config,
+      });
+      return await Promise.race([callPromise, timeoutPromise]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  try {
+    let response;
+    try {
+      response = await invokeOnce(Boolean(initialThinkingConfig));
+    } catch (firstErr) {
+      if (initialThinkingConfig && isThinkingArgError(firstErr)) {
+        response = await invokeOnce(false);
+      } else {
+        throw firstErr;
+      }
+    }
     const text = toPlainText(response?.text || '');
     if (!text) {
       return { ok: false, reason: 'EMPTY_GEMINI_RESPONSE' };

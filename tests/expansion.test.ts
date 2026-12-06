@@ -76,12 +76,21 @@ import {
   renderPresetTemplate,
   selectPreset,
 } from '../src/server/chamAiPresets.ts';
+import { ThinkingLevel } from '@google/genai';
 import {
   HISTORY_MAX_MESSAGES,
+  buildDynamicGroundingContext,
+  buildThinkingConfigForModel,
   classifyChatIntent,
   detectPromptInjection,
+  ensureServerGroundingData,
+  extractStudentScore,
+  formatModelDiagnostic,
+  formatThptScoreGapHint,
+  getChamAiModelChain,
   normalizeChatHistory,
   processChamAiChat,
+  resetCatalogRefreshStateForTest,
   retrieveGrounding,
   setChamAiProviderForTest,
   streamChamAiChat,
@@ -1298,4 +1307,206 @@ test('honest AI reports endpoint validates, rate-limits, persists 201 or returns
     setAiReportsTestHooks({ dbFactory: null, authCheck: null });
     resetAiReportRateLimitForTest();
   }
+});
+
+test('non-blocking ensureServerGroundingData loads bundled catalog instantly and greets in < 50ms', async () => {
+  resetCatalogRefreshStateForTest();
+  await ensureServerGroundingData();
+  assert.ok(ADMISSION_RECORDS.length > 0, 'Bundled admissions snapshot must load synchronously');
+
+  // Warm deterministic greeting must never block on Supabase or Gemini (< 50ms)
+  const start = performance.now();
+  const res = await processChamAiChat({ message: 'chao ban', language: 'vi' });
+  const elapsedMs = performance.now() - start;
+
+  assert.equal(res.success, true);
+  assert.equal(res.intent, 'greeting');
+  assert.equal(res.model, 'deterministic-preset');
+  assert.ok(elapsedMs < 50, `Expected deterministic greeting < 50ms, got ${elapsedMs.toFixed(1)}ms`);
+});
+
+test('thinkingConfig matches @google/genai ThinkingLevel and auto-recovers once on HTTP 400 without dropping model', async () => {
+  assert.deepEqual(
+    buildThinkingConfigForModel('gemini-4-hydrogen', 'career_inquiry'),
+    { thinkingLevel: ThinkingLevel.MINIMAL },
+  );
+  assert.deepEqual(
+    buildThinkingConfigForModel('gemini-4-hydrogen', 'compare_majors'),
+    { thinkingLevel: ThinkingLevel.LOW },
+  );
+  assert.deepEqual(
+    buildThinkingConfigForModel('gemini-3.5-flash-lite', 'cutoff_inquiry'),
+    { thinkingLevel: ThinkingLevel.LOW },
+  );
+  assert.deepEqual(
+    buildThinkingConfigForModel('gemini-flash-latest', 'career_inquiry'),
+    { thinkingBudget: 0 },
+  );
+
+  const primaryModel = getChamAiModelChain()[0];
+  const textCalls: Array<{ model: string; hasThinking: boolean }> = [];
+  const streamCalls: Array<{ model: string; hasThinking: boolean }> = [];
+
+  setChamAiProviderForTest({
+    name: 'mock-400-thinking-recovery',
+    async generateText(req) {
+      textCalls.push({ model: req.model, hasThinking: Boolean(req.thinkingConfig) });
+      if (req.thinkingConfig) {
+        throw Object.assign(new Error('400 INVALID_ARGUMENT: thinking_level not supported on this model'), {
+          status: 400,
+        });
+      }
+      return 'Mình đã tự điều chỉnh cấu hình và trả lời bình thường nhé!';
+    },
+    async *generateStream(req) {
+      streamCalls.push({ model: req.model, hasThinking: Boolean(req.thinkingConfig) });
+      if (req.thinkingConfig) {
+        throw Object.assign(new Error('400 INVALID_ARGUMENT: thinkingConfig unsupported'), {
+          status: 400,
+        });
+      }
+      yield 'Phản hồi stream sau khi tự hồi phục 400 thinkingConfig.';
+    },
+  });
+
+  try {
+    const res = await processChamAiChat({
+      message: 'Em thích điện nhưng sợ học nặng Toán',
+      language: 'vi',
+    });
+    assert.equal(res.success, true);
+    assert.equal(res.isOfflineMode, false);
+    assert.equal(res.model, primaryModel);
+    assert.equal(textCalls.length, 2);
+    assert.equal(textCalls[0].model, primaryModel);
+    assert.equal(textCalls[1].model, primaryModel);
+    assert.equal(textCalls[0].hasThinking, true);
+    assert.equal(textCalls[1].hasThinking, false);
+
+    let streamed = '';
+    let doneModel = '';
+    await streamChamAiChat({
+      message: 'Em thích điện nhưng sợ học nặng Toán',
+      language: 'vi',
+      onChunk: (c) => {
+        streamed += c;
+      },
+      onError: (e) => {
+        throw new Error(`Unexpected stream error: ${e.error}`);
+      },
+      onDone: (d) => {
+        doneModel = d.model;
+      },
+    });
+    assert.equal(doneModel, primaryModel);
+    assert.ok(streamed.includes('tự hồi phục 400'));
+    assert.equal(streamCalls.length, 2);
+    assert.equal(streamCalls[0].model, primaryModel);
+    assert.equal(streamCalls[1].model, primaryModel);
+    assert.equal(streamCalls[0].hasThinking, true);
+    assert.equal(streamCalls[1].hasThinking, false);
+  } finally {
+    setChamAiProviderForTest(null);
+  }
+});
+
+test('tight failover budget moves straight past timed-out/overloaded models with redacted diagnostics', async () => {
+  const secretToken = 'AIzaSyTestSecretKeyNeverLeak12345';
+  assert.equal(
+    formatModelDiagnostic('gemini-4-hydrogen', new Error(`503 Service Unavailable ${secretToken}`)),
+    'gemini-4-hydrogen:503',
+  );
+
+  const attemptedModels: string[] = [];
+  setChamAiProviderForTest({
+    name: 'mock-slow-overloaded',
+    async generateText(req) {
+      attemptedModels.push(req.model);
+      if (attemptedModels.length === 1) {
+        // Stall longer than perModelTimeoutMs so attempt timeout triggers failover
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        return 'too late';
+      }
+      if (attemptedModels.length === 2) {
+        throw Object.assign(new Error(`503 Overloaded key=${secretToken}`), { status: 503 });
+      }
+      throw Object.assign(new Error('429 Resource Exhausted'), { status: 429 });
+    },
+    async *generateStream() {
+      throw Object.assign(new Error(`503 Overloaded key=${secretToken}`), { status: 503 });
+    },
+  });
+
+  try {
+    const start = performance.now();
+    const res = await processChamAiChat({
+      message: 'Em muốn tìm hiểu nghề kỹ sư nhiệt lạnh HVAC',
+      language: 'vi',
+      perModelTimeoutMs: 120,
+      overallTimeoutMs: 600,
+    });
+    const elapsedMs = performance.now() - start;
+
+    assert.equal(res.success, true);
+    assert.equal(res.isOfflineMode, true);
+    assert.equal(res.model, 'curated-grounding-fallback');
+    assert.ok(elapsedMs < 900, `Tight failover exceeded budget: ${elapsedMs.toFixed(1)}ms`);
+    // Each attempted model tried at most once (zero duplicate retries on overloaded models)
+    assert.equal(new Set(attemptedModels).size, attemptedModels.length);
+    assert.ok(res.errorDetail && res.errorDetail.includes('TIMEOUT_8S'));
+    assert.ok(res.errorDetail && res.errorDetail.includes('503'));
+    assert.equal(res.errorDetail?.includes(secretToken), false, 'API keys must never leak in errorDetail');
+  } finally {
+    setChamAiProviderForTest(null);
+  }
+});
+
+test('verified THPT score-gap grounding extracts student score safely and strictly enforces isThptComparable', async () => {
+  await ensureServerGroundingData();
+
+  assert.equal(extractStudentScore('Em được 26 điểm khối A00 thi Bách khoa'), 26);
+  assert.equal(extractStudentScore('tầm 24,5 điểm khối A01 có ổn không?'), 24.5);
+  assert.equal(extractStudentScore('Em học lớp 12 năm 2025 thi HSA 105 điểm'), null);
+  assert.equal(extractStudentScore('Cho em xem ngành CNTT', { estimatedScore: 25.25 }), 25.25);
+
+  const comparableRec = ADMISSION_RECORDS.find((r) => isThptComparable(r) && Number.isFinite(r.cutoffScore));
+  assert.ok(comparableRec, 'Expected at least one comparable THPT cutoff record');
+  assert.match(
+    formatThptScoreGapHint(comparableRec.cutoffScore + 1.5, comparableRec, 'vi') || '',
+    /^an toàn \(\+1\.50 điểm/,
+  );
+  assert.match(
+    formatThptScoreGapHint(comparableRec.cutoffScore - 0.25, comparableRec, 'vi') || '',
+    /^sát ngưỡng \(-0\.25 điểm/,
+  );
+  assert.match(
+    formatThptScoreGapHint(comparableRec.cutoffScore - 2.0, comparableRec, 'vi') || '',
+    /^thử sức \(-2\.00 điểm/,
+  );
+
+  // Non-comparable records (floor, HSA/TSA/DGNL, or non-30 scale) MUST strictly return null
+  const nonComparableRecs = ADMISSION_RECORDS.filter((r) => !isThptComparable(r)).slice(0, 25);
+  assert.ok(nonComparableRecs.length > 0, 'Expected non-comparable records to verify strict guard');
+  for (const rec of nonComparableRecs) {
+    assert.equal(
+      formatThptScoreGapHint(26, rec, 'vi'),
+      null,
+      `Non-comparable record ${rec.id} (${rec.method}/${rec.scoreType}/${rec.scoreScale}) must not emit THPT gap hint`,
+    );
+  }
+
+  // Real Probe 3 query: HUST Kỹ thuật điện + 26 điểm khối A00
+  const probeQuery = 'Em duoc 26 diem khoi A00 thi Bach khoa nganh Ky thuat dien co on khong?';
+  const grounding = retrieveGrounding(probeQuery, undefined, {
+    messages: [],
+    knownFacts: [],
+    lastTopicEntity: null,
+  });
+  assert.equal(grounding.studentScore, 26);
+  assert.ok(
+    grounding.admissions.some((r) => r.universityId === 'hust' && isThptComparable(r)),
+    'Probe 3 must retrieve comparable HUST Electrical Engineering THPT cutoff records',
+  );
+  const ctx = buildDynamicGroundingContext(probeQuery);
+  assert.match(ctx, /an toàn|sát ngưỡng|thử sức/, 'Grounding context must include verified THPT score-gap hint');
 });
