@@ -39,6 +39,7 @@ export default async function handler(req: any, res: any) {
   const { message, language, profile, currentContext, chatHistory } = body;
   const lang = language === 'en' ? 'en' : 'vi';
   const persona = resolvePersona(req, body.persona);
+  const mode = body.mode === 'curated' ? 'curated' : 'auto';
 
   if (!message || typeof message !== 'string' || !message.trim()) {
     return res.status(400).json({
@@ -83,6 +84,7 @@ export default async function handler(req: any, res: any) {
       message,
       language: lang,
       persona,
+      mode,
       profile,
       currentContext,
       chatHistory,

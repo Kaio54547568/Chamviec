@@ -91,12 +91,12 @@ export const CHAM_AI_PRESETS: readonly ChamAiPreset[] = [
     conditions: { hasHistory: false },
     requiredFields: [],
     styleExamples: [
-      'Chào em! Mình là CHẠM AI trên CHẠM VIỆC. Hôm nay em muốn tìm hiểu nghề nào, xem điểm chuẩn hay thử một phòng mô phỏng 3D?',
+      'Chào em! Mình là Đom đóm LUMI (CHẠM AI) trên CHẠM VIỆC. Hôm nay em muốn tìm hiểu nghề nào, xem điểm chuẩn hay thử một phòng mô phỏng 3D?',
     ],
     template:
-      'Chào em! Mình là CHẠM AI trên CHẠM VIỆC. Hôm nay em đang băn khoăn về nghề nghiệp, ngành học, điểm chuẩn hay muốn thử một phòng mô phỏng 3D?',
+      'Chào em! Mình là Đom đóm LUMI (CHẠM AI) trên CHẠM VIỆC. Hôm nay em đang băn khoăn về nghề nghiệp, ngành học, điểm chuẩn hay muốn thử một phòng mô phỏng 3D?',
     followUpQuestion: 'Em đang quan tâm nhất đến môn học hay công việc nào?',
-    dataSources: ['CHẠM VIỆC – Trợ lý hướng nghiệp CHẠM AI'],
+    dataSources: ['CHẠM VIỆC – Trợ lý hướng nghiệp Đom đóm LUMI (CHẠM AI)'],
   },
   {
     id: 'vi-greeting-returning',
@@ -111,7 +111,7 @@ export const CHAM_AI_PRESETS: readonly ChamAiPreset[] = [
     template:
       'Chào em, mình vẫn đang theo mạch trao đổi của mình đây. Em muốn đi tiếp vào chủ đề vừa rồi hay chuyển sang một ngành, trường hoặc phòng 3D khác?',
     followUpQuestion: null,
-    dataSources: ['CHẠM VIỆC – Trợ lý hướng nghiệp CHẠM AI'],
+    dataSources: ['CHẠM VIỆC – Trợ lý hướng nghiệp Đom đóm LUMI (CHẠM AI)'],
   },
   {
     id: 'en-greeting-first',
@@ -121,12 +121,12 @@ export const CHAM_AI_PRESETS: readonly ChamAiPreset[] = [
     conditions: {},
     requiredFields: [],
     styleExamples: [
-      'Hi! I am CHẠM AI on CHẠM VIỆC. Would you like to explore a career, check admissions data, or try a 3D lab today?',
+      'Hi! I am Firefly LUMI (CHẠM AI) on CHẠM VIỆC. Would you like to explore a career, check admissions data, or try a 3D lab today?',
     ],
     template:
-      'Hi! I am CHẠM AI on CHẠM VIỆC. What would you like to explore today—a specific career, college majors and admissions data, or a hands-on 3D lab?',
+      'Hi! I am Firefly LUMI (CHẠM AI) on CHẠM VIỆC. What would you like to explore today—a specific career, college majors and admissions data, or a hands-on 3D lab?',
     followUpQuestion: 'Which subject or career curiosity is top of mind right now?',
-    dataSources: ['CHẠM VIỆC – CHẠM AI Career Companion'],
+    dataSources: ['CHẠM VIỆC – Firefly LUMI (CHẠM AI) Career Companion'],
   },
 
   // ===========================================================================

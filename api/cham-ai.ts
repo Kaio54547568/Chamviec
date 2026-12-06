@@ -38,11 +38,13 @@ export default async function handler(req: any, res: any) {
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
     const { message, language, profile, currentContext, chatHistory } = body;
     const persona = resolvePersona(req, body.persona);
+    const mode = body.mode === 'curated' ? 'curated' : 'auto';
 
     const result = await processChamAiChat({
       message,
       language: language === 'en' ? 'en' : 'vi',
       persona,
+      mode,
       profile,
       currentContext,
       chatHistory,

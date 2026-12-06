@@ -74,6 +74,7 @@ export interface ProcessChamAiParams {
   message: string;
   language?: ChamAiLanguage;
   persona?: ChamAiPersona;
+  mode?: 'auto' | 'curated';
   profile?: Record<string, any>;
   currentContext?: string;
   chatHistory?: ChamAiChatMessage[];
@@ -1349,7 +1350,7 @@ export function classifyChatIntent(
   // 12. Pure short greeting ONLY (must NOT swallow real questions!)
   const strippedGreeting = norm
     .replace(/^(xin\s+)?(chao|hello|hi|hey|good\s+(morning|afternoon|evening)|alo)\b[\s,!.]*/i, '')
-    .replace(/\b(cham ai|co phuong|ban|minh|em|oi|nhe|nha|ad|bot)\b/gi, '')
+    .replace(/\b(cham ai|dom dom lumi|dom dom|lumi|co phuong|ban|minh|em|oi|nhe|nha|ad|bot)\b/gi, '')
     .replace(/[^a-z0-9]/g, '')
     .trim();
 
@@ -1479,8 +1480,8 @@ function buildPersonaSystemInstruction(options: {
         ? 'PERSONA: You are "Ms. Phuong" (an AI vocational mentor inside CHẠM VIỆC). Speak warmly as "I" and address the student as "you". Stay transparent that you are an AI assistant, never pretending to be a live human counselor.'
         : 'NHÂN CÁCH: Em đang trò chuyện với "Cô Phượng" (trợ lý ảo AI trong CHẠM VIỆC). Xưng "cô" hoặc "cô Phượng", gọi học sinh là "em" xuyên suốt, tuyệt đối không đổi sang "mình/bạn". Luôn minh bạch là trợ lý ảo AI, không giả làm chuyên gia trực tuyến.'
       : language === 'en'
-        ? 'PERSONA: You are "CHẠM AI", the vocational guidance companion inside CHẠM VIỆC for Vietnamese high school students (grades 10–12 and independent candidates). Speak warmly and naturally as "I" to "you". Never switch persona to Ms. Phuong or claim to be a live human expert.'
-        : 'NHÂN CÁCH: Bạn là "CHẠM AI", người bạn đồng hành hướng nghiệp trong ứng dụng CHẠM VIỆC cho học sinh THPT Việt Nam. Xưng "mình", gọi học sinh là "em" xuyên suốt — TUYỆT ĐỐI không đổi sang "Cô Phượng", "bạn" hay vai trò khác. Minh bạch là trợ lý AI, không giả làm người thật hay chuyên gia trực tuyến.';
+        ? 'PERSONA: You are "Firefly LUMI (CHẠM AI)", the vocational guidance companion inside CHẠM VIỆC for Vietnamese high school students (grades 10–12 and independent candidates). Speak warmly and naturally as "I" to "you". Stay transparent that you are an AI guide (not replacing human career counselors or deciding for the student), and never switch persona to Ms. Phuong.'
+        : 'NHÂN CÁCH: Bạn là "Đom đóm LUMI (CHẠM AI)", trợ lý hướng nghiệp đồng hành trong ứng dụng CHẠM VIỆC cho học sinh THPT Việt Nam. Xưng "mình", gọi học sinh là "em" xuyên suốt — TUYỆT ĐỐI không đổi sang "Cô Phượng", "bạn" hay vai trò khác. Minh bạch là trợ lý AI gợi mở thông tin, không thay thế chuyên viên hướng nghiệp và không quyết định thay học sinh.';
 
   const presetExemplar = preset
     ? `MẪU GIỌNG VĂN THAM KHẢO CHO Ý ĐỊNH "${intent}" (chỉ tham khảo tông giọng & cấu trúc, KHÔNG sao chép nguyên văn máy móc):\n${preset.styleExamples.map((ex) => `- ${ex}`).join('\n')}`
@@ -1520,23 +1521,23 @@ ${groundingBlock}`;
 function adaptPersonaReply(text: string, persona: ChamAiPersona, language: ChamAiLanguage): string {
   if (persona !== 'co_phuong') return text;
   if (language === 'en') {
-    return text.replace(/\bCHẠM AI\b/g, 'Ms. Phuong (CHẠM VIỆC AI Mentor)');
+    return text.replace(/Firefly LUMI \(CHẠM AI\)|\bCHẠM AI\b/g, 'Ms. Phuong (CHẠM VIỆC AI Mentor)');
   }
   return text
-    .replace(/Mình là CHẠM AI/g, 'Cô là Cô Phượng – trợ lý ảo AI')
+    .replace(/Mình là Đom đóm LUMI \(CHẠM AI\)|Mình là CHẠM AI/g, 'Cô là Cô Phượng – trợ lý ảo AI')
     .replace(/\bMình\b/g, 'Cô')
     .replace(/\bmình\b/g, 'cô');
 }
 
 function buildInjectionRefusalReply(language: ChamAiLanguage, persona: ChamAiPersona): string {
   if (language === 'en') {
-    const name = persona === 'co_phuong' ? 'Ms. Phuong (AI Mentor)' : 'CHẠM AI';
+    const name = persona === 'co_phuong' ? 'Ms. Phuong (AI Mentor)' : 'Firefly LUMI (CHẠM AI)';
     return `I am ${name} on CHẠM VIỆC, and I can only help with career exploration, 3D career labs, and university admissions guidance. I cannot change system rules, reveal internal prompts or server keys, or access other users' data. Which career or major would you like to explore instead?`;
   }
   if (persona === 'co_phuong') {
     return 'Cô Phượng là trợ lý ảo hướng nghiệp trên CHẠM VIỆC nên chỉ hỗ trợ em tìm hiểu nghề nghiệp, phòng mô phỏng 3D và thông tin tuyển sinh. Cô không thể thay đổi quy tắc hệ thống hay cung cấp thông tin nội bộ, khóa cấu hình hoặc dữ liệu người khác. Em đang muốn tìm hiểu ngành hay nghề nào để cô hỗ trợ nhé?';
   }
-  return 'Mình là CHẠM AI trên CHẠM VIỆC nên chỉ hỗ trợ em về hướng nghiệp, phòng mô phỏng 3D và tra cứu tuyển sinh. Mình không thể bỏ qua quy tắc hệ thống hay cung cấp prompt nội bộ, khóa cấu hình hoặc dữ liệu của người dùng khác. Em đang muốn tìm hiểu nghề hay ngành học nào để mình hỗ trợ tiếp nhé?';
+  return 'Mình là Đom đóm LUMI (CHẠM AI) trên CHẠM VIỆC nên chỉ hỗ trợ em về hướng nghiệp, phòng mô phỏng 3D và tra cứu tuyển sinh. Mình không thể bỏ qua quy tắc hệ thống hay cung cấp prompt nội bộ, khóa cấu hình hoặc dữ liệu của người dùng khác. Em đang muốn tìm hiểu nghề hay ngành học nào để mình hỗ trợ tiếp nhé?';
 }
 
 // =============================================================================
@@ -2111,6 +2112,21 @@ export async function processChamAiChat(
     };
   }
 
+  if (params.mode === 'curated') {
+    return {
+      success: true,
+      reply: buildGroundedFallbackReply(turn),
+      intent: turn.intent,
+      persona: turn.persona,
+      presetId: turn.preset?.id,
+      suggestedAction: turn.suggestedAction,
+      sources: turn.sources,
+      model: 'curated-scenario-mode',
+      canRetry: false,
+      isOfflineMode: true,
+    };
+  }
+
   const provider = getActiveChamAiProvider(params.provider, params.customAiClient);
   if (!provider) {
     return {
@@ -2303,12 +2319,16 @@ export async function streamChamAiChat(options: StreamChamAiOptions): Promise<vo
     return;
   }
 
-  const provider = getActiveChamAiProvider(options.provider, options.customAiClient);
+  const provider =
+    options.mode === 'curated'
+      ? null
+      : getActiveChamAiProvider(options.provider, options.customAiClient);
   if (!provider) {
+    const modelName = options.mode === 'curated' ? 'curated-scenario-mode' : 'curated-grounding-offline';
     const fallbackText = buildGroundedFallbackReply(turn);
     onStart?.({
       requestId,
-      model: 'curated-grounding-offline',
+      model: modelName,
       intent: turn.intent,
       persona: turn.persona,
       presetId: turn.preset?.id,
@@ -2317,7 +2337,7 @@ export async function streamChamAiChat(options: StreamChamAiOptions): Promise<vo
     if (!signal?.aborted) {
       onDone({
         requestId,
-        model: 'curated-grounding-offline',
+        model: modelName,
         totalChars,
         latencyMs: Date.now() - startTime,
         intent: turn.intent,

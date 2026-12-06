@@ -246,6 +246,7 @@ export const ChamAiChatbot: React.FC<ChamAiChatbotProps> = ({
   onClose,
   onOpen,
   profile,
+  onSyncCoachProgress,
   currentContext,
   initialPrompt,
   onClearInitialPrompt,
@@ -256,8 +257,8 @@ export const ChamAiChatbot: React.FC<ChamAiChatbotProps> = ({
 
   const initialWelcomeText =
     language === 'vi'
-      ? `Chào em! Mình là **CHẠM AI** trên **CHẠM VIỆC**. Em cứ hỏi tự nhiên về nghề nghiệp, ngành học, điểm chuẩn hoặc muốn thử một phòng mô phỏng 3D nhé — hôm nay em đang băn khoăn điều gì nhất?`
-      : `Hi! I'm **CHẠM AI** on **CHẠM VIỆC**. Ask me naturally about careers, college majors, admissions data, or 3D career labs—what is on your mind today?`;
+      ? `Chào em! Mình là **Đom đóm LUMI** trên **CHẠM VIỆC**. Em cứ hỏi tự nhiên về nghề nghiệp, ngành học, điểm chuẩn hoặc chọn thử một phòng mô phỏng 3D nhé — hôm nay em đang băn khoăn điều gì nhất?`
+      : `Hi! I'm **Firefly LUMI** on **CHẠM VIỆC**. Ask me naturally about careers, college majors, admissions data, or 3D career labs—what is on your mind today?`;
 
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -288,10 +289,12 @@ export const ChamAiChatbot: React.FC<ChamAiChatbotProps> = ({
   const [inputText, setInputText] = useState('');
   const [chatStatus, setChatStatus] = useState<ChatStatus>('idle');
   const [loadingStatus, setLoadingStatus] = useState(
-    language === 'vi' ? 'CHẠM AI đang suy nghĩ...' : 'CHẠM AI is thinking...',
+    language === 'vi' ? 'Đom đóm LUMI đang suy nghĩ...' : 'Firefly LUMI is thinking...',
   );
   const [isExpanded, setIsExpanded] = useState(false);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
+  // Allow students to switch between full live Gemini guidance (default) and lightweight scripted/curated mode
+  const [useScenarioMode, setUseScenarioMode] = useState(false);
 
   // Honest AI Report state
   const [reportingMessage, setReportingMessage] = useState<ChatMessage | null>(null);
@@ -328,7 +331,7 @@ export const ChamAiChatbot: React.FC<ChamAiChatbotProps> = ({
             text: 'Em thích điện nhưng sợ học nặng Toán thì nên bắt đầu từ hướng nào?',
           },
           {
-            label: '❄️ Mảng nhiệt lạnh HVAC & năng lượng',
+            label: '🎭 Tình huống mô phỏng & 3D HVAC',
             text: 'Em tò mò về ngành nhiệt lạnh HVAC hoặc điện mặt trời, có phòng 3D nào thử trước không?',
           },
           {
@@ -468,7 +471,7 @@ export const ChamAiChatbot: React.FC<ChamAiChatbotProps> = ({
 
     setChatStatus('sending');
     setLoadingStatus(
-      language === 'vi' ? 'CHẠM AI đang suy nghĩ...' : 'CHẠM AI is thinking...',
+      language === 'vi' ? 'Đom đóm LUMI đang suy nghĩ...' : 'Firefly LUMI is thinking...',
     );
 
     const controller = new AbortController();
@@ -486,6 +489,7 @@ export const ChamAiChatbot: React.FC<ChamAiChatbotProps> = ({
       message: text,
       language,
       persona: 'cham_ai' as const,
+      mode: useScenarioMode ? ('curated' as const) : ('auto' as const),
       profile: buildCompactProfilePayload(profile),
       currentContext,
       chatHistory,
@@ -658,8 +662,8 @@ export const ChamAiChatbot: React.FC<ChamAiChatbotProps> = ({
         isError: true,
         errorMessage:
           language === 'vi'
-            ? 'Hiện chưa kết nối được tới máy chủ CHẠM AI. Hồ sơ lưu trên máy vẫn dùng bình thường — em hãy thử gửi lại khi có mạng nhé.'
-            : 'Could not reach the CHẠM AI server right now. Your locally saved profile still works on-device—please retry when online.',
+            ? 'Hiện chưa kết nối được tới máy chủ Đom đóm LUMI. Hồ sơ lưu trên máy vẫn dùng bình thường — em hãy thử gửi lại khi có mạng nhé.'
+            : 'Could not reach the Firefly LUMI server right now. Your locally saved profile still works on-device—please retry when online.',
         failedPrompt: text,
         canRetry: true,
         timestamp: timeLabel,
@@ -692,6 +696,7 @@ export const ChamAiChatbot: React.FC<ChamAiChatbotProps> = ({
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
     lastUserPromptRef.current = '';
+    onSyncCoachProgress?.(null);
     setMessages([
       {
         id: 'welcome_' + Date.now(),
@@ -803,15 +808,31 @@ export const ChamAiChatbot: React.FC<ChamAiChatbotProps> = ({
   };
 
   useEffect(() => {
-    if (!reportingMessage) return;
+    if (!reportingMessage && !showClearConfirm) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (reportingMessage) handleCloseReport();
+        else if (showClearConfirm) setShowClearConfirm(false);
+      }
+    };
+    const onHardwareBack = (e: Event) => {
+      if (reportingMessage) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
         handleCloseReport();
+      } else if (showClearConfirm) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setShowClearConfirm(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [reportingMessage]);
+    window.addEventListener('chamviec:back', onHardwareBack, { capture: true });
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('chamviec:back', onHardwareBack, { capture: true });
+    };
+  }, [reportingMessage, showClearConfirm]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -1042,20 +1063,21 @@ export const ChamAiChatbot: React.FC<ChamAiChatbotProps> = ({
                   </div>
                   <p className="text-xs leading-snug text-white/80 truncate">
                     {language === 'vi'
-                      ? 'Trợ lý AI tham khảo • Dữ liệu đối chiếu theo nguồn'
-                      : 'AI Reference Companion • Source-Grounded Data'}
+                      ? 'LUMI — Chuyên gia hướng nghiệp đom đóm'
+                      : 'LUMI — Firefly AI Career Guide'}
                   </p>
                 </div>
               </div>
 
               <div className="flex items-center gap-0.5 text-white shrink-0">
                 <button
+                  type="button"
                   onClick={() => setShowClearConfirm(true)}
                   className="w-11 h-11 grid place-items-center rounded-full hover:bg-white/15 active:bg-white/20 transition-colors"
                   title={
-                    language === 'vi' ? 'Xóa cuộc trò chuyện để bắt đầu lại' : 'Reset conversation'
+                    language === 'vi' ? 'Xóa nhật ký trên thiết bị này' : 'Clear local conversation journal'
                   }
-                  aria-label="Xóa cuộc trò chuyện"
+                  aria-label={language === 'vi' ? 'Xóa nhật ký trên thiết bị này' : 'Clear local conversation journal'}
                 >
                   <RotateCcw className="w-5 h-5" />
                 </button>
@@ -1095,34 +1117,66 @@ export const ChamAiChatbot: React.FC<ChamAiChatbotProps> = ({
                   <AlertCircle className="w-4 h-4 text-(--cv-amber) shrink-0" />
                   <span>
                     {language === 'vi'
-                      ? 'Xóa toàn bộ tin nhắn trò chuyện hiện tại?'
-                      : 'Clear all current chat messages?'}
+                      ? 'Xóa nhật ký trên thiết bị này để bắt đầu lại?'
+                      : 'Clear local chat journal and start over?'}
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
+                    type="button"
                     onClick={() => setShowClearConfirm(false)}
                     className="min-h-11 px-4 rounded-full bg-white text-(--md-sys-color-on-surface) text-xs font-semibold border border-(--md-sys-color-outline-variant) cursor-pointer"
                   >
                     {language === 'vi' ? 'Hủy' : 'Cancel'}
                   </button>
                   <button
+                    type="button"
                     onClick={handleClearConversation}
                     className="min-h-11 px-4 rounded-full bg-(--md-sys-color-primary) text-white text-xs font-bold cursor-pointer"
                   >
-                    {language === 'vi' ? 'Xác nhận' : 'Confirm'}
+                    {language === 'vi' ? 'Xóa nhật ký trên thiết bị này' : 'Clear journal'}
                   </button>
                 </div>
               </div>
             )}
 
-            {/* AI-Generated Content Disclaimer Banner */}
+            {/* AI Role Boundary Disclaimer & Guidance Mode Strip */}
             <div
               role="note"
-              className="bg-(--cv-amber-container) px-3.5 py-2 border-b border-(--md-sys-color-outline-variant) text-xs leading-snug text-(--cv-on-amber-container) flex items-start gap-2 shrink-0"
+              className="bg-(--cv-amber-container) px-3.5 py-2 border-b border-(--md-sys-color-outline-variant) text-xs leading-snug text-(--cv-on-amber-container) space-y-1.5 shrink-0"
             >
-              <Info className="w-4 h-4 text-(--cv-amber) shrink-0 mt-0.5" />
-              <span>{t.chatbot.aiDisclaimer}</span>
+              <div className="flex items-start gap-2">
+                <Info className="w-4 h-4 text-(--cv-amber) shrink-0 mt-0.5" />
+                <span>
+                  {language === 'vi'
+                    ? 'Lumi là trợ lý AI hỗ trợ gợi mở và cung cấp thông tin, không thay thế chuyên viên hướng nghiệp và không quyết định thay học sinh.'
+                    : t.chatbot.aiDisclaimer}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 flex-wrap pl-6">
+                <span className="text-[11px] font-semibold">
+                  {useScenarioMode
+                    ? language === 'vi'
+                      ? 'Chế độ: Tư vấn theo kịch bản'
+                      : 'Mode: Scripted Reference'
+                    : language === 'vi'
+                      ? 'Chế độ: Dùng Gemini để tư vấn'
+                      : 'Mode: Live Gemini Guidance'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setUseScenarioMode((prev) => !prev)}
+                  className="text-[11px] font-bold underline text-(--md-sys-color-primary) cursor-pointer"
+                >
+                  {useScenarioMode
+                    ? language === 'vi'
+                      ? 'Dùng Gemini để tư vấn'
+                      : 'Switch to Live Gemini'
+                    : language === 'vi'
+                      ? 'Tư vấn theo kịch bản'
+                      : 'Switch to Scripted Mode'}
+                </button>
+              </div>
             </div>
 
             {/* Chat Messages scroll area */}
@@ -1389,11 +1443,11 @@ export const ChamAiChatbot: React.FC<ChamAiChatbotProps> = ({
                   placeholder={
                     isBusy
                       ? language === 'vi'
-                        ? 'CHẠM AI đang phản hồi... bấm Dừng để ngừng'
-                        : 'CHẠM AI is replying... tap Stop to pause'
+                        ? 'Đom đóm LUMI đang phản hồi... bấm Dừng để ngừng'
+                        : 'Firefly LUMI is replying... tap Stop to pause'
                       : language === 'vi'
-                        ? 'Nhập câu hỏi tự nhiên cho CHẠM AI...'
-                        : 'Ask CHẠM AI a question...'
+                        ? 'Nhập câu hỏi tự nhiên cho Đom đóm LUMI...'
+                        : 'Ask Firefly LUMI a question...'
                   }
                   disabled={isBusy}
                   className="flex-1 min-h-12 px-4 py-3 rounded-3xl bg-white border border-(--md-sys-color-outline) text-base sm:text-sm text-(--md-sys-color-on-surface) placeholder:text-(--md-sys-color-on-surface-variant) focus:border-(--md-sys-color-secondary) focus:ring-2 focus:ring-(--md-sys-color-secondary) focus:outline-none resize-none max-h-28 overflow-y-auto leading-relaxed disabled:bg-(--md-sys-color-surface-container)"
@@ -1428,8 +1482,8 @@ export const ChamAiChatbot: React.FC<ChamAiChatbotProps> = ({
                 </span>
                 <span>
                   {language === 'vi'
-                    ? 'CHẠM AI • Đồng hành hướng nghiệp'
-                    : 'CHẠM AI • Career Companion'}
+                    ? 'Đom đóm LUMI • Đồng hành hướng nghiệp'
+                    : 'Firefly LUMI • Career Companion'}
                 </span>
               </div>
             </div>
