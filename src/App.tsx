@@ -313,14 +313,23 @@ export default function App() {
         </Suspense>
       </main>
 
-      {/* CHẠM AI — Trợ lý hướng nghiệp (Lazy-loaded drawer for fast initial paint) */}
+      {/* Đom đóm LUMI — Trợ lý hướng nghiệp AI (Lazy-loaded drawer for fast initial paint) */}
       {hasLoadedChamAi ? (
         <Suspense fallback={null}>
-          <ChamAiChatbot key={user?.id || 'guest'}
+          <ChamAiChatbot
+            key={user?.id || 'guest'}
             isOpen={isChamAiOpen}
             onClose={() => setIsChamAiOpen(false)}
             onOpen={handleOpenChamAi}
             profile={profile}
+            userId={user?.id || null}
+            onSyncCoachProgress={(coachProgress) =>
+              setProfile((prev) => ({ ...prev, coachProgress }))
+            }
+            onOpenEnterpriseVisits={() => {
+              setIsChamAiOpen(false);
+              handleNavigateTab('enterprise');
+            }}
             currentContext={currentTab}
             initialPrompt={chamAiInitialPrompt}
             onClearInitialPrompt={() => setChamAiInitialPrompt(null)}
@@ -328,16 +337,28 @@ export default function App() {
         </Suspense>
       ) : (
         <button
+          type="button"
           onClick={handleOpenChamAi}
-          aria-label={language === 'vi' ? 'Mở CHẠM AI Trợ lý hướng nghiệp' : 'Open CHẠM AI Career Assistant'}
+          aria-label={
+            language === 'vi'
+              ? 'Mở Đom đóm LUMI — Chuyên gia hướng nghiệp AI'
+              : 'Open Firefly LUMI — AI Career Guide'
+          }
           className="chat-launcher cv-ai-fab fixed bottom-[calc(84px+env(safe-area-inset-bottom))] right-4 md:bottom-6 md:right-6 z-40"
         >
           <span className="cv-ai-fab__logo">
-            <img src="/logo.png" alt="" width={32} height={32} />
+            <img src="/avatar-lumi.webp" alt="Đom đóm LUMI" width={40} height={40} />
             <span className="cv-ai-fab__dot" aria-hidden="true" />
           </span>
-          <span className="cv-ai-fab__label">CHẠM AI</span>
-          <Sparkles className="w-4 h-4 text-amber-200" aria-hidden="true" />
+          <span className="flex flex-col items-start text-left leading-tight">
+            <span className="cv-ai-fab__label">
+              {language === 'vi' ? 'Đom đóm LUMI' : 'Firefly LUMI'}
+            </span>
+            <span className="hidden sm:block text-[11px] font-medium text-[#DFF2EC]">
+              {language === 'vi' ? 'Hướng nghiệp AI' : 'AI Career Guide'}
+            </span>
+          </span>
+          <Sparkles className="w-4 h-4 text-[#E9B949]" aria-hidden="true" />
         </button>
       )}
 

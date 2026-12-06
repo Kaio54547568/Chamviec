@@ -1,34 +1,88 @@
-import { authFetch } from '../utils/authSession';
-import React, { useState, useRef, useEffect } from 'react';
-import { 
-  Bot, 
-  X, 
-  Send, 
-  Sparkles, 
-  ShieldCheck, 
-  RotateCcw, 
-  Maximize2, 
-  Minimize2, 
-  RefreshCw, 
-  AlertCircle, 
-  HelpCircle, 
-  Check, 
-  ChevronDown,
-  Square,
-  BookOpen,
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
   ArrowRight,
-  Flag,
-  EyeOff,
+  Building2,
+  CheckCircle2,
+  Compass,
   Eye,
-  Info
+  EyeOff,
+  Flag,
+  HelpCircle,
+  Loader2,
+  Maximize2,
+  Minimize2,
+  RotateCcw,
+  Send,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  X,
 } from 'lucide-react';
-import { StudentProfile } from '../types';
+import { authFetch } from '../utils/authSession';
 import { useLanguage } from '../i18n/LanguageContext';
+import { CoachProgress, StudentProfile } from '../types';
 
-export type ChatStatus = 'idle' | 'sending' | 'streaming' | 'completed' | 'interrupted' | 'error';
+interface ChamAiChatbotProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onOpen: () => void;
+  profile: StudentProfile;
+  userId?: string | null;
+  onSyncCoachProgress?: (progress: CoachProgress | null) => void;
+  onOpenEnterpriseVisits?: () => void;
+  currentContext: string;
+  initialPrompt?: string | null;
+  onClearInitialPrompt?: () => void;
+}
 
-const AI_REPORTS_STORAGE_KEY = 'cham_viec_ai_reports';
+interface CareerOption {
+  id: string;
+  title: string;
+  group: string;
+  shortDesc: string;
+}
 
+interface CoachOptions {
+  careers: CareerOption[];
+  motives: string[];
+  barriers: string[];
+  feelings: string[];
+}
+
+interface CompareCard {
+  careerId: string;
+  careerTitle: string;
+  taskTitle: string;
+  chosenOption: string;
+  feedback: string;
+  feeling: string;
+  completedAt: string;
+}
+
+interface ActiveTaskPayload {
+  career: { id: string; title: string; group: string };
+  taskTitle: string;
+  message: string;
+  choices: string[];
+  feelings: string[];
+}
+
+interface VisitPayload {
+  career: { id: string; title: string };
+  checklist: string[];
+  questions: string[];
+  canOpenEnterpriseTab: boolean;
+}
+
+interface ChatLogEntry {
+  id: string;
+  sender: 'lumi' | 'user';
+  text: string;
+  mode?: 'rules' | 'gemini';
+  tag?: string;
+}
+
+type FlowStage = 'loading' | 'pick_career' | 'intake_ready' | 'task' | 'submitted' | 'compare' | 'visit';
 type ReportReasonKey = 'inaccurate' | 'inappropriate' | 'unsafe_for_students' | 'other';
 
 interface AiReportRecord {
@@ -37,31 +91,118 @@ interface AiReportRecord {
   reason: ReportReasonKey;
   note?: string;
   messageExcerpt: string;
-  language: 'vi' | 'en';
   reportedAt: string;
 }
 
-interface ChamAiChatbotProps {
-  isOpen: boolean;
-  onClose: () => void;
-  onOpen: () => void;
-  profile: StudentProfile;
-  currentContext: string;
-  initialPrompt?: string | null;
-  onClearInitialPrompt?: () => void;
+const AI_REPORTS_STORAGE_KEY = 'cham_viec_ai_reports';
+const LUMI_ROLE_DISCLAIMER =
+  'Lumi là trợ lý AI hỗ trợ gợi mở và cung cấp thông tin, không thay thế chuyên viên hướng nghiệp và không quyết định thay học sinh.';
+
+function getCoachStorageKey(userId?: string | null): string {
+  return `cham_viec_coach_progress_${userId || 'guest'}`;
 }
 
-interface ChatMessage {
-  id: string;
-  sender: 'ai' | 'user';
-  text: string;
-  timestamp: string;
-  isError?: boolean;
-  errorMessage?: string;
-  errorDetail?: string;
-  failedPrompt?: string;
-  canRetry?: boolean;
-  isFallback?: boolean;
+function sanitizeLocalProgress(raw: unknown): CoachProgress {
+  const empty: CoachProgress = {
+    version: 1,
+    updatedAt: new Date().toISOString(),
+    intake: null,
+    completedCareers: [],
+  };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return empty;
+  const obj = raw as Record<string, unknown>;
+  const intakeObj =
+    obj.intake && typeof obj.intake === 'object' && !Array.isArray(obj.intake)
+      ? (obj.intake as Record<string, unknown>)
+      : null;
+
+  const intake =
+    intakeObj &&
+    typeof intakeObj.careerId === 'string' &&
+    Number.isInteger(intakeObj.motiveIndex) &&
+    Number.isInteger(intakeObj.barrierIndex)
+      ? {
+          careerId: intakeObj.careerId,
+          motiveIndex: intakeObj.motiveIndex as number,
+          barrierIndex: intakeObj.barrierIndex as number,
+        }
+      : null;
+
+  const completedCareers = Array.isArray(obj.completedCareers)
+    ? obj.completedCareers
+        .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+        .map((item) => ({
+          careerId: String(item.careerId || ''),
+          careerTitle: String(item.careerTitle || ''),
+          taskTitle: String(item.taskTitle || ''),
+          choiceIndex: Number(item.choiceIndex ?? 0),
+          choiceLabel: String(item.choiceLabel || ''),
+          feedback: String(item.feedback || ''),
+          fitHint: String(item.fitHint || ''),
+          reflectionIndex: Number(item.reflectionIndex ?? 0),
+          feeling: String(item.feeling || ''),
+          completedAt: String(item.completedAt || new Date().toISOString()),
+        }))
+        .filter((item) => item.careerId && item.careerTitle)
+    : [];
+
+  return {
+    version: 1,
+    updatedAt: typeof obj.updatedAt === 'string' ? obj.updatedAt : empty.updatedAt,
+    intake,
+    completedCareers,
+  };
+}
+
+function buildAnonymousStudentContext(profile: StudentProfile, currentContext: string) {
+  const g = String(profile.grade || '').toLowerCase();
+  const grade =
+    g === '10' || g === 'lop_10'
+      ? 'lop_10'
+      : g === '11' || g === 'lop_11'
+      ? 'lop_11'
+      : g === '12' || g === 'lop_12'
+      ? 'lop_12'
+      : g === 'tu_do' || g === 'da_tot_nghiep'
+      ? 'da_tot_nghiep'
+      : 'chua_biet';
+
+  const scores = profile.riasecScores || { R: 0, I: 0, A: 0, S: 0, E: 0, C: 0 };
+  const riasecLabels: Record<string, string> = {
+    R: 'Kỹ thuật',
+    I: 'Nghiên cứu',
+    A: 'Nghệ thuật',
+    S: 'Xã hội',
+    E: 'Quản lý',
+    C: 'Nghiệp vụ',
+  };
+  const nonZero = Object.entries(scores)
+    .filter(([, val]) => Number(val) > 0)
+    .sort((a, b) => Number(b[1]) - Number(a[1]))
+    .slice(0, 3);
+
+  const hasRiasec = nonZero.length > 0;
+  const riasecSummary = hasRiasec
+    ? nonZero.map(([code, val]) => `${code} (${riasecLabels[code] || code}): ${val}`).join(', ')
+    : 'Chưa làm bài trắc nghiệm RIASEC';
+
+  const interestedCareers = Array.from(
+    new Set([...(profile.savedCareers || []), ...(profile.careersExplored || [])])
+  ).slice(0, 5);
+
+  const completedSims =
+    (profile.completedTasks?.length || 0) + (profile.coachProgress?.completedCareers?.length || 0);
+
+  return {
+    grade,
+    hasRiasec,
+    riasecSummary,
+    interestedCareers,
+    completedSimulationsCount: completedSims,
+    roadmapSummary: `Đang ở mục ${currentContext || 'home'}; đã thử ${completedSims} hoạt động, lưu ${profile.savedUniversities?.length || 0} trường`,
+    englishProgress: 'Đang đồng hành luyện tiếng Anh trên Chạm Việc',
+    targetCombinations: (profile.targetCombinations || []).slice(0, 4),
+  };
 }
 
 export const ChamAiChatbot: React.FC<ChamAiChatbotProps> = ({
@@ -69,1137 +210,1080 @@ export const ChamAiChatbot: React.FC<ChamAiChatbotProps> = ({
   onClose,
   onOpen,
   profile,
+  userId,
+  onSyncCoachProgress,
+  onOpenEnterpriseVisits,
   currentContext,
   initialPrompt,
   onClearInitialPrompt,
 }) => {
   const { t, language } = useLanguage();
+  const storageKey = getCoachStorageKey(userId);
 
-  const initialWelcomeText = language === 'vi'
-    ? `Xin chào bạn! Mình là **CHẠM AI – Người bạn đồng hành hướng nghiệp** của ứng dụng **CHẠM VIỆC**.
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [useGemini, setUseGemini] = useState(false);
+  const [lastMode, setLastMode] = useState<'rules' | 'gemini'>('rules');
+  const [fallbackNotice, setFallbackNotice] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-Mình ở đây để lắng nghe, giúp bạn:
-- 🧭 Khám phá sở thích, thế mạnh bản thân và phân tích trắc nghiệm RIASEC.
-- 💼 Tìm hiểu công việc thực tế, kỹ năng cần thiết và cơ hội phát triển của các ngành nghề.
-- 🎓 Tra cứu điểm chuẩn, đề án tuyển sinh và tổ hợp môn có căn cứ chính thức từ các trường đại học (bao gồm cả đề án mới năm 2025).
-- 🏔️ Chia sẻ thông tin chính sách ưu tiên, cử tuyển, học bổng và ký túc xá cho học sinh miền núi, vùng xa và đồng bào DTTS.
+  const [stage, setStage] = useState<FlowStage>('loading');
+  const [options, setOptions] = useState<CoachOptions>({
+    careers: [],
+    motives: [],
+    barriers: [],
+    feelings: [],
+  });
 
-*Hôm nay bạn đang có băn khoăn hay câu hỏi nào về chọn ngành, chọn nghề cần được hỗ trợ?*`
-    : `Hello! I am **CHẠM AI – Your Vocational Guidance Companion** on **CHẠM VIỆC**.
+  const [progress, setProgress] = useState<CoachProgress>(() => {
+    try {
+      const localRaw = localStorage.getItem(storageKey);
+      if (localRaw) return sanitizeLocalProgress(JSON.parse(localRaw));
+    } catch {
+      // ignore storage errors
+    }
+    return sanitizeLocalProgress(profile.coachProgress);
+  });
 
-I am here to assist you with:
-- 🧭 Exploring personal strengths and interpreting RIASEC interest profiles.
-- 💼 Understanding day-in-the-life realities, essential skills, and career development roadmaps.
-- 🎓 Accessing officially verified college admissions cutoffs, subject combinations, and 2025 scheme reforms.
-- 🏔️ Policies and scholarships supporting students from ethnic minority and remote mountainous regions.
-
-*What questions or concerns regarding careers and college majors can I assist you with today?*`;
-
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: 'welcome_1',
-      sender: 'ai',
-      text: initialWelcomeText,
-      timestamp: language === 'vi' ? 'Vừa xong' : 'Just now',
-    },
+  const [selectedCareerId, setSelectedCareerId] = useState<string>('');
+  const [motiveIndex, setMotiveIndex] = useState<number>(0);
+  const [barrierIndex, setBarrierIndex] = useState<number>(0);
+  const [activeTask, setActiveTask] = useState<ActiveTaskPayload | null>(null);
+  const [choiceIndex, setChoiceIndex] = useState<number | null>(null);
+  const [feelingIndex, setFeelingIndex] = useState<number | null>(null);
+  const [suggestedNextCareers, setSuggestedNextCareers] = useState<CareerOption[]>([]);
+  const [compareCards, setCompareCards] = useState<CompareCard[]>([]);
+  const [visitData, setVisitData] = useState<VisitPayload | null>(null);
+  const [suggestedQuestions, setSuggestedQuestions] = useState<string[]>([
+    'Khung RIASEC của Holland giúp mình hiểu bản thân như thế nào?',
+    'Điểm chuẩn ngành Công nghệ thông tin trường Đại học Công nghệ ĐHQGHN năm 2024?',
+    'Giá gói nâng cao và vé trải nghiệm doanh nghiệp bao nhiêu?',
   ]);
 
-  // Synchronize initial welcome message when user toggles language before starting conversation
-  useEffect(() => {
-    setMessages((prev) => {
-      if (prev.length === 1 && prev[0].id === 'welcome_1') {
-        return [
-          {
-            id: 'welcome_1',
-            sender: 'ai',
-            text: initialWelcomeText,
-            timestamp: language === 'vi' ? 'Vừa xong' : 'Just now',
-          },
-        ];
-      }
-      return prev;
-    });
-  }, [language, initialWelcomeText]);
+  const [messages, setMessages] = useState<ChatLogEntry[]>([]);
+  const [questionInput, setQuestionInput] = useState('');
+  const [avatarBroken, setAvatarBroken] = useState(false);
 
-  const [inputText, setInputText] = useState('');
-  const [chatStatus, setChatStatus] = useState<ChatStatus>('idle');
-  const [loadingStatus, setLoadingStatus] = useState(language === 'vi' ? 'Đang kết nối...' : 'Connecting...');
-  const [isExpanded, setIsExpanded] = useState(false);
-  const [showClearConfirm, setShowClearConfirm] = useState(false);
-  const [reportingMessage, setReportingMessage] = useState<ChatMessage | null>(null);
+  const [reportedMap, setReportedMap] = useState<Record<string, boolean>>({});
+  const [hiddenMap, setHiddenMap] = useState<Record<string, boolean>>({});
+  const [reportingMsg, setReportingMsg] = useState<ChatLogEntry | null>(null);
   const [reportReason, setReportReason] = useState<ReportReasonKey>('inaccurate');
   const [reportNote, setReportNote] = useState('');
-  const [reportSubmittedForId, setReportSubmittedForId] = useState<string | null>(null);
-  const [reportedMessageIds, setReportedMessageIds] = useState<string[]>([]);
-  const [hiddenMessageIds, setHiddenMessageIds] = useState<string[]>([]);
+  const [reportBanner, setReportBanner] = useState<string | null>(null);
 
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const abortControllerRef = useRef<AbortController | null>(null);
+  const scrollEndRef = useRef<HTMLDivElement>(null);
+  const initializedRef = useRef(false);
+  const startPromiseRef = useRef<Promise<void> | null>(null);
 
-  const quickPrompts = language === 'vi' ? [
-    {
-      label: '⚛️ Nghề công nghệ lượng tử làm gì?',
-      text: 'Nghề điện toán lượng tử làm gì? Cần học ngành nào, kỹ năng gì và cơ hội tại Việt Nam ra sao?',
-    },
-    {
-      label: '🌐 Nghề phiên dịch viên làm gì?',
-      text: 'Nghề phiên dịch làm gì? Công việc thực tế, kỹ năng cần có và khó khăn của nghề này ra sao?',
-    },
-    {
-      label: '⚡ Thiết kế vi mạch vs Kiểm thử chip',
-      text: 'Thiết kế vi mạch khác kiểm thử chip thế nào? Hãy so sánh chi tiết công việc, kỹ năng và trường đào tạo.',
-    },
-    {
-      label: '🏦 Giao dịch viên vs Chuyên viên tín dụng',
-      text: 'So sánh giao dịch viên và chuyên viên tín dụng ngân hàng theo tiêu chí: công việc, môi trường, áp lực KPI và nhóm RIASEC.',
-    },
-    {
-      label: '📚 Giỏi Văn và Anh nên chọn nghề gì?',
-      text: 'Em thích Văn và Anh nhưng chưa biết chọn nghề gì phù hợp, hãy tư vấn cho em các hướng ngành phát triển triển vọng.',
-    },
-    {
-      label: '🚀 Thống kê tuyển sinh 2025 mới',
-      text: 'Hãy thống kê chi tiết các ngành và phương án tuyển sinh năm 2025 theo chương trình GDPT mới trong hệ thống dữ liệu?',
-    },
-    {
-      label: '🎯 Tôi hợp nghề gì theo hồ sơ?',
-      text: 'Theo bạn với hồ sơ sở thích, năng lực và kết quả trắc nghiệm của tôi thì tôi phù hợp với nhóm nghề nào nhất? Hãy phân tích theo cấu trúc: Nghề phù hợp, Vì sao phù hợp, Ngành học, Trường tham khảo và Điều cần cân nhắc.',
-    },
-    {
-      label: '🏔️ Học sinh miền núi / DTTS',
-      text: 'Em là học sinh miền núi / dân tộc thiểu số, điều kiện kinh tế gia đình còn khó khăn thì có những chính sách hỗ trợ, học bổng và các trường nào phù hợp?',
-    },
-  ] : [
-    {
-      label: '💻 Skills for Software Engineer?',
-      text: 'What skills are needed for a software engineer? Outline technical foundations, soft skills, and degree programs.',
-    },
-    {
-      label: '🌐 Translation & Interpretation Careers',
-      text: 'What does an international conference interpreter do? What skills and trade-offs are involved?',
-    },
-    {
-      label: '⚡ IC Design vs Semiconductor Testing',
-      text: 'Compare IC Design and Chip Testing/Packaging in the semiconductor value chain.',
-    },
-    {
-      label: '🎯 Career Recommendations for My Profile',
-      text: 'Based on my RIASEC profile and strengths, which career fields suit me best? Outline: Suggested Careers, Why Suitable, Academic Majors, Universities, and Trade-offs.',
-    },
-    {
-      label: '🚀 2025 Admission Reforms Summary',
-      text: 'Provide a breakdown of the new 2025 admission schemes and CS K01 combination under the new Vietnamese curriculum.',
-    },
-  ];
-
-  // Auto scroll to bottom
-  const scrollToBottom = (behavior: ScrollBehavior = 'smooth') => {
-    messagesEndRef.current?.scrollIntoView({ behavior });
-  };
+  const studentContext = useMemo(
+    () => buildAnonymousStudentContext(profile, currentContext),
+    [profile, currentContext]
+  );
 
   useEffect(() => {
-    if (messages.length > 1 || chatStatus !== 'idle') {
-      scrollToBottom();
-    }
-  }, [messages, chatStatus]);
-
-  // Adjust textarea height dynamically
-  useEffect(() => {
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
-      const scrollHeight = textareaRef.current.scrollHeight;
-      textareaRef.current.style.height = `${Math.min(scrollHeight, 120)}px`;
-    }
-  }, [inputText]);
-
-  // Handle external trigger with pre-filled question
-  useEffect(() => {
-    if (initialPrompt && initialPrompt.trim()) {
-      handleSendMessage(initialPrompt.trim());
-      if (onClearInitialPrompt) onClearInitialPrompt();
-    }
-  }, [initialPrompt]);
-
-  // Stop Generation handler (AbortController)
-  const handleStopGeneration = () => {
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-      abortControllerRef.current = null;
-    }
-    setChatStatus('interrupted');
-  };
-
-  const handleSendMessage = async (textToSend?: string) => {
-    const text = (textToSend || inputText).trim();
-    if (!text || chatStatus === 'sending' || chatStatus === 'streaming') return;
-
-    // Add user message immediately
-    const userMsg: ChatMessage = {
-      id: 'usr_' + Date.now(),
-      sender: 'user',
-      text,
-      timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-    };
-
-    setMessages((prev) => [...prev, userMsg]);
-    setInputText('');
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
-    }
-
-    setChatStatus('sending');
-    setLoadingStatus(language === 'vi' ? 'CHẠM AI đang suy nghĩ...' : 'CHẠM AI is thinking...');
-
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-
-    // Prepare assistant message placeholder
-    const aiMsgId = 'ai_' + Date.now();
-    let accumulatedText = '';
-
     try {
-      // Build top RIASEC summary if completed
-      const topRiasecList = Object.entries(profile.riasecScores || {})
-        .sort((a, b) => b[1] - a[1])
-        .filter(([, val]) => val > 0)
-        .slice(0, 3)
-        .map(([code, val]) => `Nhóm ${code} (${val} điểm)`);
+      const raw = localStorage.getItem(AI_REPORTS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as AiReportRecord[];
+        if (Array.isArray(parsed)) {
+          const map: Record<string, boolean> = {};
+          parsed.forEach((r) => {
+            if (r?.messageId) map[r.messageId] = true;
+          });
+          setReportedMap(map);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
 
-      // Format recent chat history (exclude errors, max 10 turns)
-      const chatHistory = messages
-        .filter((m) => !m.isError && m.text.trim())
-        .slice(-10)
-        .map((m) => ({
-          sender: m.sender,
-          text: m.text,
-        }));
-
-      // Try SSE Streaming endpoint first (/api/cham-ai/stream)
-      let streamWorked = false;
+  const persistProgress = useCallback(
+    (next: CoachProgress) => {
+      const clean = sanitizeLocalProgress(next);
+      setProgress(clean);
       try {
-        const streamResponse = await authFetch('/api/cham-ai/stream', {
+        localStorage.setItem(storageKey, JSON.stringify(clean));
+      } catch {
+        // ignore
+      }
+      onSyncCoachProgress?.(clean);
+      return clean;
+    },
+    [onSyncCoachProgress, storageKey]
+  );
+
+  const appendMessage = useCallback((entry: Omit<ChatLogEntry, 'id'>) => {
+    setMessages((prev) => [
+      ...prev,
+      {
+        ...entry,
+        id: `${entry.sender}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      },
+    ]);
+  }, []);
+
+  const callCoachApi = useCallback(
+    async (payload: Record<string, unknown>) => {
+      setIsLoading(true);
+      setErrorMsg(null);
+      try {
+        const res = await authFetch('/api/cham-viec/coach', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          signal: controller.signal,
           body: JSON.stringify({
-            message: text,
-            language,
-            profile: {
-              grade: profile.grade,
-              favoriteSubjects: profile.favoriteSubjects,
-              academicStrengths: profile.academicStrengths,
-              activities: profile.activities,
-              topRiasec: topRiasecList,
-              riasecScores: profile.riasecScores,
-              priorityValues: profile.priorityValues,
-              savedCareers: profile.savedCareers,
-              savedMajors: profile.savedMajors,
-              preferredRegions: profile.preferredRegions,
-              preferredProvinces: profile.preferredProvinces,
-              budgetRange: profile.budgetRange,
-              scholarshipInterest: profile.scholarshipInterest,
-              estimatedScore: profile.estimatedScore,
-              targetCombinations: profile.targetCombinations,
-            },
-            currentContext,
-            chatHistory,
+            ...payload,
+            useGemini,
+            progress,
+            studentContext,
           }),
         });
-
-        if (streamResponse.ok && streamResponse.body) {
-          const reader = streamResponse.body.getReader();
-          const decoder = new TextDecoder();
-          let buffer = '';
-          setChatStatus('streaming');
-
-          // Add blank assistant message placeholder
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: aiMsgId,
-              sender: 'ai',
-              text: '',
-              timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-            },
-          ]);
-
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-
-            buffer += decoder.decode(value, { stream: true });
-            const lines = buffer.split('\n');
-            buffer = lines.pop() || '';
-
-            for (const line of lines) {
-              const trimmedLine = line.trim();
-              if (trimmedLine.startsWith('data: ')) {
-                const dataJson = trimmedLine.slice(6).trim();
-                if (!dataJson) continue;
-                try {
-                  const event = JSON.parse(dataJson);
-                  if (event.type === 'chunk' && event.text) {
-                    accumulatedText += event.text;
-                    streamWorked = true;
-                    setMessages((prev) =>
-                      prev.map((m) => (m.id === aiMsgId ? { ...m, text: accumulatedText } : m))
-                    );
-                  } else if (event.type === 'error') {
-                    throw new Error(event.errorMessage || 'AI đang bận, em vui lòng thử lại sau ít phút.');
-                  }
-                } catch (e: any) {
-                  if (e.message && e.message.includes('AI đang bận')) throw e;
-                }
-              }
-            }
-          }
-
-          if (accumulatedText.trim().length > 0) {
-            setChatStatus('completed');
-            abortControllerRef.current = null;
-            return;
-          }
-        }
-      } catch (streamErr: any) {
-        if (controller.signal.aborted) {
-          setChatStatus('interrupted');
-          return;
-        }
-        console.warn('[CHAM AI] Streaming attempt failed or not supported, falling back to non-streaming:', streamErr);
-      }
-
-      // Non-streaming fallback: /api/cham-ai
-      if (!streamWorked) {
-        const response = await authFetch('/api/cham-ai', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: controller.signal,
-          body: JSON.stringify({
-            message: text,
-            language,
-            profile: {
-              grade: profile.grade,
-              favoriteSubjects: profile.favoriteSubjects,
-              academicStrengths: profile.academicStrengths,
-              activities: profile.activities,
-              topRiasec: topRiasecList,
-              riasecScores: profile.riasecScores,
-              priorityValues: profile.priorityValues,
-              savedCareers: profile.savedCareers,
-              savedMajors: profile.savedMajors,
-              preferredRegions: profile.preferredRegions,
-              preferredProvinces: profile.preferredProvinces,
-              budgetRange: profile.budgetRange,
-              scholarshipInterest: profile.scholarshipInterest,
-              estimatedScore: profile.estimatedScore,
-              targetCombinations: profile.targetCombinations,
-            },
-            currentContext,
-            chatHistory,
-          }),
-        });
-
-        const data = await response.json();
-
-        if (!response.ok || data?.success === false) {
-          const studentFriendlyMessage = language === 'vi' 
-            ? 'AI đang bận, em vui lòng thử lại sau ít phút.' 
-            : 'AI is currently busy. Please try again in a few moments.';
-          const errorReply: ChatMessage = {
-            id: 'err_' + Date.now(),
-            sender: 'ai',
-            text: '',
-            isError: true,
-            errorMessage: studentFriendlyMessage,
-            failedPrompt: text,
-            canRetry: true,
-            timestamp: new Date().toLocaleTimeString(language === 'vi' ? 'vi-VN' : 'en-US', { hour: '2-digit', minute: '2-digit' }),
-          };
-          setMessages((prev) => prev.filter((m) => m.id !== aiMsgId).concat(errorReply));
-          setChatStatus('error');
-          return;
+        const data = await res.json();
+        if (!res.ok || !data?.ok) {
+          throw new Error(data?.message || 'Lumi chưa thể kết nối lúc này. Bạn thử lại nhé.');
         }
 
-        const replyText = data.reply || (language === 'vi' ? 'AI đang bận, em vui lòng thử lại sau ít phút.' : 'AI is currently busy. Please try again in a few moments.');
-        const aiReply: ChatMessage = {
-          id: 'ai_' + Date.now(),
-          sender: 'ai',
-          text: replyText,
-          timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-        };
+        const mode: 'rules' | 'gemini' = data.mode === 'gemini' ? 'gemini' : 'rules';
+        setLastMode(mode);
 
-        setMessages((prev) => prev.filter((m) => m.id !== aiMsgId).concat(aiReply));
-        setChatStatus('completed');
-      }
-    } catch (err: any) {
-      if (controller.signal.aborted) {
-        setChatStatus('interrupted');
-        return;
-      }
-      console.error('[CHAM AI Client fetch error]', err);
+        if (useGemini && data.fallbackReason) {
+          setFallbackNotice(
+            data.fallbackReason === 'MISSING_GEMINI_KEY'
+              ? 'Máy chủ chưa gắn khóa Gemini — Lumi đang dùng chế độ Tư vấn theo kịch bản.'
+              : 'Gemini đang bận — Lumi tự động dùng Tư vấn theo kịch bản để bạn không bị gián đoạn.'
+          );
+        } else {
+          setFallbackNotice(null);
+        }
 
-      const errorReply: ChatMessage = {
-        id: 'err_' + Date.now(),
-        sender: 'ai',
-        text: '',
-        isError: true,
-        errorMessage: language === 'vi' ? 'AI đang bận, em vui lòng thử lại sau ít phút.' : 'AI is currently busy. Please try again in a few moments.',
-        failedPrompt: text,
-        canRetry: true,
-        timestamp: new Date().toLocaleTimeString(language === 'vi' ? 'vi-VN' : 'en-US', { hour: '2-digit', minute: '2-digit' }),
-      };
-      setMessages((prev) => prev.filter((m) => m.id !== aiMsgId).concat(errorReply));
-      setChatStatus('error');
-    } finally {
-      abortControllerRef.current = null;
+        if (data.progress) {
+          persistProgress(data.progress);
+        }
+        return data;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Có lỗi kết nối với Lumi.';
+        setErrorMsg(msg);
+        return null;
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [persistProgress, progress, studentContext, useGemini]
+  );
+
+  const loadStart = useCallback(async () => {
+    const data = await callCoachApi({ action: 'start' });
+    if (!data) {
+      setStage('pick_career');
+      return;
     }
-  };
-
-  const handleRetry = (failedPrompt?: string) => {
-    if (!failedPrompt) return;
-    setMessages((prev) => prev.filter((m) => !(m.isError && m.failedPrompt === failedPrompt)));
-    handleSendMessage(failedPrompt);
-  };
-
-  const handleEditFailedPrompt = (failedPrompt?: string) => {
-    if (!failedPrompt) return;
-    setInputText(failedPrompt);
-    setMessages((prev) => prev.filter((m) => !(m.isError && m.failedPrompt === failedPrompt)));
-    if (textareaRef.current) {
-      textareaRef.current.focus();
-    }
-  };
-
-  const handleClearConversation = () => {
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
+    if (data.options) {
+      setOptions(data.options);
+      if (!selectedCareerId && data.options.careers?.length > 0) {
+        setSelectedCareerId(data.options.careers[0].id);
+      }
     }
     setMessages([
       {
-        id: 'welcome_' + Date.now(),
-        sender: 'ai',
-        text: initialWelcomeText,
-        timestamp: language === 'vi' ? 'Vừa xong' : 'Just now',
+        id: `lumi_start_${Date.now()}`,
+        sender: 'lumi',
+        text: data.message,
+        mode: data.mode === 'gemini' ? 'gemini' : 'rules',
+        tag: data.simulationTag || 'Tình huống mô phỏng',
       },
     ]);
-    setShowClearConfirm(false);
-    setReportingMessage(null);
-    setReportSubmittedForId(null);
-    setReportNote('');
-    setReportedMessageIds([]);
-    setHiddenMessageIds([]);
-    setChatStatus('idle');
-  };
-
-  const reportReasonOptions: Array<{ key: ReportReasonKey; label: string }> = [
-    { key: 'inaccurate', label: t.chatbot.reportReasonInaccurate },
-    { key: 'inappropriate', label: t.chatbot.reportReasonInappropriate },
-    { key: 'unsafe_for_students', label: t.chatbot.reportReasonUnsafe },
-    { key: 'other', label: t.chatbot.reportReasonOther },
-  ];
-
-  const handleOpenReport = (msg: ChatMessage) => {
-    setReportingMessage(msg);
-    setReportReason('inaccurate');
-    setReportNote('');
-    setReportSubmittedForId(null);
-  };
-
-  const handleCloseReport = () => {
-    setReportingMessage(null);
-    setReportNote('');
-    setReportSubmittedForId(null);
-  };
-
-  const handleHideMessage = (messageId: string) => {
-    setHiddenMessageIds((prev) => (prev.includes(messageId) ? prev : [...prev, messageId]));
-  };
-
-  const handleUnhideMessage = (messageId: string) => {
-    setHiddenMessageIds((prev) => prev.filter((id) => id !== messageId));
-  };
-
-  const handleSubmitReport = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!reportingMessage) return;
-
-    const record: AiReportRecord = {
-      id: 'rep_' + Date.now(),
-      messageId: reportingMessage.id,
-      reason: reportReason,
-      note: reportNote.trim() || undefined,
-      messageExcerpt: reportingMessage.text.slice(0, 240),
-      language,
-      reportedAt: new Date().toISOString(),
-    };
-
-    try {
-      const raw = localStorage.getItem(AI_REPORTS_STORAGE_KEY);
-      const existing: AiReportRecord[] = raw ? JSON.parse(raw) : [];
-      const next = Array.isArray(existing) ? [...existing, record].slice(-100) : [record];
-      localStorage.setItem(AI_REPORTS_STORAGE_KEY, JSON.stringify(next));
-    } catch (storageErr) {
-      console.warn('[CHAM AI] Unable to persist report locally:', storageErr);
-    }
-
-    setReportedMessageIds((prev) =>
-      prev.includes(reportingMessage.id) ? prev : [...prev, reportingMessage.id]
-    );
-    setReportSubmittedForId(reportingMessage.id);
-  };
+    setStage('pick_career');
+  }, [callCoachApi, selectedCareerId]);
 
   useEffect(() => {
-    if (!reportingMessage) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        handleCloseReport();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [reportingMessage]);
+    if (isOpen && !initializedRef.current) {
+      initializedRef.current = true;
+      startPromiseRef.current = loadStart();
+    }
+  }, [isOpen, loadStart]);
 
-  // Keyboard shortcut handler
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-      e.preventDefault();
-      handleSendMessage();
+  useEffect(() => {
+    if (isOpen && initialPrompt && initializedRef.current) {
+      const q = initialPrompt.trim();
+      onClearInitialPrompt?.();
+      if (q) {
+        void (async () => {
+          if (startPromiseRef.current) {
+            await startPromiseRef.current;
+          }
+          appendMessage({ sender: 'user', text: q });
+          const data = await callCoachApi({ action: 'ask', question: q.slice(0, 500) });
+          if (data) {
+            appendMessage({
+              sender: 'lumi',
+              text: data.message,
+              mode: data.mode === 'gemini' ? 'gemini' : 'rules',
+            });
+            if (Array.isArray(data.suggestedQuestions)) {
+              setSuggestedQuestions(data.suggestedQuestions);
+            }
+          }
+        })();
+      }
+    }
+  }, [appendMessage, callCoachApi, initialPrompt, isOpen, onClearInitialPrompt]);
+
+  useEffect(() => {
+    if (isOpen) {
+      scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [isOpen, messages, stage, isLoading]);
+
+  const handleStartIntake = async () => {
+    if (!selectedCareerId) return;
+    const careerTitle = options.careers.find((c) => c.id === selectedCareerId)?.title || selectedCareerId;
+    appendMessage({
+      sender: 'user',
+      text: `Mình muốn tìm hiểu nghề "${careerTitle}".`,
+    });
+    const data = await callCoachApi({
+      action: 'intake',
+      careerId: selectedCareerId,
+      motiveIndex,
+      barrierIndex,
+    });
+    if (!data) return;
+    appendMessage({
+      sender: 'lumi',
+      text: data.message,
+      mode: data.mode === 'gemini' ? 'gemini' : 'rules',
+      tag: data.simulationTag || 'Tình huống mô phỏng',
+    });
+    setStage('intake_ready');
+  };
+
+  const handleOpenTask = async (targetCareerId?: string) => {
+    const cId = targetCareerId || selectedCareerId || options.careers[0]?.id;
+    if (!cId) return;
+    setSelectedCareerId(cId);
+    const data = await callCoachApi({ action: 'task', careerId: cId });
+    if (!data) return;
+    setActiveTask({
+      career: data.career,
+      taskTitle: data.taskTitle,
+      message: data.message,
+      choices: data.choices || [],
+      feelings: data.options?.feelings || options.feelings,
+    });
+    setChoiceIndex(null);
+    setFeelingIndex(null);
+    setStage('task');
+  };
+
+  const handleSubmitTask = async () => {
+    if (!activeTask || choiceIndex === null || feelingIndex === null) return;
+    appendMessage({
+      sender: 'user',
+      text: `Trong ${activeTask.career.title}, mình chọn: "${activeTask.choices[choiceIndex]}" (Cảm nhận: ${activeTask.feelings[feelingIndex]}).`,
+    });
+    const data = await callCoachApi({
+      action: 'submit',
+      careerId: activeTask.career.id,
+      choiceIndex,
+      reflectionIndex: feelingIndex,
+    });
+    if (!data) return;
+    appendMessage({
+      sender: 'lumi',
+      text: data.feedback || data.message,
+      mode: data.mode === 'gemini' ? 'gemini' : 'rules',
+      tag: data.simulationTag || 'Tình huống mô phỏng',
+    });
+    setSuggestedNextCareers(data.suggestedNextCareers || []);
+    setStage('submitted');
+  };
+
+  const handleCompare = async () => {
+    appendMessage({ sender: 'user', text: 'So sánh giúp mình các tình huống mình vừa thử.' });
+    const data = await callCoachApi({ action: 'compare' });
+    if (!data) return;
+    setCompareCards(data.cards || []);
+    appendMessage({
+      sender: 'lumi',
+      text: data.advice || data.message,
+      mode: data.mode === 'gemini' ? 'gemini' : 'rules',
+    });
+    setStage('compare');
+  };
+
+  const handlePrepareVisit = async (careerId?: string) => {
+    const cId = careerId || activeTask?.career.id || selectedCareerId || options.careers[0]?.id;
+    const data = await callCoachApi({ action: 'visit', careerId: cId });
+    if (!data) return;
+    setVisitData({
+      career: data.career,
+      checklist: data.checklist || [],
+      questions: data.questions || [],
+      canOpenEnterpriseTab: Boolean(data.canOpenEnterpriseTab),
+    });
+    appendMessage({
+      sender: 'lumi',
+      text: data.message,
+      mode: data.mode === 'gemini' ? 'gemini' : 'rules',
+    });
+    setStage('visit');
+  };
+
+  const handleAskQuestion = async (rawText?: string) => {
+    const q = (rawText ?? questionInput).trim();
+    if (!q || isLoading) return;
+    if (q.length > 500) {
+      setErrorMsg('Câu hỏi tối đa 500 ký tự để đảm bảo phản hồi nhanh gọn nhé.');
+      return;
+    }
+    if (!rawText) setQuestionInput('');
+    appendMessage({ sender: 'user', text: q });
+    const data = await callCoachApi({ action: 'ask', question: q });
+    if (!data) return;
+    appendMessage({
+      sender: 'lumi',
+      text: data.message,
+      mode: data.mode === 'gemini' ? 'gemini' : 'rules',
+    });
+    if (Array.isArray(data.suggestedQuestions)) {
+      setSuggestedQuestions(data.suggestedQuestions);
     }
   };
 
-  // Markdown Parser for structured rendering
-  const renderFormattedMessage = (content: string, isStreamingThisMessage?: boolean) => {
-    if (!content) {
-      if (isStreamingThisMessage) {
-        return (
-          <span className="inline-flex items-center gap-1.5 text-xs text-teal-700 animate-pulse">
-            <span className="w-2 h-2 rounded-full bg-teal-500 animate-ping" />
-            <span>{language === 'vi' ? 'Đang phản hồi từng chữ...' : 'Streaming response...'}</span>
-          </span>
-        );
-      }
-      return null;
+  const handleClearDeviceJournal = () => {
+    try {
+      localStorage.removeItem(storageKey);
+    } catch {
+      // ignore
     }
-
-    const lines = content.split('\n');
-    const elements: React.ReactNode[] = [];
-    let tableBuffer: string[] = [];
-
-    const flushTable = () => {
-      if (tableBuffer.length === 0) return;
-      const rows = tableBuffer
-        .filter((l) => !l.includes('---'))
-        .map((l) =>
-          l
-            .split('|')
-            .filter((_, idx, arr) => idx > 0 && idx < arr.length - 1)
-            .map((c) => c.trim())
-        );
-
-      if (rows.length > 0) {
-        const headerRow = rows[0];
-        const bodyRows = rows.slice(1);
-
-        elements.push(
-          <div key={'tbl_' + elements.length} className="overflow-x-auto my-3 rounded-xl border border-teal-200/90 shadow-2xs">
-            <table className="w-full text-xs text-left border-collapse">
-              <thead>
-                <tr className="bg-teal-100/80 text-teal-950 font-bold border-b border-teal-200">
-                  {headerRow.map((th, i) => (
-                    <th key={i} className="p-2 sm:p-2.5 whitespace-nowrap bg-teal-200/50">
-                      {parseInlineStyles(th)}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-teal-100 bg-white">
-                {bodyRows.map((row, rIdx) => (
-                  <tr key={rIdx} className={rIdx % 2 === 1 ? 'bg-teal-50/40' : 'bg-white'}>
-                    {row.map((cell, cIdx) => (
-                      <td key={cIdx} className="p-2 sm:p-2.5 text-slate-700 align-top">
-                        {parseInlineStyles(cell)}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        );
-      }
-      tableBuffer = [];
+    const clean: CoachProgress = {
+      version: 1,
+      updatedAt: new Date().toISOString(),
+      intake: null,
+      completedCareers: [],
     };
+    setProgress(clean);
+    onSyncCoachProgress?.(null);
+    setActiveTask(null);
+    setCompareCards([]);
+    setVisitData(null);
+    setSuggestedNextCareers([]);
+    setChoiceIndex(null);
+    setFeelingIndex(null);
+    initializedRef.current = false;
+    void loadStart();
+  };
 
-    lines.forEach((line, idx) => {
-      const trimmed = line.trim();
+  const handleSubmitReport = (hideMessage: boolean) => {
+    if (!reportingMsg) return;
+    const rec: AiReportRecord = {
+      id: `rep_${Date.now()}`,
+      messageId: reportingMsg.id,
+      reason: reportReason,
+      note: reportNote.trim() || undefined,
+      messageExcerpt: reportingMsg.text.slice(0, 200),
+      reportedAt: new Date().toISOString(),
+    };
+    try {
+      const existing = JSON.parse(localStorage.getItem(AI_REPORTS_STORAGE_KEY) || '[]');
+      const next = Array.isArray(existing) ? [rec, ...existing].slice(0, 50) : [rec];
+      localStorage.setItem(AI_REPORTS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+    setReportedMap((prev) => ({ ...prev, [reportingMsg.id]: true }));
+    if (hideMessage) {
+      setHiddenMap((prev) => ({ ...prev, [reportingMsg.id]: true }));
+    }
+    setReportingMsg(null);
+    setReportNote('');
+    setReportBanner(t.chatbot.reportSuccessTitle);
+    setTimeout(() => setReportBanner(null), 3500);
+  };
 
-      if (trimmed.startsWith('|') && trimmed.endsWith('|')) {
-        tableBuffer.push(trimmed);
-      } else {
-        flushTable();
-
-        // Detect curated database fallback banner
-        if (trimmed.includes('[Thông tin từ kho nghề') || trimmed.includes('[Verified CHẠM VIỆC Database')) {
-          elements.push(
-            <div key={'curated_' + idx} className="my-2 p-2.5 rounded-xl bg-teal-50 border border-teal-300 text-teal-900 text-xs font-bold flex items-center gap-2">
-              <BookOpen className="w-4 h-4 text-teal-600 shrink-0" />
-              <span>
-                {language === 'vi'
-                  ? 'Dữ liệu đối chiếu từ Kho Nghề & Điểm Tuyển Sinh CHẠM VIỆC'
-                  : 'Verified Data from CHẠM VIỆC Career & Admissions Repository'}
-              </span>
-            </div>
-          );
-        } else if (!trimmed) {
-          elements.push(<div key={'sp_' + idx} className="h-2" />);
-        } else if (trimmed.startsWith('### ')) {
-          elements.push(
-            <h4 key={'h_' + idx} className="font-bold text-teal-950 text-sm mt-3 mb-1 flex items-center gap-1.5 border-b border-teal-100 pb-1">
-              <span className="w-2 h-2 rounded-full bg-teal-600 inline-block"></span>
-              {parseInlineStyles(trimmed.slice(4))}
-            </h4>
-          );
-        } else if (trimmed.startsWith('## ')) {
-          elements.push(
-            <h3 key={'h2_' + idx} className="font-extrabold text-teal-900 text-sm mt-3 mb-1.5">
-              {parseInlineStyles(trimmed.slice(3))}
-            </h3>
-          );
-        } else if (trimmed.startsWith('- ') || trimmed.startsWith('* ') || trimmed.startsWith('• ')) {
-          const bulletText = trimmed.replace(/^[-*•]\s+/, '');
-          elements.push(
-            <div key={'li_' + idx} className="flex items-start gap-2 pl-1.5 my-1 text-slate-800">
-              <span className="text-teal-600 font-bold text-sm leading-none shrink-0 mt-0.5">•</span>
-              <div className="flex-1 leading-relaxed">{parseInlineStyles(bulletText)}</div>
-            </div>
-          );
-        } else if (/^\d+\.\s+/.test(trimmed)) {
-          const numMatch = trimmed.match(/^(\d+)\.\s+(.*)$/);
-          elements.push(
-            <div key={'num_' + idx} className="flex items-start gap-2 pl-1.5 my-1 text-slate-800">
-              <span className="font-bold text-teal-700 text-xs shrink-0 mt-0.5">{numMatch ? numMatch[1] + '.' : '•'}</span>
-              <div className="flex-1 leading-relaxed">{parseInlineStyles(numMatch ? numMatch[2] : trimmed)}</div>
-            </div>
-          );
-        } else {
-          elements.push(
-            <p key={'p_' + idx} className="text-slate-800 leading-relaxed my-1">
-              {parseInlineStyles(trimmed)}
-            </p>
-          );
-        }
-      }
-    });
-
-    flushTable();
-
+  if (!isOpen) {
     return (
-      <div className="space-y-0.5">
-        {elements}
-        {isStreamingThisMessage && (
-          <span className="inline-block w-1.5 h-3.5 bg-teal-600 ml-1 animate-pulse align-middle" />
-        )}
-      </div>
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={
+          language === 'vi'
+            ? 'Mở Đom đóm LUMI — Chuyên gia hướng nghiệp đom đóm'
+            : 'Open Firefly LUMI — AI Career Guide'
+        }
+        className="chat-launcher cv-ai-fab fixed bottom-[calc(84px+env(safe-area-inset-bottom))] right-4 md:bottom-6 md:right-6 z-40"
+      >
+        <span className="cv-ai-fab__logo">
+          {!avatarBroken ? (
+            <img
+              src="/avatar-lumi.webp"
+              alt="Đom đóm LUMI"
+              width={40}
+              height={40}
+              onError={() => setAvatarBroken(true)}
+            />
+          ) : (
+            <Sparkles className="w-5 h-5 text-[#0E3A38]" />
+          )}
+          <span className="cv-ai-fab__dot" aria-hidden="true" />
+        </span>
+        <span className="flex flex-col items-start text-left leading-tight">
+          <span className="cv-ai-fab__label">
+            {language === 'vi' ? 'Đom đóm LUMI' : 'Firefly LUMI'}
+          </span>
+          <span className="hidden sm:block text-[11px] font-medium text-[#DFF2EC]">
+            {language === 'vi' ? 'Hướng nghiệp AI' : 'AI Career Guide'}
+          </span>
+        </span>
+        <Sparkles className="w-4 h-4 text-[#E9B949]" aria-hidden="true" />
+      </button>
     );
-  };
+  }
 
-  const parseInlineStyles = (str: string) => {
-    const parts = str.split(/(\*\*.*?\*\*|\*.*?\*)/g);
-    return parts.map((part, i) => {
-      if (part.startsWith('**') && part.endsWith('**')) {
-        return (
-          <strong key={i} className="font-bold text-slate-950">
-            {part.slice(2, -2)}
-          </strong>
-        );
-      }
-      if (part.startsWith('*') && part.endsWith('*')) {
-        return (
-          <em key={i} className="italic text-slate-600">
-            {part.slice(1, -1)}
-          </em>
-        );
-      }
-      return part;
-    });
-  };
-
-  const isBusy = chatStatus === 'sending' || chatStatus === 'streaming';
+  const completedCount = progress.completedCareers.length;
+  const canCompare = completedCount >= 2;
 
   return (
-    <>
-      {/* FLOATING TRIGGER BUTTON */}
-      {!isOpen && (
-        <button
-          onClick={onOpen}
-          aria-label={language === "vi" ? "Mở CHẠM AI Trợ lý hướng nghiệp" : "Open CHẠM AI Career Assistant"}
-          className="chat-launcher cv-ai-fab fixed bottom-[calc(84px+env(safe-area-inset-bottom))] right-4 md:bottom-6 md:right-6 z-40"
-        >
-          <span className="cv-ai-fab__logo">
-            <img src="/logo.png" alt="" width={32} height={32} />
-            <span className="cv-ai-fab__dot" aria-hidden="true" />
-          </span>
-          <span className="cv-ai-fab__label">CHẠM AI</span>
-          <Sparkles className="w-4 h-4 text-amber-200" aria-hidden="true" />
-        </button>
+    <section
+      role="dialog"
+      aria-label="LUMI — Chuyên gia hướng nghiệp đom đóm"
+      className={`chat-panel fixed z-50 flex flex-col overflow-hidden bg-[#F9FCFB] border border-[#0E3A38]/15 shadow-2xl transition-all duration-200 ${
+        isExpanded
+          ? 'inset-2 md:inset-6 rounded-2xl'
+          : 'inset-x-2 bottom-2 top-12 sm:inset-auto sm:bottom-6 sm:right-6 sm:w-[440px] sm:h-[640px] sm:max-h-[88vh] rounded-2xl'
+      }`}
+    >
+      {/* Header (#0E3A38 deep teal + #E9B949 firefly gold) */}
+      <header className="bg-[#0E3A38] text-white px-4 py-3 shrink-0">
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="relative w-11 h-11 rounded-full bg-[#DFF2EC] border-2 border-[#E9B949] shrink-0 overflow-hidden grid place-items-center">
+              {!avatarBroken ? (
+                <img
+                  src="/avatar-lumi.webp"
+                  alt="LUMI — Chuyên gia hướng nghiệp đom đóm"
+                  className="w-full h-full object-cover"
+                  onError={() => setAvatarBroken(true)}
+                />
+              ) : (
+                <Sparkles className="w-5 h-5 text-[#0E3A38]" />
+              )}
+              <span
+                className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#37D67A] border-2 border-[#0E3A38]"
+                aria-hidden="true"
+              />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-sm font-bold text-[#FFF8E6] truncate">
+                LUMI — Chuyên gia hướng nghiệp đom đóm
+              </h2>
+              <p className="text-[11px] text-[#DFF2EC] truncate">
+                {language === 'vi'
+                  ? `Đom đóm thắp sáng đường đi • Đã thử ${completedCount} tình huống`
+                  : `Firefly guidance • ${completedCount} simulations completed`}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsExpanded((v) => !v)}
+              aria-label={isExpanded ? 'Thu gọn' : 'Mở rộng'}
+              className="w-9 h-9 rounded-lg flex items-center justify-center text-[#DFF2EC] hover:bg-white/10"
+            >
+              {isExpanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t.common.close}
+              className="w-9 h-9 rounded-lg flex items-center justify-center text-[#DFF2EC] hover:bg-white/10"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Mode toggle (default OFF) & clear device journal */}
+        <div className="mt-2.5 pt-2 border-t border-white/15 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/10 text-[#E9B949] font-semibold">
+              <Sparkles className="w-3 h-3" />
+              {lastMode === 'gemini' ? 'Tư vấn bởi Gemini' : 'Tư vấn theo kịch bản'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={useGemini}
+              onClick={() => setUseGemini((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-medium transition ${
+                useGemini
+                  ? 'bg-[#E9B949] text-[#102A29] border-[#E9B949]'
+                  : 'bg-white/10 text-white border-white/25 hover:bg-white/15'
+              }`}
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${useGemini ? 'bg-[#0E3A38]' : 'bg-[#DFF2EC]/60'}`}
+              />
+              <span>Dùng Gemini để tư vấn</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleClearDeviceJournal}
+              title="Xóa nhật ký trên thiết bị này"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white/10 hover:bg-white/20 text-[#DFF2EC] font-medium"
+            >
+              <Trash2 className="w-3 h-3" />
+              <span>Xóa nhật ký trên thiết bị này</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Role & Safety Disclaimer Banner */}
+      <div className="bg-[#FFF8E6] border-b border-[#E9B949]/40 px-3.5 py-2 flex items-start gap-2 text-[11px] text-[#102A29] leading-snug shrink-0">
+        <ShieldCheck className="w-4 h-4 text-[#0E3A38] shrink-0 mt-0.5" />
+        <p>{LUMI_ROLE_DISCLAIMER}</p>
+      </div>
+
+      {fallbackNotice && (
+        <div className="bg-[#DFF2EC] border-b border-[#0E3A38]/15 px-3.5 py-1.5 text-[11px] text-[#0E3A38] shrink-0">
+          {fallbackNotice}
+        </div>
       )}
 
-      {/* CHAT POPUP / DRAWER */}
-      {isOpen && (
-        <div className="chat-panel fixed inset-0 sm:inset-auto sm:bottom-4 sm:right-4 z-50 flex flex-col items-end w-full sm:w-auto animate-in fade-in slide-in-from-bottom-4 duration-200">
-          <div
-            className={`relative bg-(--md-sys-color-surface-container-lowest) sm:rounded-[28px] sm:border sm:border-(--md-sys-color-outline-variant) sm:shadow-(--md-sys-elevation-float) flex flex-col overflow-hidden transition-all duration-300 font-(family-name:--font-body) ${
-              isExpanded
-                ? 'w-full sm:w-[720px] h-dvh sm:h-[820px] sm:max-h-[95dvh]'
-                : 'w-full sm:w-[460px] h-dvh sm:h-[640px] sm:max-h-[90dvh]'
-            }`}
-          >
-            {/* Header */}
-            <div className="bg-(--md-sys-color-ink) text-white px-3 pb-3 pt-[calc(12px+env(safe-area-inset-top))] sm:pt-3.5 sm:px-4 flex items-center justify-between gap-2 shrink-0">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-10 h-10 rounded-2xl bg-white p-1 flex items-center justify-center shrink-0">
-                  <img src="/logo.png" alt="" aria-hidden="true" className="w-full h-full object-contain" />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <h3 className="cv-font-display font-bold text-base leading-snug text-white">
-                      CHẠM AI
-                    </h3>
-                    <span className="text-[11px] font-semibold bg-(--cv-amber-container) text-(--cv-on-amber-container) px-2 py-0.5 rounded-full leading-snug">
-                      {language === "vi" ? "Người bạn đồng hành" : "Career Companion"}
-                    </span>
-                    {chatStatus === 'streaming' && (
-                      <span className="text-[11px] font-medium text-teal-100 bg-white/15 px-2 py-0.5 rounded-full leading-snug">
-                        {language === "vi" ? "Đang truyền dữ liệu..." : "Streaming response..."}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs leading-snug text-white/80 truncate">
-                    {language === "vi" ? "Dữ liệu tuyển sinh chính thức • Hiểu năng lực cá nhân" : "Verified Admissions Data • Self-Insight"}
-                  </p>
-                </div>
-              </div>
+      {reportBanner && (
+        <div className="bg-emerald-50 border-b border-emerald-200 px-3.5 py-1.5 text-[11px] text-emerald-900 font-medium shrink-0">
+          {reportBanner}
+        </div>
+      )}
 
-              <div className="flex items-center gap-0.5 text-white shrink-0">
-                {/* Clear chat button */}
-                <button
-                  onClick={() => setShowClearConfirm(true)}
-                  className="w-11 h-11 grid place-items-center rounded-full hover:bg-white/15 active:bg-white/20 transition-colors"
-                  title={language === "vi" ? "Xóa cuộc trò chuyện để bắt đầu lại" : "Reset conversation"}
-                  aria-label="Xóa cuộc trò chuyện"
-                >
-                  <RotateCcw className="w-5 h-5" />
-                </button>
-
-                {/* Expand / Minimize toggle button */}
-                <button
-                  onClick={() => setIsExpanded(!isExpanded)}
-                  className="w-11 h-11 hidden sm:grid place-items-center rounded-full hover:bg-white/15 active:bg-white/20 transition-colors"
-                  title={isExpanded ? (language === "vi" ? "Thu nhỏ" : "Minimize") : (language === "vi" ? "Mở rộng" : "Expand")}
-                  aria-label="Thu nhỏ hoặc mở rộng khung chat"
-                >
-                  {isExpanded ? <Minimize2 className="w-5 h-5" /> : <Maximize2 className="w-5 h-5" />}
-                </button>
-
-                {/* Close button */}
-                <button
-                  onClick={onClose}
-                  className="w-11 h-11 grid place-items-center rounded-full hover:bg-white/15 active:bg-white/20 transition-colors"
-                  title={language === "vi" ? "Đóng cửa sổ chat" : "Close chat"}
-                  aria-label="Đóng cửa sổ chat"
-                >
-                  <X className="w-6 h-6" />
-                </button>
-              </div>
-            </div>
-
-            {/* Clear conversation confirmation banner */}
-            {showClearConfirm && (
-              <div className="bg-(--cv-amber-container) border-b border-(--md-sys-color-outline-variant) px-3.5 py-3 text-sm text-(--cv-on-amber-container) flex flex-wrap items-center justify-between gap-2 shrink-0 animate-in fade-in">
-                <div className="flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 text-(--cv-amber) shrink-0" />
-                  <span>{language === "vi" ? "Xóa toàn bộ tin nhắn trò chuyện hiện tại?" : "Clear all current chat messages?"}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => setShowClearConfirm(false)}
-                    className="min-h-11 px-4 rounded-full bg-white text-(--md-sys-color-on-surface) text-xs font-semibold border border-(--md-sys-color-outline-variant) cursor-pointer"
-                  >
-                    {language === "vi" ? "Hủy" : "Cancel"}
-                  </button>
-                  <button
-                    onClick={handleClearConversation}
-                    className="min-h-11 px-4 rounded-full bg-(--md-sys-color-primary) text-white text-xs font-bold cursor-pointer"
-                  >
-                    {language === "vi" ? "Xác nhận" : "Confirm"}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* AI-Generated Content Disclaimer Banner */}
+      {/* Main Scroll Area */}
+      <div className="flex-1 overflow-y-auto px-3.5 py-3 space-y-3 bg-[#F9FCFB]">
+        {/* Message Feed (strictly plain text) */}
+        {messages.map((msg) => {
+          const isHidden = hiddenMap[msg.id];
+          const isReported = reportedMap[msg.id];
+          return (
             <div
-              role="note"
-              className="bg-(--cv-amber-container) px-3.5 py-2 border-b border-(--md-sys-color-outline-variant) text-xs leading-snug text-(--cv-on-amber-container) flex items-start gap-2 shrink-0"
+              key={msg.id}
+              className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}
             >
-              <Info className="w-4 h-4 text-(--cv-amber) shrink-0 mt-0.5" />
-              <span>{t.chatbot.aiDisclaimer}</span>
+              <div
+                className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed ${
+                  msg.sender === 'user'
+                    ? 'bg-[#0E3A38] text-white rounded-br-sm'
+                    : 'bg-white border border-[#0E3A38]/15 text-[#102A29] rounded-bl-sm shadow-xs'
+                }`}
+              >
+                {msg.sender === 'lumi' && (
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0E3A38]">
+                      <Sparkles className="w-3 h-3 text-[#E9B949]" />
+                      Đom đóm LUMI
+                      {msg.tag ? ` • ${msg.tag}` : ''}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReportingMsg(msg);
+                        setReportReason('inaccurate');
+                      }}
+                      className="inline-flex items-center gap-1 text-[11px] text-[#0E3A38]/70 hover:text-[#0E3A38]"
+                    >
+                      <Flag className="w-3 h-3" />
+                      <span>{isReported ? t.chatbot.reportedBadge : t.chatbot.reportBtn}</span>
+                    </button>
+                  </div>
+                )}
+
+                {isHidden ? (
+                  <div className="flex items-center justify-between gap-2 text-xs italic text-slate-600">
+                    <span>{t.chatbot.reportHiddenNotice}</span>
+                    <button
+                      type="button"
+                      onClick={() => setHiddenMap((prev) => ({ ...prev, [msg.id]: false }))}
+                      className="inline-flex items-center gap-1 font-semibold text-[#0E3A38] underline"
+                    >
+                      <Eye className="w-3 h-3" />
+                      {t.chatbot.reportShowAgain}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="whitespace-pre-wrap break-words">{msg.text}</div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+
+        {/* Guided Interactive Coach Card Stage */}
+        {stage === 'loading' && (
+          <div className="rounded-2xl border border-[#0E3A38]/15 bg-white p-4 flex items-center gap-2 text-xs text-[#0E3A38]">
+            <Loader2 className="w-4 h-4 animate-spin" />
+            <span>Đom đóm LUMI đang chuẩn bị hành trình cho bạn...</span>
+          </div>
+        )}
+
+        {stage === 'pick_career' && options.careers.length > 0 && (
+          <div className="rounded-2xl border border-[#0E3A38]/15 bg-white p-3.5 space-y-3 shadow-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0E3A38]">
+                <Compass className="w-4 h-4 text-[#E9B949]" />
+                Bước 1–2: Chọn nghề để thử tình huống
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-[#DFF2EC] text-[#0E3A38] text-[11px] font-semibold">
+                Tình huống mô phỏng
+              </span>
             </div>
 
-            {/* Chat Messages scroll area */}
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 sm:p-4 space-y-3.5 bg-(--md-sys-color-surface-container-low)">
-              {messages.map((m, idx) => {
-                const isLatestAi = m.sender === 'ai' && idx === messages.length - 1;
-                const isCurrentlyStreaming = isLatestAi && chatStatus === 'streaming';
-                const isReported = reportedMessageIds.includes(m.id);
-                const isHidden = hiddenMessageIds.includes(m.id);
-                const canReport =
-                  m.sender === 'ai' &&
-                  !m.isError &&
-                  !isCurrentlyStreaming &&
-                  m.text.trim().length > 0;
-
+            <div className="space-y-2">
+              {options.careers.map((career) => {
+                const isSelected = selectedCareerId === career.id;
+                const isDone = progress.completedCareers.some((c) => c.careerId === career.id);
                 return (
-                  <div
-                    key={m.id}
-                    className={`flex flex-col ${
-                      m.sender === 'user' ? 'items-end' : 'items-start'
+                  <button
+                    key={career.id}
+                    type="button"
+                    onClick={() => setSelectedCareerId(career.id)}
+                    className={`w-full text-left p-3 rounded-xl border transition flex items-start justify-between gap-2 ${
+                      isSelected
+                        ? 'bg-[#DFF2EC] border-[#0E3A38] text-[#102A29]'
+                        : 'bg-[#F9FCFB] border-[#0E3A38]/15 text-[#102A29] hover:border-[#0E3A38]/40'
                     }`}
                   >
-                    {/* Normal message or hidden placeholder */}
-                    {!m.isError && isHidden && (
-                      <div className="max-w-[92%] sm:max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs bg-(--md-sys-color-surface-container) border border-(--md-sys-color-outline-variant) text-(--md-sys-color-on-surface-variant) flex flex-wrap items-center justify-between gap-2.5">
-                        <span className="inline-flex items-center gap-1.5">
-                          <EyeOff className="w-3.5 h-3.5 shrink-0" />
-                          <span>{t.chatbot.reportHiddenNotice}</span>
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleUnhideMessage(m.id)}
-                          className="min-h-9 text-(--md-sys-color-primary) font-semibold underline inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <Eye className="w-3 h-3" />
-                          <span>{t.chatbot.reportShowAgain}</span>
-                        </button>
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold flex items-center gap-1.5">
+                        <span>{career.title}</span>
+                        {isDone && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
                       </div>
-                    )}
-
-                    {!m.isError && !isHidden && (
-                      <div
-                        className={`max-w-[92%] sm:max-w-[85%] rounded-[20px] px-3.5 py-3 text-sm leading-relaxed ${
-                          m.sender === 'user'
-                            ? 'bg-(--md-sys-color-primary) text-white rounded-br-md font-medium'
-                            : 'bg-white text-(--md-sys-color-on-surface) rounded-bl-md border border-(--md-sys-color-outline-variant)'
-                        }`}
-                      >
-                        {m.sender === 'ai'
-                          ? renderFormattedMessage(m.text, isCurrentlyStreaming)
-                          : m.text}
-                      </div>
-                    )}
-
-                    {/* Error message bubble */}
-                    {m.isError && (
-                      <div className="max-w-[92%] sm:max-w-[85%] rounded-[20px] rounded-bl-md p-3.5 sm:p-4 text-xs bg-(--cv-amber-container) border border-(--md-sys-color-outline-variant) text-(--cv-on-amber-container) space-y-3">
-                        <div className="flex items-start gap-2.5">
-                          <AlertCircle className="w-4 h-4 text-(--cv-amber) shrink-0 mt-0.5" />
-                          <div className="space-y-1">
-                            <p className="font-bold text-sm leading-snug">
-                              {m.errorMessage || (language === 'vi' ? 'AI đang bận, em vui lòng thử lại sau ít phút.' : 'AI is currently busy. Please try again in a few moments.')}
-                            </p>
-                            {m.failedPrompt && (
-                              <div className="text-xs text-(--md-sys-color-on-surface) bg-white/80 p-2 rounded-xl border border-(--md-sys-color-outline-variant) mt-1">
-                                <span className="font-semibold block text-xs text-(--md-sys-color-primary)">
-                                  {language === 'vi' ? 'Câu hỏi của em được giữ nguyên:' : 'Your question was preserved:'}
-                                </span>
-                                <span className="italic line-clamp-3 mt-0.5">"{m.failedPrompt}"</span>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-
-                        {m.canRetry && m.failedPrompt && (
-                          <div className="pt-1 flex flex-wrap items-center gap-2">
-                            <button
-                              onClick={() => handleRetry(m.failedPrompt)}
-                              className="flex items-center gap-1.5 min-h-11 px-4 rounded-full bg-(--md-sys-color-primary) text-white font-bold text-xs active:scale-95 transition-transform cursor-pointer"
-                            >
-                              <RefreshCw className="w-3.5 h-3.5" />
-                              <span>{language === 'vi' ? 'Thử lại ngay' : 'Retry now'}</span>
-                            </button>
-                            <button
-                              onClick={() => handleEditFailedPrompt(m.failedPrompt)}
-                              className="flex items-center gap-1.5 min-h-11 px-4 rounded-full bg-white text-(--md-sys-color-on-surface) font-semibold text-xs border border-(--md-sys-color-outline-variant) transition-colors cursor-pointer"
-                            >
-                              <span>{language === 'vi' ? 'Chỉnh sửa câu hỏi' : 'Edit question'}</span>
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    <div className="flex flex-wrap items-center gap-1.5 mt-1 text-xs text-(--md-sys-color-on-surface-variant) px-1">
-                      <span>{m.timestamp}</span>
-                      {canReport && !isHidden && (
-                        isReported ? (
-                          <>
-                            <span className="inline-flex items-center gap-1 text-(--md-sys-color-on-primary-container) bg-(--md-sys-color-primary-container) px-2 py-1 rounded-full font-medium">
-                              <Check className="w-3.5 h-3.5" />
-                              <span>{t.chatbot.reportedBadge}</span>
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleHideMessage(m.id)}
-                              className="inline-flex items-center gap-1 min-h-9 text-(--md-sys-color-on-surface-variant) px-2.5 rounded-full hover:bg-(--md-sys-color-surface-container-high) transition-colors cursor-pointer"
-                            >
-                              <EyeOff className="w-3 h-3" />
-                              <span>{t.chatbot.reportHideMessage}</span>
-                            </button>
-                          </>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => handleOpenReport(m)}
-                            aria-label={
-                              language === 'vi'
-                                ? 'Báo cáo phản hồi AI này'
-                                : 'Report this AI response'
-                            }
-                            className="inline-flex items-center gap-1 min-h-9 text-(--md-sys-color-on-surface-variant) px-2.5 rounded-full hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer"
-                          >
-                            <Flag className="w-3.5 h-3.5" />
-                            <span>{t.chatbot.reportBtn}</span>
-                          </button>
-                        )
-                      )}
+                      <p className="text-[11px] text-[#102A29]/80 mt-0.5">{career.shortDesc}</p>
                     </div>
-                  </div>
+                  </button>
                 );
               })}
-
-              {/* Sending status when no chunk arrived yet */}
-              {chatStatus === 'sending' && (
-                <div className="flex items-center gap-2.5 px-3.5 py-3 rounded-[20px] bg-white border border-(--md-sys-color-outline-variant) text-xs text-(--md-sys-color-primary) w-fit">
-                  <div className="flex gap-1">
-                    <span className="w-2 h-2 rounded-full bg-teal-600 animate-bounce"></span>
-                    <span className="w-2 h-2 rounded-full bg-teal-500 animate-bounce [animation-delay:0.2s]"></span>
-                    <span className="w-2 h-2 rounded-full bg-amber-500 animate-bounce [animation-delay:0.4s]"></span>
-                  </div>
-                  <span className="font-medium">{loadingStatus}</span>
-                </div>
-              )}
-
-              {chatStatus === 'interrupted' && (
-                <div className="p-3 rounded-2xl bg-(--md-sys-color-surface-container) border border-(--md-sys-color-outline-variant) text-(--md-sys-color-on-surface-variant) text-xs flex items-center justify-between gap-2">
-                  <span>{language === "vi" ? "Đã dừng câu trả lời theo yêu cầu của em." : "Generation paused upon request."}</span>
-                  <button
-                    onClick={() => handleRetry(messages[messages.length - 1]?.text)}
-                    className="min-h-11 text-(--md-sys-color-primary) font-bold hover:underline"
-                  >
-                    {language === "vi" ? "Tiếp tục hỏi →" : "Continue asking →"}
-                  </button>
-                </div>
-              )}
-
-              <div ref={messagesEndRef} />
             </div>
 
-            {/* Quick Prompts Chips */}
-            <div className="px-3 py-2 bg-(--md-sys-color-surface-container-low) border-t border-(--md-sys-color-outline-variant) overflow-x-auto scrollbar-none flex items-center gap-2 shrink-0">
-              <span className="text-xs text-(--md-sys-color-on-surface-variant) font-semibold shrink-0 hidden sm:inline">{language === "vi" ? "Gợi ý câu hỏi:" : "Suggested Questions:"}</span>
-              {quickPrompts.map((btn, idx) => (
+            <div className="space-y-2 pt-1">
+              <label className="block text-[11px] font-semibold text-[#0E3A38]">
+                1. Điều khiến bạn muốn thử nghề này?
+                <select
+                  value={motiveIndex}
+                  onChange={(e) => setMotiveIndex(Number(e.target.value))}
+                  className="mt-1 w-full rounded-xl border border-[#0E3A38]/20 bg-white px-2.5 py-2 text-xs text-[#102A29]"
+                >
+                  {options.motives.map((m, idx) => (
+                    <option key={idx} value={idx}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block text-[11px] font-semibold text-[#0E3A38]">
+                2. Điều bạn còn băn khoăn nhất?
+                <select
+                  value={barrierIndex}
+                  onChange={(e) => setBarrierIndex(Number(e.target.value))}
+                  className="mt-1 w-full rounded-xl border border-[#0E3A38]/20 bg-white px-2.5 py-2 text-xs text-[#102A29]"
+                >
+                  {options.barriers.map((b, idx) => (
+                    <option key={idx} value={idx}>
+                      {b}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={isLoading || !selectedCareerId}
+                onClick={handleStartIntake}
+                className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#0E3A38] text-white text-xs font-bold hover:bg-[#0E3A38]/90 disabled:opacity-50"
+              >
+                <span>Bắt đầu cùng Lumi</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+              {canCompare && (
+                <button
+                  type="button"
+                  disabled={isLoading}
+                  onClick={handleCompare}
+                  className="min-h-[44px] inline-flex items-center justify-center px-3 py-2 rounded-xl bg-[#FFF8E6] border border-[#E9B949] text-[#102A29] text-xs font-bold"
+                >
+                  So sánh {completedCount} nghề đã thử
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {stage === 'intake_ready' && (
+          <div className="rounded-2xl border border-[#E9B949]/60 bg-[#FFF8E6] p-3.5 flex flex-col gap-2.5">
+            <div className="text-xs font-bold text-[#0E3A38]">
+              Bước 3: Sẵn sàng bước vào Tình huống mô phỏng
+            </div>
+            <button
+              type="button"
+              disabled={isLoading}
+              onClick={() => handleOpenTask()}
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#0E3A38] text-white text-xs font-bold hover:bg-[#0E3A38]/90 disabled:opacity-50"
+            >
+              <Sparkles className="w-4 h-4 text-[#E9B949]" />
+              <span>Thử một tình huống</span>
+            </button>
+          </div>
+        )}
+
+        {stage === 'task' && activeTask && (
+          <div className="rounded-2xl border border-[#0E3A38]/20 bg-white p-3.5 space-y-3 shadow-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="px-2.5 py-0.5 rounded-full bg-[#DFF2EC] text-[#0E3A38] text-[11px] font-bold">
+                Tình huống mô phỏng
+              </span>
+              <span className="text-[11px] font-semibold text-[#0E3A38]/75">
+                {activeTask.career.title}
+              </span>
+            </div>
+
+            <h3 className="text-xs font-bold text-[#0E3A38]">{activeTask.taskTitle}</h3>
+            <p className="text-xs leading-relaxed text-[#102A29] bg-[#F9FCFB] p-3 rounded-xl border border-[#0E3A38]/10">
+              {activeTask.message}
+            </p>
+
+            <div className="space-y-2">
+              <div className="text-[11px] font-bold text-[#0E3A38]">
+                Chọn cách xử lý tự nhiên nhất của bạn:
+              </div>
+              {activeTask.choices.map((label, idx) => (
                 <button
                   key={idx}
-                  onClick={() => handleSendMessage(btn.text)}
-                  disabled={isBusy}
-                  className="min-h-10 px-3.5 rounded-full bg-white border border-(--md-sys-color-outline-variant) text-xs font-medium text-(--md-sys-color-on-surface) whitespace-nowrap transition-colors cursor-pointer disabled:opacity-50 active:bg-(--md-sys-color-primary-container)"
+                  type="button"
+                  onClick={() => setChoiceIndex(idx)}
+                  className={`w-full text-left p-3 rounded-xl border text-xs leading-snug transition ${
+                    choiceIndex === idx
+                      ? 'bg-[#DFF2EC] border-[#0E3A38] text-[#102A29] font-semibold'
+                      : 'bg-white border-[#0E3A38]/15 text-[#102A29] hover:border-[#0E3A38]/40'
+                  }`}
                 >
-                  {btn.label}
+                  {label}
                 </button>
               ))}
             </div>
 
-            {/* Input Form with Stop / Send toggle */}
-            <div className="px-3 pt-3 pb-[calc(12px+env(safe-area-inset-bottom))] bg-(--md-sys-color-surface-container-lowest) border-t border-(--md-sys-color-outline-variant) shrink-0">
-              <div className="flex items-end gap-2">
-                <textarea
-                  ref={textareaRef}
-                  rows={1}
-                  value={inputText}
-                  onChange={(e) => setInputText(e.target.value)}
-                  onKeyDown={handleKeyDown}
-                  placeholder={
-                    isBusy
-                      ? (language === 'vi' ? 'AI đang phản hồi... bấm Dừng để ngừng' : 'AI is replying... tap Stop to pause')
-                      : (language === 'vi' ? 'Nhập câu hỏi cho CHẠM AI...' : 'Ask CHẠM AI a question...')
-                  }
-                  disabled={isBusy}
-                  className="flex-1 min-h-12 px-4 py-3 rounded-3xl bg-white border border-(--md-sys-color-outline) text-base sm:text-sm text-(--md-sys-color-on-surface) placeholder:text-(--md-sys-color-on-surface-variant) focus:border-(--md-sys-color-secondary) focus:ring-2 focus:ring-(--md-sys-color-secondary) focus:outline-none resize-none max-h-28 overflow-y-auto leading-relaxed disabled:bg-(--md-sys-color-surface-container)"
-                />
-
-                {isBusy ? (
-                  <button
-                    type="button"
-                    onClick={handleStopGeneration}
-                    aria-label="Dừng phản hồi"
-                    className="px-4 h-12 rounded-full bg-rose-700 hover:bg-rose-800 text-white font-bold text-xs flex items-center gap-1.5 shrink-0 active:scale-95 transition-all cursor-pointer"
-                    title="Dừng phản hồi"
-                  >
-                    <Square className="w-3.5 h-3.5 fill-current" />
-                    <span>{language === "vi" ? "Dừng" : "Stop"}</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => handleSendMessage()}
-                    disabled={!inputText.trim()}
-                    aria-label="Gửi tin nhắn"
-                    className="w-12 h-12 rounded-full bg-(--md-sys-color-primary) disabled:opacity-40 text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer active:scale-95"
-                  >
-                    <Send className="w-5 h-5" />
-                  </button>
-                )}
-              </div>
-              <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-(--md-sys-color-on-surface-variant) px-1">
-                <span className="hidden sm:inline">{language === "vi" ? "Shift + Enter để xuống dòng" : "Shift + Enter for new line"}</span>
-                <span>{language === "vi" ? "CHẠM AI • Đồng hành hướng nghiệp" : "CHẠM AI • Career Companion"}</span>
-              </div>
-            </div>
-
-            {/* AI Response Report Overlay */}
-            {reportingMessage && (
-              <div
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="cham-ai-report-title"
-                onClick={handleCloseReport}
-                className="absolute inset-0 z-20 bg-[rgb(31_27_19/0.42)] flex items-end sm:items-center justify-center p-3 sm:p-4 pb-[calc(12px+env(safe-area-inset-bottom))]"
-              >
-                <div
-                  onClick={(e) => e.stopPropagation()}
-                  className="bg-(--md-sys-color-surface-container-lowest) rounded-[28px] border border-(--md-sys-color-outline-variant) shadow-(--md-sys-elevation-float) w-full max-w-md max-h-[88%] overflow-y-auto p-4 sm:p-5 space-y-3.5"
-                >
-                  <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-(--md-sys-color-outline-variant)">
-                    <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-700 flex items-center justify-center shrink-0">
-                        <Flag className="w-4 h-4" />
-                      </div>
-                      <h4 id="cham-ai-report-title" className="cv-heading text-base">
-                        {t.chatbot.reportModalTitle}
-                      </h4>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleCloseReport}
-                      aria-label={t.common.close}
-                      className="w-11 h-11 -mr-2 -mt-1.5 grid place-items-center rounded-full text-(--md-sys-color-on-surface-variant) hover:bg-(--md-sys-color-surface-container-high) transition-colors cursor-pointer"
-                    >
-                      <X className="w-5 h-5" />
-                    </button>
-                  </div>
-
-                  {reportSubmittedForId === reportingMessage.id ? (
-                    <div className="space-y-4 py-2 text-center">
-                      <div className="w-11 h-11 rounded-full bg-(--md-sys-color-primary-container) text-(--md-sys-color-on-primary-container) flex items-center justify-center mx-auto">
-                        <Check className="w-5 h-5" />
-                      </div>
-                      <p className="text-sm font-bold text-(--md-sys-color-on-surface) leading-relaxed">
-                        {t.chatbot.reportSuccessTitle}
-                      </p>
-                      <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            handleHideMessage(reportingMessage.id);
-                            handleCloseReport();
-                          }}
-                          className="min-h-11 px-4 rounded-full bg-(--md-sys-color-surface-container-high) text-(--md-sys-color-on-surface) font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <EyeOff className="w-3.5 h-3.5" />
-                          <span>{t.chatbot.reportHideMessage}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleCloseReport}
-                          className="min-h-11 px-5 rounded-full bg-(--md-sys-color-primary) text-white font-bold text-xs cursor-pointer"
-                        >
-                          {t.common.close}
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <form onSubmit={handleSubmitReport} className="space-y-3.5 text-sm">
-                      <p className="text-(--md-sys-color-on-surface-variant) leading-relaxed">
-                        {t.chatbot.reportModalSubtitle}
-                      </p>
-
-                      <div className="space-y-2" role="radiogroup" aria-label={t.chatbot.reportModalTitle}>
-                        {reportReasonOptions.map((option) => {
-                          const selected = reportReason === option.key;
-                          return (
-                            <label
-                              key={option.key}
-                              className={`flex items-center gap-2.5 min-h-12 px-3 rounded-2xl border transition-colors cursor-pointer ${
-                                selected
-                                  ? 'bg-(--md-sys-color-primary-container) border-(--md-sys-color-primary) text-(--md-sys-color-on-primary-container) font-semibold'
-                                  : 'bg-(--md-sys-color-surface-container-low) border-(--md-sys-color-outline-variant) text-(--md-sys-color-on-surface)'
-                              }`}
-                            >
-                              <input
-                                type="radio"
-                                name="cham_ai_report_reason"
-                                value={option.key}
-                                checked={selected}
-                                onChange={() => setReportReason(option.key)}
-                                className="accent-(--md-sys-color-primary) w-5 h-5 shrink-0"
-                              />
-                              <span>{option.label}</span>
-                            </label>
-                          );
-                        })}
-                      </div>
-
-                      <div className="space-y-1">
-                        <label
-                          htmlFor="cham-ai-report-note"
-                          className="block font-semibold text-(--md-sys-color-on-surface)"
-                        >
-                          {t.chatbot.reportNoteLabel}
-                        </label>
-                        <textarea
-                          id="cham-ai-report-note"
-                          rows={2}
-                          value={reportNote}
-                          onChange={(e) => setReportNote(e.target.value)}
-                          placeholder={t.chatbot.reportNotePlaceholder}
-                          className="w-full p-3 rounded-2xl border border-(--md-sys-color-outline) text-base sm:text-sm text-(--md-sys-color-on-surface) focus:ring-2 focus:ring-(--md-sys-color-secondary) focus:border-(--md-sys-color-secondary) focus:outline-none resize-none"
-                        />
-                      </div>
-
-                      <div className="flex items-center justify-end gap-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={handleCloseReport}
-                          className="min-h-11 px-4 rounded-full border border-(--md-sys-color-outline) text-(--md-sys-color-on-surface) font-semibold hover:bg-(--md-sys-color-surface-container-low) cursor-pointer"
-                        >
-                          {t.common.cancel}
-                        </button>
-                        <button
-                          type="submit"
-                          className="min-h-11 px-5 rounded-full bg-(--md-sys-color-primary) text-white font-bold cursor-pointer"
-                        >
-                          {t.chatbot.reportSubmit}
-                        </button>
-                      </div>
-                    </form>
-                  )}
+            {choiceIndex !== null && (
+              <div className="space-y-2 pt-1">
+                <div className="text-[11px] font-bold text-[#0E3A38]">
+                  Cảm nhận nhanh của bạn với nhịp độ xử lý này:
                 </div>
+                {activeTask.feelings.map((feeling, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setFeelingIndex(idx)}
+                    className={`w-full text-left px-3 py-2.5 rounded-xl border text-xs transition ${
+                      feelingIndex === idx
+                        ? 'bg-[#FFF8E6] border-[#E9B949] text-[#102A29] font-semibold'
+                        : 'bg-[#F9FCFB] border-[#0E3A38]/15 text-[#102A29]'
+                    }`}
+                  >
+                    {feeling}
+                  </button>
+                ))}
               </div>
             )}
+
+            <button
+              type="button"
+              disabled={isLoading || choiceIndex === null || feelingIndex === null}
+              onClick={handleSubmitTask}
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0E3A38] text-white text-xs font-bold disabled:opacity-45"
+            >
+              <span>Gửi lựa chọn cho Lumi</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {stage === 'submitted' && (
+          <div className="rounded-2xl border border-[#0E3A38]/15 bg-white p-3.5 space-y-2.5">
+            <div className="text-xs font-bold text-[#0E3A38]">
+              Bước tiếp theo trên hành trình Chạm Việc
+            </div>
+
+            {canCompare && (
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={handleCompare}
+                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#E9B949] text-[#102A29] text-xs font-bold"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>So sánh hai trải nghiệm ({completedCount} nghề)</span>
+              </button>
+            )}
+
+            {suggestedNextCareers.slice(0, 2).map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                disabled={isLoading}
+                onClick={() => {
+                  setSelectedCareerId(c.id);
+                  setStage('pick_career');
+                }}
+                className="w-full text-left p-2.5 rounded-xl border border-[#0E3A38]/20 bg-[#DFF2EC]/50 hover:bg-[#DFF2EC] text-xs text-[#0E3A38] font-semibold flex items-center justify-between gap-2"
+              >
+                <span>Thử thêm nghề: {c.title}</span>
+                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+              </button>
+            ))}
+
+            <button
+              type="button"
+              disabled={isLoading}
+              onClick={() => handlePrepareVisit()}
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#0E3A38]/25 bg-white text-[#0E3A38] text-xs font-bold"
+            >
+              <Building2 className="w-4 h-4" />
+              <span>Chuẩn bị câu hỏi gặp doanh nghiệp (Bước 4)</span>
+            </button>
+          </div>
+        )}
+
+        {stage === 'compare' && compareCards.length > 0 && (
+          <div className="space-y-2.5">
+            {compareCards.map((card) => (
+              <div
+                key={card.careerId}
+                className="rounded-2xl border border-[#0E3A38]/20 bg-white p-3 space-y-1 text-xs"
+              >
+                <div className="font-bold text-[#0E3A38]">{card.careerTitle}</div>
+                <div className="text-[11px] text-[#102A29]/80">Đã chọn: {card.chosenOption}</div>
+                <div className="text-[11px] font-semibold text-[#0E3A38] bg-[#FFF8E6] px-2.5 py-1 rounded-lg">
+                  Cảm nhận: {card.feeling}
+                </div>
+              </div>
+            ))}
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => handlePrepareVisit()}
+                className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0E3A38] text-white text-xs font-bold px-3"
+              >
+                <Building2 className="w-4 h-4" />
+                <span>Chuẩn bị gặp doanh nghiệp</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setStage('pick_career')}
+                className="min-h-[44px] inline-flex items-center justify-center gap-1 rounded-xl border border-[#0E3A38]/25 bg-white text-[#0E3A38] text-xs font-bold px-3"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Thử thêm nghề</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {stage === 'visit' && visitData && (
+          <div className="rounded-2xl border border-[#0E3A38]/20 bg-white p-3.5 space-y-3 text-xs">
+            <div className="font-bold text-[#0E3A38] flex items-center gap-1.5">
+              <Building2 className="w-4 h-4 text-[#E9B949]" />
+              <span>Checklist quan sát tại doanh nghiệp — {visitData.career.title}</span>
+            </div>
+            <ul className="list-disc pl-4 space-y-1 text-[11px] text-[#102A29]">
+              {visitData.checklist.map((item, idx) => (
+                <li key={idx}>{item}</li>
+              ))}
+            </ul>
+            <div className="font-bold text-[#0E3A38] pt-1">Câu hỏi gợi ý mang theo:</div>
+            <ul className="list-disc pl-4 space-y-1 text-[11px] text-[#102A29]">
+              {visitData.questions.map((q, idx) => (
+                <li key={idx}>{q}</li>
+              ))}
+            </ul>
+            <div className="flex flex-wrap gap-2 pt-1">
+              {onOpenEnterpriseVisits && (
+                <button
+                  type="button"
+                  onClick={onOpenEnterpriseVisits}
+                  className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0E3A38] text-white text-xs font-bold px-3"
+                >
+                  <span>Mở mục Trải nghiệm doanh nghiệp</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setStage('pick_career')}
+                className="min-h-[44px] inline-flex items-center justify-center gap-1 rounded-xl border border-[#0E3A38]/25 bg-white text-[#0E3A38] text-xs font-bold px-3"
+              >
+                <span>Quay lại chọn nghề</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {errorMsg && (
+          <div
+            role="alert"
+            className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800"
+          >
+            {errorMsg}
+          </div>
+        )}
+
+        <div ref={scrollEndRef} />
+      </div>
+
+      {/* Footer: Suggested Chips + Free Question Bar */}
+      <footer className="border-t border-[#0E3A38]/15 bg-white px-3.5 py-2.5 space-y-2 shrink-0">
+        {stage !== 'pick_career' && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setStage('pick_career')}
+              className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#DFF2EC] text-[#0E3A38] hover:bg-[#DFF2EC]/80"
+            >
+              Chọn nghề thử
+            </button>
+            {canCompare && (
+              <button
+                type="button"
+                onClick={handleCompare}
+                className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#FFF8E6] border border-[#E9B949]/60 text-[#102A29]"
+              >
+                So sánh trải nghiệm
+              </button>
+            )}
+          </div>
+        )}
+
+        {suggestedQuestions.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {suggestedQuestions.slice(0, 2).map((q, idx) => (
+              <button
+                key={idx}
+                type="button"
+                disabled={isLoading}
+                onClick={() => handleAskQuestion(q)}
+                className="text-left text-[11px] px-2.5 py-1 rounded-lg bg-[#F9FCFB] border border-[#0E3A38]/15 text-[#0E3A38] hover:bg-[#DFF2EC]/50 line-clamp-1"
+              >
+                <HelpCircle className="w-3 h-3 inline mr-1 text-[#E9B949]" />
+                {q}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleAskQuestion();
+          }}
+          className="flex items-center gap-2"
+        >
+          <input
+            type="text"
+            value={questionInput}
+            onChange={(e) => setQuestionInput(e.target.value)}
+            maxLength={500}
+            placeholder={
+              language === 'vi'
+                ? 'Hỏi Lumi về ngành nghề, RIASEC, điểm chuẩn...'
+                : 'Ask Lumi about careers, RIASEC, cutoffs...'
+            }
+            className="flex-1 min-w-0 min-h-[44px] rounded-xl border border-[#0E3A38]/20 bg-[#F9FCFB] px-3 text-xs text-[#102A29] focus:outline-none focus:border-[#0E3A38]"
+          />
+          <button
+            type="submit"
+            disabled={isLoading || !questionInput.trim()}
+            aria-label={t.chatbot.send}
+            className="min-w-[44px] min-h-[44px] rounded-xl bg-[#0E3A38] text-white flex items-center justify-center disabled:opacity-45"
+          >
+            {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+          </button>
+        </form>
+      </footer>
+
+      {/* Report Modal */}
+      {reportingMsg && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t.chatbot.reportModalTitle}
+          className="fixed inset-0 z-[60] bg-black/50 flex items-center justify-center p-4"
+        >
+          <div className="bg-white rounded-2xl max-w-md w-full p-5 space-y-3 shadow-xl border border-[#0E3A38]/15">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-[#0E3A38]">{t.chatbot.reportModalTitle}</h3>
+              <button
+                type="button"
+                onClick={() => setReportingMsg(null)}
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-600">{t.chatbot.reportModalSubtitle}</p>
+            <div className="space-y-1.5">
+              {(
+                [
+                  ['inaccurate', t.chatbot.reportReasonInaccurate],
+                  ['inappropriate', t.chatbot.reportReasonInappropriate],
+                  ['unsafe_for_students', t.chatbot.reportReasonUnsafe],
+                  ['other', t.chatbot.reportReasonOther],
+                ] as [ReportReasonKey, string][]
+              ).map(([key, label]) => (
+                <label
+                  key={key}
+                  className="flex items-center gap-2 p-2 rounded-xl border border-slate-200 text-xs cursor-pointer"
+                >
+                  <input
+                    type="radio"
+                    name="lumi-report-reason"
+                    checked={reportReason === key}
+                    onChange={() => setReportReason(key)}
+                  />
+                  <span>{label}</span>
+                </label>
+              ))}
+            </div>
+            <textarea
+              rows={2}
+              value={reportNote}
+              onChange={(e) => setReportNote(e.target.value)}
+              placeholder={t.chatbot.reportNotePlaceholder}
+              className="w-full rounded-xl border border-slate-200 p-2.5 text-xs"
+            />
+            <div className="flex flex-wrap gap-2 justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => handleSubmitReport(false)}
+                className="px-3 py-2 rounded-xl border border-[#0E3A38]/25 text-xs font-semibold text-[#0E3A38]"
+              >
+                {t.chatbot.reportSubmit}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSubmitReport(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#0E3A38] text-white text-xs font-semibold"
+              >
+                <EyeOff className="w-3.5 h-3.5" />
+                <span>{t.chatbot.reportHideMessage}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
-    </>
+    </section>
   );
 };

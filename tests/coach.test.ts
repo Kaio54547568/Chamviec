@@ -218,4 +218,14 @@ test('UI enforces LUMI branding, role disclaimer, default-off Gemini toggle, and
   assert.ok(chatbotSrc.includes('/avatar-lumi.webp'));
   assert.ok(chatbotSrc.includes('LUMI — Chuyên gia hướng nghiệp đom đóm'));
   assert.ok(chatbotSrc.includes('Lumi là trợ lý AI hỗ trợ gợi mở và cung cấp thông tin, không thay thế chuyên viên hướng nghiệp và không quyết định thay học sinh.'));
+
+  const appSrc = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
+  assert.ok(appSrc.includes('Đom đóm LUMI'));
+  assert.ok(appSrc.includes('/avatar-lumi.webp'));
+  assert.equal(appSrc.includes('CHẠM AI'), false);
+
+  const navbarSrc = readFileSync(new URL('../src/components/Navbar.tsx', import.meta.url), 'utf8');
+  assert.ok(navbarSrc.includes('Đom đóm LUMI'));
+  assert.ok(navbarSrc.includes('/avatar-lumi.webp'));
+  assert.equal(navbarSrc.includes('Hỏi CHẠM AI'), false);
 });

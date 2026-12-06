@@ -898,7 +898,7 @@ export const UniversityAdmissionsView: React.FC<UniversityAdmissionsViewProps> =
                           className="cv-btn cv-btn--tonal !min-h-[44px] !px-4 !text-[13px]"
                         >
                           <Sparkles className="w-4 h-4" />
-                          <span>{language === 'vi' ? 'Hỏi CHẠM AI' : 'Ask CHẠM AI'}</span>
+                          <span>{language === 'vi' ? 'Hỏi Lumi' : 'Ask Lumi'}</span>
                         </button>
                       )}
                     </div>
