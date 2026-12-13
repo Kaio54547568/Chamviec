@@ -72,7 +72,7 @@ app.all('/api/ai-reports', aiReportsHandler);
 app.all('/api/account', accountHandler);
 app.all('/api/cloud-state', async (req, res, next) => {
   try {
-    const mod = await import('./api/cloud-state.js');
+    const mod = await import('./src/server/cloudStateHandler.ts');
     return await mod.default(req as any, res as any);
   } catch (err) {
     next(err);

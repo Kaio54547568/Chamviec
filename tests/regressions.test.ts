@@ -4,7 +4,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Navbar } from '../src/components/Navbar.tsx';
 import { EnterprisePartners } from '../src/components/EnterprisePartners.tsx';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { DEFAULT_PROFILE, loadStudentProfile, resetProfile } from '../src/utils/storage.ts';
 import { RIASEC_CODES, RIASEC_MAX_SCORES, hasCompletedRiasec } from '../src/utils/riasec.ts';
 import { generateRecommendations, generateActionPlan } from '../src/utils/recommendation.ts';
@@ -27,7 +27,7 @@ import { getApiBaseUrl, resolveApiUrl } from '../src/utils/apiBase.ts';
 import cloudStateHandler, {
   hashGuestWorkspaceToken,
   setCloudStateDepsForTest,
-} from '../api/cloud-state.ts';
+} from '../src/server/cloudStateHandler.ts';
 
 function memoryStorage() {
   const values = new Map<string, string>();
@@ -191,6 +191,8 @@ test('every Vercel API rewrite points to an existing serverless handler', () => 
   }
   const vercelRaw = readFileSync(new URL('../vercel.json', import.meta.url), 'utf8');
   assert.doesNotMatch(vercelRaw, /assetlinks\.json/);
+  const apiFunctionFiles = readdirSync(new URL('../api', import.meta.url)).filter((f) => f.endsWith('.ts') || f.endsWith('.js'));
+  assert.ok(apiFunctionFiles.length <= 12, `Vercel Hobby limit allows at most 12 api/ functions, found ${apiFunctionFiles.length}`);
 });
 
 test('resolveApiUrl keeps relative /api paths on web and prefixes production URL on Capacitor native', () => {

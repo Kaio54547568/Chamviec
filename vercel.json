@@ -27,7 +27,7 @@
     },
     {
       "source": "/api/cloud-state",
-      "destination": "/api/cloud-state"
+      "destination": "/api/account?action=cloud-state"
     },
     {
       "source": "/api/test-quota",

@@ -1,5 +1,6 @@
 import { database, authenticatedUser, checked, endpoint } from '../src/server/database.ts';
 import { readCatalog, readCatalogPage, CATALOG_PAGE_SIZE } from '../src/server/catalog.ts';
+import { handleCloudStateRequest } from '../src/server/cloudStateHandler.ts';
 
 export type SignupGrade = '10' | '11' | '12' | 'tu_do';
 
@@ -312,6 +313,9 @@ async function syncRegistrationProfile(
 
 export default endpoint(async (req, res) => {
   const action = req.query?.action || 'me';
+  if (action === 'cloud-state') {
+    return handleCloudStateRequest(req, res);
+  }
   const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
 
   if (action === 'delete') {

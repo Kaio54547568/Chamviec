@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { authenticatedUser, checked, database, endpoint } from '../src/server/database.js';
+import { authenticatedUser, checked, database, endpoint } from './database.ts';
 
 interface ResolvedOwner {
   ownerKey: string;
@@ -149,7 +149,7 @@ function sanitizeRoleplayAttempts(raw: any): any[] {
   return out;
 }
 
-export default endpoint(async (req: any, res: any) => {
+export async function handleCloudStateRequest(req: any, res: any) {
   const owner = await resolveOwner(req);
   const db = activeDeps.database();
 
@@ -421,4 +421,6 @@ export default endpoint(async (req: any, res: any) => {
   }
 
   return res.status(405).json({ success: false, message: 'Method not allowed.' });
-});
+}
+
+export default endpoint(handleCloudStateRequest);
