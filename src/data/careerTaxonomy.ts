@@ -413,6 +413,22 @@ for (const item of CAREER_TAXONOMY_GROUPS) {
 
 export const VALID_CAREER_GROUP_IDS = new Set<string>(CAREER_TAXONOMY_GROUPS.map((g) => g.id));
 
+export function replaceCareerTaxonomy(items: CareerGroupTaxonomyItem[]): void {
+  if (!Array.isArray(items) || items.length === 0) return;
+  CAREER_TAXONOMY_GROUPS.splice(0, CAREER_TAXONOMY_GROUPS.length, ...items);
+  GROUP_BY_ID.clear();
+  LEGACY_TO_CANONICAL_GROUP.clear();
+  VALID_CAREER_GROUP_IDS.clear();
+  for (const item of CAREER_TAXONOMY_GROUPS) {
+    GROUP_BY_ID.set(item.id, item);
+    LEGACY_TO_CANONICAL_GROUP.set(item.id, item.id);
+    VALID_CAREER_GROUP_IDS.add(item.id);
+    for (const legacyId of item.legacyGroupIds ?? []) {
+      LEGACY_TO_CANONICAL_GROUP.set(legacyId, item.id);
+    }
+  }
+}
+
 /**
  * Resolves a career group ID or legacy UI filter ID to a canonical editorial group ID.
  * Returns null if unrecognized (never silently coerces unknown groups to an unrelated category).

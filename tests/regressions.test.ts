@@ -24,6 +24,10 @@ import chamAiStreamHandler from '../api/cham-ai-stream.ts';
 import { enterpriseAdminHandler, grantCreditHandler, eieHandler } from '../src/server/supplementalApi.ts';
 import { setPersistentHandlersDepsForTest } from '../src/server/persistentHandlers.ts';
 import { getApiBaseUrl, resolveApiUrl } from '../src/utils/apiBase.ts';
+import cloudStateHandler, {
+  hashGuestWorkspaceToken,
+  setCloudStateDepsForTest,
+} from '../api/cloud-state.ts';
 
 function memoryStorage() {
   const values = new Map<string, string>();
@@ -607,5 +611,205 @@ test('signup and resend-otp handle identities: [], silent 200 confirmed resend, 
   } finally {
     console.warn = origWarn;
     setAccountDbFactoryForTest(null);
+  }
+});
+
+test('/api/cloud-state enforces guest token SHA-256 isolation, CORS headers, full web state round-trip, and server-authoritative survey scores for users', async () => {
+  const store = new Map<string, any[]>();
+  const keyCols: Record<string, string[]> = {
+    cloud_workspaces: ['owner_key'],
+    profiles: ['user_id'],
+    lab_completions: ['owner_key', 'lab_id'],
+    roleplay_attempts: ['owner_key', 'task_id'],
+    survey_attempts: ['user_id', 'attempt_number'],
+  };
+
+  function makeMockDb() {
+    return {
+      from(table: string) {
+        if (!store.has(table)) store.set(table, []);
+        const filters: Array<{ col: string; val: any }> = [];
+        let orderCol: string | null = null;
+        let orderAsc = true;
+        let limitN: number | null = null;
+        let pendingOp: 'select' | 'upsert' | 'delete' = 'select';
+        let upsertRows: any[] = [];
+        let upsertConflict: string | undefined;
+
+        const exec = () => {
+          const rows = store.get(table)!;
+          if (pendingOp === 'upsert') {
+            const cols = upsertConflict ? upsertConflict.split(',').map((s) => s.trim()) : keyCols[table] || ['id'];
+            for (const row of upsertRows) {
+              const idx = rows.findIndex((r) => cols.every((c) => r[c] === row[c]));
+              if (idx >= 0) rows[idx] = { ...rows[idx], ...row };
+              else rows.push({ ...row });
+            }
+            return { data: upsertRows, error: null };
+          }
+          if (pendingOp === 'delete') {
+            const kept = rows.filter((r) => !filters.every((f) => r[f.col] === f.val));
+            store.set(table, kept);
+            return { data: [], error: null };
+          }
+          let filtered = rows.filter((r) => filters.every((f) => r[f.col] === f.val));
+          if (orderCol) {
+            filtered = [...filtered].sort((a, b) =>
+              orderAsc
+                ? String(a[orderCol!] ?? '').localeCompare(String(b[orderCol!] ?? ''))
+                : String(b[orderCol!] ?? '').localeCompare(String(a[orderCol!] ?? '')),
+            );
+          }
+          if (limitN !== null) filtered = filtered.slice(0, limitN);
+          return { data: filtered, error: null };
+        };
+
+        const query: any = {
+          select() {
+            pendingOp = 'select';
+            return query;
+          },
+          upsert(payload: any, opts?: { onConflict?: string }) {
+            pendingOp = 'upsert';
+            upsertRows = Array.isArray(payload) ? payload : [payload];
+            upsertConflict = opts?.onConflict;
+            return query;
+          },
+          delete() {
+            pendingOp = 'delete';
+            return query;
+          },
+          eq(col: string, val: any) {
+            filters.push({ col, val });
+            return query;
+          },
+          order(col: string, opts?: { ascending?: boolean }) {
+            orderCol = col;
+            orderAsc = opts?.ascending !== false;
+            return query;
+          },
+          limit(n: number) {
+            limitN = n;
+            return query;
+          },
+          async maybeSingle() {
+            const res = exec();
+            return { data: Array.isArray(res.data) ? res.data[0] ?? null : null, error: null };
+          },
+          then(resolve: any, reject: any) {
+            return Promise.resolve(exec()).then(resolve, reject);
+          },
+        };
+        return query;
+      },
+    };
+  }
+
+  store.set('survey_attempts', [
+    {
+      user_id: 'user-cloud-1',
+      attempt_number: 1,
+      scores: { R: 18, I: 16, A: 8, S: 10, E: 11, C: 12 },
+    },
+  ]);
+
+  setCloudStateDepsForTest({
+    database: (() => makeMockDb()) as any,
+    authenticatedUser: async () => ({
+      id: 'user-cloud-1',
+      email: 'student@chamviec.vn',
+      role: 'user',
+    }) as any,
+  });
+
+  try {
+    // 1. OPTIONS includes X-Cloud-Workspace-Token in CORS Allow-Headers
+    const optRes = response();
+    await cloudStateHandler({ method: 'OPTIONS', headers: { origin: 'https://chamviec.vercel.app' } }, optRes);
+    assert.equal(optRes.statusCode, 204);
+    assert.match(optRes.headers['Access-Control-Allow-Headers'] || '', /X-Cloud-Workspace-Token/);
+
+    // 2. Missing/invalid guest token returns 400
+    const badRes = response();
+    await cloudStateHandler({ method: 'GET', headers: { 'x-cloud-workspace-token': 'short' } }, badRes);
+    assert.equal(badRes.statusCode, 400);
+
+    // 3. Guest PUT -> GET -> DELETE stores state under SHA-256 hashed owner_key
+    const guestToken = 'guest_tok_ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789';
+    const expectedOwnerKey = `guest:${hashGuestWorkspaceToken(guestToken)}`;
+
+    const putGuestRes = response();
+    await cloudStateHandler(
+      {
+        method: 'PUT',
+        headers: { 'x-cloud-workspace-token': guestToken },
+        body: {
+          profile: { id: 'guest_local', name: 'An', grade: '12', completedTasks: ['task-rp-001'] },
+          riasecAnswers: { q1: { rating: 5, hasTried: true } },
+          preferences: { language: 'en', labQuality: 'cinematic' },
+          labSessions: [{ labId: 'ai_gpu_cluster', summary: 'Tested GPU cluster', completedAt: '2026-12-13T10:00:00.000Z' }],
+          roleplayAttempts: [{ taskId: 'task-rp-001', careerId: 'ky-su-ai', choices: { 0: 'opt1' }, score: 10, maxScore: 10, completedAt: '2026-12-13T10:05:00.000Z' }],
+          aiReportsDraft: [{ messageId: 'm1', reason: 'other' }],
+        },
+      },
+      putGuestRes,
+    );
+    assert.equal(putGuestRes.statusCode, 200);
+    assert.equal(putGuestRes.body.ownerKind, 'guest');
+    assert.equal(putGuestRes.body.state.workspaceId, expectedOwnerKey);
+    assert.equal(store.get('lab_completions')?.length, 1);
+    assert.equal(store.get('roleplay_attempts')?.length, 1);
+
+    const getGuestRes = response();
+    await cloudStateHandler(
+      { method: 'GET', headers: { 'x-cloud-workspace-token': guestToken } },
+      getGuestRes,
+    );
+    assert.equal(getGuestRes.statusCode, 200);
+    assert.equal(getGuestRes.body.state.preferences.language, 'en');
+    assert.equal(getGuestRes.body.state.preferences.labQuality, 'cinematic');
+    assert.equal(getGuestRes.body.state.labSessions[0].labId, 'ai_gpu_cluster');
+    assert.equal(getGuestRes.body.state.roleplayAttempts[0].taskId, 'task-rp-001');
+
+    // 4. Authenticated user PUT overrides client-spoofed riasecScores with server survey_attempts
+    const putUserRes = response();
+    await cloudStateHandler(
+      {
+        method: 'PUT',
+        headers: { authorization: 'Bearer valid-token', 'x-cloud-workspace-token': guestToken },
+        body: {
+          profile: {
+            id: 'spoofed-id',
+            name: 'Bình',
+            grade: '11',
+            riasecScores: { R: 99, I: 99, A: 99, S: 99, E: 99, C: 99 },
+          },
+          preferences: { language: 'vi', labQuality: 'balanced' },
+        },
+      },
+      putUserRes,
+    );
+    assert.equal(putUserRes.statusCode, 200);
+    assert.equal(putUserRes.body.ownerKind, 'user');
+    assert.equal(putUserRes.body.state.profile.id, 'user-cloud-1');
+    assert.deepEqual(putUserRes.body.state.profile.riasecScores, { R: 18, I: 16, A: 8, S: 10, E: 11, C: 12 });
+
+    // 5. Guest DELETE clears guest workspace without affecting user workspace
+    const delGuestRes = response();
+    await cloudStateHandler(
+      { method: 'DELETE', headers: { 'x-cloud-workspace-token': guestToken } },
+      delGuestRes,
+    );
+    assert.equal(delGuestRes.statusCode, 200);
+    assert.equal(
+      (store.get('cloud_workspaces') || []).some((r) => r.owner_key === expectedOwnerKey),
+      false,
+    );
+    assert.equal(
+      (store.get('cloud_workspaces') || []).some((r) => r.owner_key === 'user:user-cloud-1'),
+      true,
+    );
+  } finally {
+    setCloudStateDepsForTest(null);
   }
 });

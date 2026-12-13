@@ -6,6 +6,7 @@ import { CAREER_TAXONOMY_GROUPS, VALID_CAREER_GROUP_IDS } from '../src/data/care
 import { MAJORS_DATA } from '../src/data/majors.ts';
 import { UNIVERSITIES_DATA, hydrateAdmissionRecord } from '../src/data/admissions.ts';
 import { LAB_REGISTRY, hasAvailable3DLab } from '../src/data/labRegistry.ts';
+import { SIMULATION_TASKS } from '../src/data/tasks.ts';
 import {
   getUnmappedPrograms,
   mapAdmissionRecordToCanonicalMajor,
@@ -48,6 +49,7 @@ export interface CatalogAuditReport {
     emptyTaxonomyGroups: string[];
     universities: number;
     available3DLabs: number;
+    roleplayTasks: number;
     careersWithHas3D: number;
     careersWithLinkedMajors: number;
     admissionRecords: number;
@@ -58,6 +60,7 @@ export interface CatalogAuditReport {
     majors: string[];
     universities: string[];
     labs: string[];
+    tasks: string[];
     admissionRecords: string[];
     universityPrograms: string[];
   };
@@ -65,6 +68,7 @@ export interface CatalogAuditReport {
     majorToCareer: Array<{ majorId: string; missingCareerId: string }>;
     careerToMajor: Array<{ careerId: string; missingMajorId: string }>;
     labToCareer: Array<{ labId: string; missingCareerId: string }>;
+    taskToCareer: Array<{ taskId: string; missingCareerId: string }>;
   };
   taxonomyAndIntegrity: {
     invalidCareerGroups: Array<{ careerId: string; group: string | undefined }>;
@@ -125,6 +129,7 @@ export function runCatalogAudit(): CatalogAuditReport {
     majors: findDuplicates(MAJORS_DATA.map((m) => m.id)),
     universities: findDuplicates(UNIVERSITIES_DATA.map((u) => u.id)),
     labs: findDuplicates(LAB_REGISTRY.map((l) => l.labId)),
+    tasks: findDuplicates(SIMULATION_TASKS.map((t) => t.id)),
     admissionRecords: findDuplicates(records.map((r) => r.id)),
     universityPrograms: findDuplicates(programs.map((p) => p.id)),
   };
@@ -157,6 +162,13 @@ export function runCatalogAudit(): CatalogAuditReport {
       if (!careerIdSet.has(cid)) {
         labToCareer.push({ labId: lab.labId, missingCareerId: cid });
       }
+    }
+  }
+
+  const taskToCareer: Array<{ taskId: string; missingCareerId: string }> = [];
+  for (const task of SIMULATION_TASKS) {
+    if (task.id.startsWith('task-rp-') && !careerIdSet.has(task.careerId)) {
+      taskToCareer.push({ taskId: task.id, missingCareerId: task.careerId });
     }
   }
 
@@ -245,11 +257,13 @@ export function runCatalogAudit(): CatalogAuditReport {
   if (duplicates.majors.length) failures.push(`Duplicate major IDs: ${duplicates.majors.join(', ')}`);
   if (duplicates.universities.length) failures.push(`Duplicate university IDs: ${duplicates.universities.join(', ')}`);
   if (duplicates.labs.length) failures.push(`Duplicate lab IDs: ${duplicates.labs.join(', ')}`);
+  if (duplicates.tasks.length) failures.push(`Duplicate task IDs: ${duplicates.tasks.join(', ')}`);
   if (duplicates.admissionRecords.length) failures.push(`Duplicate admission record IDs: ${duplicates.admissionRecords.length}`);
   if (duplicates.universityPrograms.length) failures.push(`Duplicate university program IDs: ${duplicates.universityPrograms.length}`);
   if (majorToCareer.length) failures.push(`Orphan major->career links: ${majorToCareer.length}`);
   if (careerToMajor.length) failures.push(`Orphan career->major links: ${careerToMajor.length}`);
   if (labToCareer.length) failures.push(`Orphan lab->career links: ${labToCareer.length}`);
+  if (taskToCareer.length) failures.push(`Orphan task-rp->career links: ${taskToCareer.length}`);
   if (invalidCareerGroups.length) failures.push(`Careers with invalid group: ${invalidCareerGroups.length}`);
   if (emptyTaxonomyGroups.length) failures.push(`Empty career taxonomy groups: ${emptyTaxonomyGroups.join(', ')}`);
   if (compositeMajorsWithOfficialCode.length) failures.push(`Composite majors with officialCode: ${compositeMajorsWithOfficialCode.join(', ')}`);
@@ -274,6 +288,7 @@ export function runCatalogAudit(): CatalogAuditReport {
       emptyTaxonomyGroups,
       universities: UNIVERSITIES_DATA.length,
       available3DLabs: LAB_REGISTRY.filter((l) => l.status === 'available').length,
+      roleplayTasks: SIMULATION_TASKS.length,
       careersWithHas3D: CAREERS_DATA.filter((c) => Boolean(c.has3D)).length,
       careersWithLinkedMajors: CAREERS_DATA.filter((c) => (c.linkedMajorIds?.length ?? 0) > 0).length,
       admissionRecords: records.length,
@@ -284,6 +299,7 @@ export function runCatalogAudit(): CatalogAuditReport {
       majorToCareer,
       careerToMajor,
       labToCareer,
+      taskToCareer,
     },
     taxonomyAndIntegrity: {
       invalidCareerGroups,
@@ -448,6 +464,7 @@ if (isMainModule) {
           majorToCareer: audit.orphanLinks.majorToCareer.length,
           careerToMajor: audit.orphanLinks.careerToMajor.length,
           labToCareer: audit.orphanLinks.labToCareer.length,
+          taskToCareer: audit.orphanLinks.taskToCareer.length,
         },
         taxonomyAndIntegrity: audit.taxonomyAndIntegrity,
         admissionsQuality: audit.admissionsQuality,

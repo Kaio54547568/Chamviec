@@ -106,6 +106,7 @@ export function LabWorkspaceLayout(props: LabWorkspaceLayoutProps) {
     setQuality(value);
     try { localStorage.setItem('cham_lab_quality', value); } catch { /* ignore */ }
     window.dispatchEvent(new CustomEvent('cham-lab-quality', { detail: value }));
+    window.dispatchEvent(new CustomEvent('cham-cloud-dirty'));
   }, []);
 
   const total = steps.length;

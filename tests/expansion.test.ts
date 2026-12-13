@@ -22,6 +22,8 @@ import {
   getPrimaryLabForCareer,
   hasAvailable3DLab,
 } from '../src/data/labRegistry.ts';
+import { EXTENDED_LAB_BLUEPRINTS } from '../src/data/extendedLabs.ts';
+import { SIMULATION_TASKS } from '../src/data/tasks.ts';
 import {
   extractStrictMoetCode,
   getUnmappedPrograms,
@@ -212,9 +214,10 @@ test('modern careers (8+ new & 10 deepened) preserve existing IDs, unique schedu
   assert.equal(hasAvailable3DLab(teacherCareer.id), false, 'Teacher career must not have a 3D lab in this release');
 });
 
-test('unified 3D lab registry has all 16 studios, valid thumbnails on disk, synced has3D, distinct EV lab, and never alters RIASEC scores', () => {
+test('unified 3D lab registry has all 46 studios, valid thumbnails on disk, synced has3D, distinct EV lab, and never alters RIASEC scores', () => {
   const labs = getAvailableLabs();
-  assert.equal(labs.length, 16);
+  assert.equal(labs.length, 46);
+  assert.equal(EXTENDED_LAB_BLUEPRINTS.length, 30);
   const labIds = new Set(labs.map((l) => l.labId));
   for (const expected of [
     'industrial_electrical',
@@ -233,8 +236,18 @@ test('unified 3D lab registry has all 16 studios, valid thumbnails on disk, sync
     'architecture',
     'agriculture',
     'circuit',
+    'ai_gpu_cluster',
+    'medical_imaging_ct',
+    'courtroom_arbitration_hall',
+    'offshore_wind_turbine',
   ]) {
     assert.ok(labIds.has(expected as any), `Missing lab ${expected}`);
+  }
+
+  for (const bp of EXTENDED_LAB_BLUEPRINTS) {
+    assert.ok(labIds.has(bp.labId), `Blueprint ${bp.id} references missing labId`);
+    assert.equal(bp.parts.length >= 4, true, `${bp.id} must have at least 4 parts`);
+    assert.equal(bp.controls.length >= 2, true, `${bp.id} must have at least 2 controls`);
   }
 
   const validCareerIds = new Set(CAREERS_DATA.map((c) => c.id));
@@ -1719,5 +1732,40 @@ test('Đom đóm LUMI retrieves all 6 new 3D labs cleanly with zero false collis
     civilLawGrounding.labs.some((l) => l.labId === 'civil_bridge'),
     false,
     'Civil litigation query must not trigger civil_bridge',
+  );
+
+  const gpuGrounding = retrieveGrounding('mô phỏng cụm GPU AI và học sâu', undefined, {
+    messages: [],
+    knownFacts: [],
+    lastTopicEntity: null,
+  });
+  assert.equal(
+    gpuGrounding.labs[0]?.labId,
+    'ai_gpu_cluster',
+    `Expected ai_gpu_cluster for GPU query, got ${gpuGrounding.labs.map((l) => l.labId).join(',')}`,
+  );
+});
+
+test('roleplay catalog contains 111 valid scenarios (11 legacy + 100 expanded across all career groups)', () => {
+  assert.equal(SIMULATION_TASKS.length, 111);
+  const ids = SIMULATION_TASKS.map((t) => t.id);
+  assert.equal(new Set(ids).size, 111, 'Duplicate roleplay task IDs found');
+
+  const validCareerIds = new Set(CAREERS_DATA.map((c) => c.id));
+  const careerGroupById = new Map(CAREERS_DATA.map((c) => [c.id, normalizeCareerGroup(c.group)]));
+  const coveredGroups = new Set<string>();
+
+  const expandedTasks = SIMULATION_TASKS.filter((t) => t.id.startsWith('task-rp-'));
+  assert.equal(expandedTasks.length, 100);
+  for (const task of expandedTasks) {
+    assert.ok(validCareerIds.has(task.careerId), `Invalid careerId "${task.careerId}" on ${task.id}`);
+    assert.ok(task.stages.length >= 2, `${task.id} needs >= 2 stages`);
+    const group = careerGroupById.get(task.careerId);
+    if (group) coveredGroups.add(group);
+  }
+  assert.equal(
+    coveredGroups.size,
+    CAREER_TAXONOMY_GROUPS.length,
+    `Expected roleplay coverage across all ${CAREER_TAXONOMY_GROUPS.length} career groups, got ${coveredGroups.size}`,
   );
 });

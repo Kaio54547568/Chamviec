@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { Language, TRANSLATIONS } from './translations';
+import { notifyCloudStateDirty } from '../utils/cloudSync';
 
 interface LanguageContextType {
   language: Language;
@@ -43,6 +44,7 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         url.searchParams.set('lang', lang);
         window.history.replaceState({}, '', url.toString());
       }
+      notifyCloudStateDirty();
     } catch (e) {
       // ignore
     }
@@ -63,7 +65,24 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
     };
     window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
+    const handleCloudHydrated = (event: Event) => {
+      try {
+        const urlLang = new URLSearchParams(window.location.search).get('lang');
+        if (urlLang === 'en' || urlLang === 'vi') return;
+        const cloudLang = (event as CustomEvent)?.detail?.preferences?.language;
+        if ((cloudLang === 'en' || cloudLang === 'vi') && cloudLang !== language) {
+          setLanguageState(cloudLang);
+          localStorage.setItem('cham_viec_lang', cloudLang);
+        }
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener('cham-cloud-hydrated', handleCloudHydrated);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('cham-cloud-hydrated', handleCloudHydrated);
+    };
   }, [language]);
 
   useEffect(() => {

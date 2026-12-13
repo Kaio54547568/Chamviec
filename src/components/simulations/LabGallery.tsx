@@ -1,5 +1,5 @@
 import { useMemo, useState, type CSSProperties } from 'react';
-import { AlertTriangle, ArrowUpRight, CheckCircle2, Sparkles } from 'lucide-react';
+import { AlertTriangle, ArrowUpRight, CheckCircle2, Search, Sparkles } from 'lucide-react';
 import { useLanguage } from '../../i18n/LanguageContext';
 import {
   getAvailableLabs,
@@ -7,6 +7,9 @@ import {
   LAB_GALLERY_GROUPS,
   type LabGalleryGroupId,
 } from '../../data/labRegistry';
+import { EXTENDED_LAB_METADATA } from '../../data/extendedLabs';
+import { useCatalogVersion } from '../../utils/catalog';
+import { removeVietnameseTones } from '../../utils/vietnameseSearch';
 import type { LabDifficulty, LabId } from '../../types';
 import './labs.css';
 
@@ -16,14 +19,9 @@ export interface LabGalleryProps {
   webglAvailable?: boolean;
 }
 
-const NEW_LAB_IDS = new Set<LabId>([
-  'robotics_automation',
-  'medical_clinical',
-  'network_cybersec',
-  'smart_logistics',
-  'media_studio',
-  'civil_bridge',
-]);
+const NEW_LAB_IDS = new Set<LabId>(
+  EXTENDED_LAB_METADATA.map((lab) => lab.labId),
+);
 
 function difficultyLabel(difficulty: LabDifficulty, vi: boolean): string {
   if (difficulty === 'co_ban') return vi ? 'Cơ bản' : 'Intro';
@@ -38,15 +36,24 @@ export function LabGallery({
 }: LabGalleryProps) {
   const { language } = useLanguage();
   const vi = language === 'vi';
+  const catalogVersion = useCatalogVersion();
   const [filter, setFilter] = useState<LabGalleryGroupId>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
-  const availableLabs = useMemo(() => getAvailableLabs(), []);
+  const availableLabs = useMemo(() => getAvailableLabs(), [catalogVersion]);
   const filteredLabs = useMemo(() => {
-    if (filter === 'all') return availableLabs;
-    const group = LAB_GALLERY_GROUPS.find((g) => g.id === filter);
-    return availableLabs.filter((lab) => group?.labIds.includes(lab.labId));
-  }, [availableLabs, filter]);
+    const group = filter === 'all' ? null : LAB_GALLERY_GROUPS.find((g) => g.id === filter);
+    const q = removeVietnameseTones(searchQuery.trim());
+    return availableLabs.filter((lab) => {
+      if (group && !group.labIds.includes(lab.labId)) return false;
+      if (!q) return true;
+      const haystack = removeVietnameseTones(
+        `${lab.title} ${lab.titleEn} ${lab.shortTitle} ${lab.category} ${lab.subtitle} ${lab.subtitleEn}`,
+      );
+      return haystack.includes(q);
+    });
+  }, [availableLabs, filter, searchQuery]);
   const completedSet = useMemo(() => new Set(completedLabIds), [completedLabIds]);
 
   const totalStr = String(availableLabs.length).padStart(2, '0');
@@ -124,7 +131,23 @@ export function LabGallery({
         </div>
       )}
 
-      {/* Group Filter Pills */}
+      {/* Search + Group Filter Pills */}
+      <div className="mb-4 relative max-w-md">
+        <Search
+          size={16}
+          aria-hidden="true"
+          className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+        />
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder={vi ? 'Tìm phòng 3D theo ngành, thiết bị, kỹ năng…' : 'Search 3D studios by field, equipment, skill…'}
+          aria-label={vi ? 'Tìm phòng thực hành 3D' : 'Search 3D studios'}
+          className="w-full min-h-[44px] pl-10 pr-4 rounded-full bg-[#202b38] border border-white/10 text-sm text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-teal-400"
+        />
+      </div>
+
       <div
         role="group"
         aria-label={vi ? 'Lọc nhóm phòng thực hành 3D' : 'Filter 3D studio groups'}

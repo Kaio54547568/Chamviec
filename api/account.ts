@@ -324,7 +324,10 @@ export default endpoint(async (req, res) => {
     }
     const db = database();
     // Clean up non-cascading foreign keys on credit_grants before deleting auth.users row
-    // (profiles, user_roles, survey_quotas, survey_attempts, enterprise_registrations, eie_registrations all cascade).
+    // (profiles, user_roles, survey_quotas, survey_attempts, enterprise_registrations, eie_registrations, cloud_workspaces, lab_completions, roleplay_attempts all cascade).
+    checked(await db.from('cloud_workspaces').delete().eq('user_id', user.id));
+    checked(await db.from('lab_completions').delete().eq('user_id', user.id));
+    checked(await db.from('roleplay_attempts').delete().eq('user_id', user.id));
     checked(await db.from('credit_grants').delete().eq('user_id', user.id));
     const adminGrants = checked(
       await db.from('credit_grants').select('id').eq('admin_id', user.id).limit(1),

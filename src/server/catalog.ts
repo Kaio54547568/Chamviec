@@ -2,8 +2,8 @@ import type { CatalogReconciliationMode, CatalogSyncEnvelope } from '../types/in
 import { database, checked } from './database.ts';
 
 export const CATALOG_PAGE_SIZE = 500;
-export const CATALOG_SCHEMA_VERSION = 2;
-export const CATALOG_CONTENT_VERSION = '2026.12.09';
+export const CATALOG_SCHEMA_VERSION = 3;
+export const CATALOG_CONTENT_VERSION = '2026.12.13';
 export const CATALOG_META_KIND = 'catalog_meta';
 export const CATALOG_META_ID = 'current';
 
@@ -186,6 +186,10 @@ export async function readReconciledCatalogKind<T extends { id?: string }>(
       'admissions',
       'university_programs',
       'admission_coverage',
+      'labs',
+      'lab_blueprints',
+      'lab_gallery_groups',
+      'career_taxonomy',
     ]);
     const snapshotOwnedKinds = new Set([
       'admissions',

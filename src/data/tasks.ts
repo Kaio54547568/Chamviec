@@ -1,4 +1,9 @@
 import { CareerTask } from '../types';
+import { TECH_ENGINEERING_ROLEPLAY_TASKS } from './roleplay/techEngineeringTasks';
+import { HEALTH_BIO_AGRI_ROLEPLAY_TASKS } from './roleplay/healthBioAgriTasks';
+import { BUSINESS_FINANCE_LOGISTICS_ROLEPLAY_TASKS } from './roleplay/businessFinanceLogisticsTasks';
+import { DESIGN_MEDIA_LANGUAGE_ROLEPLAY_TASKS } from './roleplay/designMediaLanguageTasks';
+import { EDUCATION_LAW_SOCIAL_ROLEPLAY_TASKS } from './roleplay/educationLawSocialTasks';
 
 export const SIMULATION_TASKS: CareerTask[] = [
   // 1. MARKETING GEN Z TEA CAMPAIGN (New!)
@@ -1030,6 +1035,11 @@ export const SIMULATION_TASKS: CareerTask[] = [
       { criterion: 'Hiểu biết về cổng lượng tử (H, CNOT) & trạng thái rối', description: 'Phân biệt rõ thao tác bit cổ điển với hiện tượng chồng chập và rối lượng tử.' },
       { criterion: 'Tầm nhìn an ninh mạng hậu lượng tử (PQC)', description: 'Biết ứng dụng chuẩn bảo mật mới bảo vệ dữ liệu trước kỷ nguyên điện toán lượng tử.' }
     ]
-  }
+  },
+  ...TECH_ENGINEERING_ROLEPLAY_TASKS,
+  ...HEALTH_BIO_AGRI_ROLEPLAY_TASKS,
+  ...BUSINESS_FINANCE_LOGISTICS_ROLEPLAY_TASKS,
+  ...DESIGN_MEDIA_LANGUAGE_ROLEPLAY_TASKS,
+  ...EDUCATION_LAW_SOCIAL_ROLEPLAY_TASKS
 ];
 

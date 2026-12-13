@@ -14,6 +14,7 @@ import {
 import { CanonicalGrade, GradeLevel, RiasecCode, StudentProfile, TestQuotaInfo } from '../types';
 import { RIASEC_INFO, RIASEC_QUESTIONS } from '../data/riasecQuestions';
 import { exportProfileToJson, loadStudentProfile, normalizeGrade, saveStudentProfile } from '../utils/storage';
+import { notifyCloudStateDirty } from '../utils/cloudSync';
 import { getTestAttemptKey } from '../utils/testAttempt';
 import { useLanguage } from '../i18n/LanguageContext';
 import { useAuth } from './AuthContext';
@@ -97,7 +98,24 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       }));
     };
     window.addEventListener('chamviec:profile-updated', onProfileUpdated);
-    return () => window.removeEventListener('chamviec:profile-updated', onProfileUpdated);
+    const onCloudHydrated = () => {
+      try {
+        const saved = localStorage.getItem('cham_viec_riasec_answers');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && typeof parsed === 'object') {
+            setQuestionAnswers(parsed);
+          }
+        }
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener('cham-cloud-hydrated', onCloudHydrated);
+    return () => {
+      window.removeEventListener('chamviec:profile-updated', onProfileUpdated);
+      window.removeEventListener('cham-cloud-hydrated', onCloudHydrated);
+    };
   }, []);
 
   const fetchQuota = async () => {
@@ -172,6 +190,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     };
     setProfile(updatedProfile);
     saveStudentProfile(updatedProfile);
+    notifyCloudStateDirty();
     showSavedIndicator();
 
     if (isNativeApp) {
@@ -259,6 +278,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       setJustCompletedRiasec(false);
       localStorage.removeItem('cham_viec_riasec_answers');
       sessionStorage.removeItem('cham_viec_test_idem_key');
+      notifyCloudStateDirty();
     }
   };
 

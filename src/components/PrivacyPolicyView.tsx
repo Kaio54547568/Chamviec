@@ -134,14 +134,14 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({ onBack }) 
           </div>
           <h2 className="cv-heading text-base sm:text-lg">
             {vi
-              ? '1. Lưu trữ cục bộ & Tài khoản tùy chọn (Supabase Auth)'
-              : '1. On-Device Storage & Optional Accounts (Supabase Auth)'}
+              ? '1. Đồng bộ Cloud Workspace & Tài khoản tùy chọn (Supabase)'
+              : '1. Cloud Workspace Sync & Optional Accounts (Supabase)'}
           </h2>
         </div>
         <p className="text-sm text-[var(--md-sys-color-on-surface)] leading-relaxed">
           {vi
-            ? 'Khi sử dụng ở Chế độ Khách, tiến trình khám phá được lưu cục bộ trên thiết bị (localStorage và sessionStorage). Nếu bạn tự nguyện đăng ký tài khoản Email/Mật khẩu qua Supabase Auth, hệ thống lưu thêm Email, Mã người dùng (User ID) cùng bản đồng bộ hồ sơ hướng nghiệp, lượt khảo sát RIASEC và phiếu đăng ký để bạn truy cập trên cả Web và Android:'
-            : 'In Guest Mode, progress is saved locally on your device (localStorage and sessionStorage). If you optionally sign up with Email/Password via Supabase Auth, we store your email, User ID, synced career profile, RIASEC attempts, and registrations so you can access them across Web and Android:'}
+            ? 'Toàn bộ tiến trình trải nghiệm trên web (hồ sơ học sinh, lịch sử 46 phòng lab 3D, kết quả 111 tình huống thử vai, câu trả lời RIASEC nháp, tùy chọn ngôn ngữ/chất lượng đồ họa) được đồng bộ lên máy chủ Supabase Cloud thông qua mã phiên ẩn danh (Chế độ Khách) và bộ nhớ đệm cục bộ để dùng mượt kể cả khi mất mạng. Nếu bạn tự nguyện đăng ký tài khoản Email/Mật khẩu qua Supabase Auth, hệ thống gắn dữ liệu vào Mã người dùng (User ID) cùng Email, lượt khảo sát RIASEC và phiếu đăng ký để truy cập xuyên suốt trên cả Web và Android:'
+            : 'All web exploration progress (student profile, 46 3D lab completions, 111 roleplay attempts, RIASEC draft answers, and UI/graphics preferences) syncs to Supabase Cloud via an anonymous workspace token in Guest Mode, with localStorage acting as an offline cache. If you optionally sign up with Email/Password via Supabase Auth, we bind this workspace to your User ID along with your email, RIASEC attempts, and registrations so you can access them across Web and Android:'}
         </p>
         <ul className="list-disc pl-5 space-y-2 text-sm text-[var(--md-sys-color-on-surface)] leading-relaxed">
           <li>

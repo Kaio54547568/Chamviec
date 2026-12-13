@@ -1,6 +1,18 @@
 import { useAuth } from './components/AuthContext';
-import { authFetch } from './utils/authSession';
 import { DEFAULT_PROFILE } from './utils/storage';
+import {
+  AI_REPORTS_STORAGE_KEY,
+  fetchCloudWorkspace,
+  LAB_QUALITY_KEY,
+  LANG_KEY,
+  mergeCloudWithLocal,
+  pushCloudWorkspace,
+  readLocalAiReportsDraft,
+  readLocalPreferences,
+  readLocalRiasecAnswers,
+  RIASEC_ANSWERS_KEY,
+  useCloudSyncStatus,
+} from './utils/cloudSync';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -11,7 +23,7 @@ import { Navbar } from './components/Navbar';
 import { LabId, StudentProfile } from './types';
 import { isValidLabId } from './data/labRegistry';
 import { loadStudentProfile, saveStudentProfile } from './utils/storage';
-import { Sparkles, ShieldCheck, WifiOff } from 'lucide-react';
+import { Sparkles, ShieldCheck, WifiOff, Cloud, CloudOff, RefreshCw } from 'lucide-react';
 import { useLanguage } from './i18n/LanguageContext';
 import { isNativeCapacitorApp } from './utils/capacitorBridge';
 import { useNativeShell } from './utils/useNativeShell';
@@ -39,9 +51,11 @@ export default function App() {
   // Android/iOS app shell only — web keeps its existing behaviour untouched.
   const [isNativeApp] = useState(() => isNativeCapacitorApp());
   useNativeShell(isNativeApp);
-  const [profileReady, setProfileReady] = useState(true);
+  const [profileReady, setProfileReady] = useState(false);
   const [profileError, setProfileError] = useState('');
   const [profile, setProfile] = useState<StudentProfile>(() => loadStudentProfile());
+  const [cloudDirtyTick, setCloudDirtyTick] = useState(0);
+  const cloudSync = useCloudSyncStatus();
 
   const [currentTab, setCurrentTab] = useState<string>(() => {
     if (typeof window !== 'undefined') {
@@ -242,51 +256,109 @@ export default function App() {
     saveStudentProfile(profile);
   }, [profile]);
 
+  // Listen for non-profile state updates (language, lab quality, RIASEC draft answers, AI reports)
+  useEffect(() => {
+    const onCloudDirty = () => setCloudDirtyTick((n) => n + 1);
+    window.addEventListener('cham-cloud-dirty', onCloudDirty);
+    return () => window.removeEventListener('cham-cloud-dirty', onCloudDirty);
+  }, []);
+
+  // Hydrate full web state from Cloud (/api/cloud-state) for both guests and signed-in users
   useEffect(() => {
     let cancelled = false;
     setProfileError('');
-    if (!user) {
-      setProfileReady(true);
-      return;
-    }
     setProfileReady(false);
-    authFetch('/api/account?action=profile')
-      .then(async (r) => {
-        const d = await r.json();
-        if (!r.ok) throw new Error(d.message);
+
+    fetchCloudWorkspace(Boolean(user))
+      .then((res) => {
         if (cancelled) return;
-        if (d.data) {
-          const merged = { ...DEFAULT_PROFILE, ...d.data.data, id: user.id };
-          setProfile(merged);
-          saveStudentProfile(merged);
-          if (d.data.answers) {
-            localStorage.setItem('cham_viec_riasec_answers', JSON.stringify(d.data.answers));
+        const localProfile = loadStudentProfile();
+        if (res.ok && res.state) {
+          const cloudState = res.state;
+          const mergedProfile = mergeCloudWithLocal(
+            localProfile,
+            cloudState.profile || null,
+            user?.id,
+          );
+          setProfile(mergedProfile);
+          saveStudentProfile(mergedProfile);
+
+          try {
+            if (cloudState.riasecAnswers && typeof cloudState.riasecAnswers === 'object') {
+              const localAnswers = readLocalRiasecAnswers();
+              if (
+                Object.keys(cloudState.riasecAnswers).length >= Object.keys(localAnswers).length &&
+                Object.keys(cloudState.riasecAnswers).length > 0
+              ) {
+                localStorage.setItem(RIASEC_ANSWERS_KEY, JSON.stringify(cloudState.riasecAnswers));
+              }
+            }
+            if (cloudState.preferences?.language) {
+              const urlLang = new URLSearchParams(window.location.search).get('lang');
+              if (urlLang !== 'vi' && urlLang !== 'en') {
+                localStorage.setItem(LANG_KEY, cloudState.preferences.language);
+              }
+            }
+            if (cloudState.preferences?.labQuality) {
+              localStorage.setItem(LAB_QUALITY_KEY, cloudState.preferences.labQuality);
+              window.dispatchEvent(
+                new CustomEvent('cham-lab-quality', { detail: cloudState.preferences.labQuality }),
+              );
+            }
+            if (Array.isArray(cloudState.aiReportsDraft) && cloudState.aiReportsDraft.length > 0) {
+              const localReports = readLocalAiReportsDraft();
+              const byId = new Map<string, any>();
+              for (const item of [...localReports, ...cloudState.aiReportsDraft] as any[]) {
+                if (item && typeof item === 'object' && item.messageId) {
+                  byId.set(String(item.messageId), item);
+                }
+              }
+              if (byId.size > 0) {
+                localStorage.setItem(
+                  AI_REPORTS_STORAGE_KEY,
+                  JSON.stringify(Array.from(byId.values()).slice(-100)),
+                );
+              }
+            }
+            window.dispatchEvent(new CustomEvent('cham-cloud-hydrated', { detail: cloudState }));
+          } catch {
+            // ignore storage errors
           }
+        } else if (user?.id) {
+          const normalized = { ...DEFAULT_PROFILE, ...localProfile, id: user.id };
+          setProfile(normalized);
+          saveStudentProfile(normalized);
         }
         setProfileReady(true);
       })
       .catch(() => {
         if (!cancelled) setProfileReady(true);
       });
+
     return () => {
       cancelled = true;
     };
   }, [user?.id]);
 
+  // Debounced full web state sync to Cloud (/api/cloud-state) for both guests and signed-in users
   useEffect(() => {
-    if (!user || !profileReady || profile.id !== user.id) return;
+    if (!profileReady) return;
+    if (user && profile.id !== user.id) return;
     const timer = setTimeout(() => {
-      authFetch('/api/account?action=profile', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      pushCloudWorkspace(
+        {
           profile,
-          answers: JSON.parse(localStorage.getItem('cham_viec_riasec_answers') || '{}'),
-        }),
-      }).catch(() => {});
+          riasecAnswers: readLocalRiasecAnswers(),
+          preferences: readLocalPreferences(),
+          roleplayAttempts: profile.roleplayAttempts || [],
+          labSessions: profile.labCompletions || [],
+          aiReportsDraft: readLocalAiReportsDraft(),
+        },
+        Boolean(user),
+      ).catch(() => {});
     }, 700);
     return () => clearTimeout(timer);
-  }, [profile, user?.id, profileReady]);
+  }, [profile, user?.id, profileReady, cloudDirtyTick]);
 
   const handleOpenTask = (taskId: string) => {
     setSelectedLabId(null);
@@ -527,7 +599,34 @@ export default function App() {
           {/* Compact mobile footer */}
           <div className="md:hidden space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-bold text-sm text-(--md-sys-color-ink) cv-font-display">CHẠM VIỆC</span>
+              <div className="flex items-center gap-2">
+                <span className="font-bold text-sm text-(--md-sys-color-ink) cv-font-display">CHẠM VIỆC</span>
+                <span
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-(--md-sys-color-surface-container) text-(--md-sys-color-on-surface-variant)"
+                  title={cloudSync.lastSyncedAt || ''}
+                >
+                  {cloudSync.status === 'syncing' || cloudSync.status === 'hydrating' ? (
+                    <RefreshCw className="w-3 h-3 animate-spin" aria-hidden="true" />
+                  ) : cloudSync.status === 'offline' || cloudSync.status === 'error' ? (
+                    <CloudOff className="w-3 h-3" aria-hidden="true" />
+                  ) : (
+                    <Cloud className="w-3 h-3 text-(--md-sys-color-primary)" aria-hidden="true" />
+                  )}
+                  <span>
+                    {cloudSync.status === 'syncing' || cloudSync.status === 'hydrating'
+                      ? language === 'vi'
+                        ? 'Đang lưu Cloud'
+                        : 'Syncing'
+                      : cloudSync.status === 'offline' || cloudSync.status === 'error'
+                        ? language === 'vi'
+                          ? 'Cache cục bộ'
+                          : 'Local cache'
+                        : language === 'vi'
+                          ? 'Đã lưu Cloud'
+                          : 'Cloud synced'}
+                  </span>
+                </span>
+              </div>
               <div className="flex items-center gap-1">
                 <button
                   onClick={() => handleNavigateTab('privacy')}
@@ -600,9 +699,38 @@ export default function App() {
             <div>
               {t.footer.disclaimer}
             </div>
-            <div className="flex items-center gap-1 shrink-0">
-              <ShieldCheck className="w-4 h-4 text-(--md-sys-color-primary)" />
-              <span>{t.footer.privacyNote}</span>
+            <div className="flex items-center gap-3 shrink-0">
+              <span
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-(--md-sys-color-surface-container) text-(--md-sys-color-on-surface-variant)"
+                title={cloudSync.lastSyncedAt || ''}
+              >
+                {cloudSync.status === 'syncing' || cloudSync.status === 'hydrating' ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-(--md-sys-color-primary)" aria-hidden="true" />
+                ) : cloudSync.status === 'offline' || cloudSync.status === 'error' ? (
+                  <CloudOff className="w-3.5 h-3.5" aria-hidden="true" />
+                ) : (
+                  <Cloud className="w-3.5 h-3.5 text-(--md-sys-color-primary)" aria-hidden="true" />
+                )}
+                <span>
+                  {cloudSync.status === 'syncing' || cloudSync.status === 'hydrating'
+                    ? language === 'vi'
+                      ? 'Đang đồng bộ Cloud...'
+                      : 'Syncing to Cloud...'
+                    : cloudSync.status === 'offline' || cloudSync.status === 'error'
+                      ? language === 'vi'
+                        ? 'Đang dùng bộ nhớ đệm (Offline)'
+                        : 'Offline cache'
+                      : language === 'vi'
+                        ? cloudSync.ownerKind === 'user'
+                          ? 'Đã đồng bộ Cloud (Tài khoản)'
+                          : 'Đã đồng bộ Cloud (Phiên khách)'
+                        : 'Synced to Cloud'}
+                </span>
+              </span>
+              <div className="flex items-center gap-1">
+                <ShieldCheck className="w-4 h-4 text-(--md-sys-color-primary)" />
+                <span>{t.footer.privacyNote}</span>
+              </div>
             </div>
           </div>
         </div>

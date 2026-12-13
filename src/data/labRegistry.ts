@@ -1,4 +1,9 @@
 import type { LabId, LabMetadata } from '../types/index.ts';
+import {
+  EXTENDED_LAB_ACCENTS,
+  EXTENDED_LAB_GROUP_MAP,
+  EXTENDED_LAB_METADATA,
+} from './extendedLabs.ts';
 
 /**
  * Unified, purely serializable metadata registry for all 3D interactive career studios.
@@ -635,9 +640,11 @@ export const LAB_REGISTRY: LabMetadata[] = [
       scope: 'High school career exploration — simplified educational model',
     },
   },
+  ...EXTENDED_LAB_METADATA,
 ];
 
 export const LAB_ACCENTS: Record<LabId, string> = {
+  ...(EXTENDED_LAB_ACCENTS as Partial<Record<LabId, string>>),
   industrial_electrical: '#f59e0b',
   hvac_thermal: '#38bdf8',
   solar_energy: '#34d399',
@@ -654,7 +661,7 @@ export const LAB_ACCENTS: Record<LabId, string> = {
   architecture: '#e1bd92',
   agriculture: '#b7d69f',
   circuit: '#f1c88e',
-};
+} as Record<LabId, string>;
 
 export type LabGalleryGroupId =
   | 'all'
@@ -680,33 +687,59 @@ export const LAB_GALLERY_GROUPS: LabGalleryGroupMeta[] = [
   },
   {
     id: 'energy_electrical',
-    labelVi: 'Năng lượng & Điện',
-    labelEn: 'Energy & Power',
-    labIds: ['industrial_electrical', 'hvac_thermal', 'solar_energy', 'ev_battery_charging', 'circuit'],
+    labelVi: 'Năng lượng, Điện & Môi trường',
+    labelEn: 'Energy, Power & Environment',
+    labIds: [
+      'industrial_electrical',
+      'hvac_thermal',
+      'solar_energy',
+      'ev_battery_charging',
+      'circuit',
+      ...EXTENDED_LAB_GROUP_MAP.energy_electrical,
+    ],
   },
   {
     id: 'tech_robotics',
-    labelVi: 'Công nghệ & Robot',
-    labelEn: 'Tech & Robotics',
-    labIds: ['robotics_automation', 'network_cybersec', 'quantum', 'semiconductor', 'automotive'],
+    labelVi: 'Công nghệ, AI & Robot',
+    labelEn: 'Tech, AI & Robotics',
+    labIds: [
+      'robotics_automation',
+      'network_cybersec',
+      'quantum',
+      'semiconductor',
+      'automotive',
+      ...EXTENDED_LAB_GROUP_MAP.tech_robotics,
+    ],
   },
   {
     id: 'healthcare_life',
-    labelVi: 'Y tế & Đời sống',
-    labelEn: 'Healthcare & Life',
-    labIds: ['medical_clinical', 'agriculture'],
+    labelVi: 'Y tế, Sinh học & Nông nghiệp',
+    labelEn: 'Healthcare, Bio & Agri',
+    labIds: [
+      'medical_clinical',
+      'agriculture',
+      ...EXTENDED_LAB_GROUP_MAP.healthcare_life,
+    ],
   },
   {
     id: 'civil_architecture',
-    labelVi: 'Xây dựng & Kiến trúc',
-    labelEn: 'Civil & Architecture',
-    labIds: ['civil_bridge', 'architecture'],
+    labelVi: 'Xây dựng, Đô thị & Thiết kế',
+    labelEn: 'Civil, Urban & Design',
+    labIds: [
+      'civil_bridge',
+      'architecture',
+      ...EXTENDED_LAB_GROUP_MAP.civil_architecture,
+    ],
   },
   {
     id: 'operations_creative',
-    labelVi: 'Vận hành & Sáng tạo',
-    labelEn: 'Operations & Creative',
-    labIds: ['smart_logistics', 'media_studio'],
+    labelVi: 'Vận hành, Kinh doanh & Pháp luật',
+    labelEn: 'Operations, Business & Law',
+    labIds: [
+      'smart_logistics',
+      'media_studio',
+      ...EXTENDED_LAB_GROUP_MAP.operations_creative,
+    ],
   },
 ];
 
@@ -727,11 +760,28 @@ const CAREER_PRIMARY_LAB_OVERRIDE: Record<string, LabId> = {
   'ky-su-robot-va-canh-tay-may': 'robotics_automation',
   'ky-su-co-dien-tu-tu-dong-hoa': 'robotics_automation',
   'ky-su-tu-dong-hoa-trung-tam-phan-loai': 'smart_logistics',
+  'ky-su-xe-tu-hanh-adas': 'adas_autonomous_rig',
 };
 
-const LAB_BY_ID = new Map<LabId, LabMetadata>(LAB_REGISTRY.map((lab) => [lab.labId, lab]));
+let LAB_BY_ID = new Map<LabId, LabMetadata>(LAB_REGISTRY.map((lab) => [lab.labId, lab]));
 
 export const ALL_LAB_IDS: LabId[] = LAB_REGISTRY.map((lab) => lab.labId);
+
+export function replaceLabRegistry(labs: LabMetadata[]): void {
+  if (!Array.isArray(labs) || !labs.length) return;
+  LAB_REGISTRY.splice(0, LAB_REGISTRY.length, ...labs);
+  LAB_BY_ID = new Map<LabId, LabMetadata>(LAB_REGISTRY.map((lab) => [lab.labId, lab]));
+  ALL_LAB_IDS.splice(0, ALL_LAB_IDS.length, ...LAB_REGISTRY.map((lab) => lab.labId));
+  const allGroup = LAB_GALLERY_GROUPS.find((g) => g.id === 'all');
+  if (allGroup) {
+    allGroup.labIds = LAB_REGISTRY.map((lab) => lab.labId);
+  }
+}
+
+export function replaceLabGalleryGroups(groups: LabGalleryGroupMeta[]): void {
+  if (!Array.isArray(groups) || !groups.length) return;
+  LAB_GALLERY_GROUPS.splice(0, LAB_GALLERY_GROUPS.length, ...groups);
+}
 
 export function isValidLabId(labId: string | null | undefined): labId is LabId {
   return Boolean(labId && LAB_BY_ID.has(labId as LabId));

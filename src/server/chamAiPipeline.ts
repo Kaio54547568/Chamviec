@@ -22,6 +22,7 @@ import {
 import { CAREERS_DATA } from '../data/careers.ts';
 import { MAJORS_DATA } from '../data/majors.ts';
 import { getAvailableLabs, getPrimaryLabForCareer } from '../data/labRegistry.ts';
+import { EXTENDED_LAB_DOMAIN_KEYWORDS } from '../data/extendedLabs.ts';
 import { mapAdmissionRecordToCanonicalMajor } from '../data/programMajorMap.ts';
 import {
   classifyAdmissionMethod,
@@ -218,6 +219,7 @@ export const HISTORY_MAX_CHARS = 4000;
 export const MESSAGE_MAX_CHARS = 2000;
 
 const LAB_DOMAIN_KEYWORDS: Record<LabId, string[]> = {
+  ...(EXTENDED_LAB_DOMAIN_KEYWORDS as Partial<Record<LabId, string[]>>),
   industrial_electrical: [
     'dien cong nghiep', 'tu dien', 'tu dieu khien', 'dong co', 'qua tai',
     'bao tri dien', 'sua may', 'mccb', 'ro le nhiet', 'industrial electrical', 'control panel',
@@ -295,7 +297,7 @@ const LAB_DOMAIN_KEYWORDS: Record<LabId, string[]> = {
     'civil engineer', 'civil bridge', 'structural engineering', 'bridge engineering',
     'bridge', 'steel bridge', 'construction engineering', 'construction management',
   ],
-};
+} as Record<LabId, string[]>;
 
 export function getLabCatalogSummaries(): LabGroundSummary[] {
   return getAvailableLabs().map((lab) => ({

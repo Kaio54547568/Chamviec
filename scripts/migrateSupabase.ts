@@ -21,6 +21,9 @@ import { RIASEC_QUESTIONS, CAREER_VALUES_LIST, RIASEC_INFO } from '../src/data/r
 import * as admissions2026 from '../src/data/admissions2026.ts';
 import { ENTERPRISE_BATCHES } from '../src/server/enterpriseAndQuotaService.ts';
 import { ENTERPRISE_PARTNERS } from '../src/data/enterprisePartners.ts';
+import { LAB_REGISTRY, LAB_GALLERY_GROUPS } from '../src/data/labRegistry.ts';
+import { EXTENDED_LAB_BLUEPRINTS } from '../src/data/extendedLabs.ts';
+import { CAREER_TAXONOMY_GROUPS } from '../src/data/careerTaxonomy.ts';
 
 const snapshot = (kind: string) => {
   const rows = JSON.parse(readFileSync(`public/data/admissions/${kind}-${ADMISSIONS_SNAPSHOT}.json`, 'utf8'));
@@ -130,6 +133,10 @@ export function buildLocalCatalogGroups(): Record<string, any[]> {
     universities: UNIVERSITIES_DATA,
     admissions: ADMISSION_RECORDS,
     tasks: SIMULATION_TASKS,
+    labs: LAB_REGISTRY.map((lab) => ({ id: lab.labId, ...lab })),
+    lab_blueprints: EXTENDED_LAB_BLUEPRINTS,
+    lab_gallery_groups: LAB_GALLERY_GROUPS,
+    career_taxonomy: CAREER_TAXONOMY_GROUPS,
     videos: VIDEO_STORIES_DATA,
     riasec_questions: RIASEC_QUESTIONS,
     career_values: CAREER_VALUES_LIST,
@@ -148,7 +155,7 @@ export function buildLocalCatalogGroups(): Record<string, any[]> {
         id: CATALOG_META_ID,
         schemaVersion: CATALOG_SCHEMA_VERSION,
         contentVersion: CATALOG_CONTENT_VERSION,
-        updatedAt: '2026-12-09T00:00:00.000Z',
+        updatedAt: '2026-12-13T00:00:00.000Z',
         reconciliationMode: 'preserve_admin_edits',
         managedEmptyKinds: ['consultation_experts'],
       },

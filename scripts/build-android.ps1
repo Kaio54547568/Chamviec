@@ -29,7 +29,15 @@ param(
     [ValidateSet('debug', 'release')]
     [string]$Mode = 'debug',
 
-    [string]$KeystorePath = $(if ($env:CHAMVIEC_KEYSTORE_PATH) { $env:CHAMVIEC_KEYSTORE_PATH } else { 'C:\Users\ADMIN\Documents\Pixelbound-Signing\pixelbound-upload.jks' }),
+    [string]$KeystorePath = $(
+        if ($env:CHAMVIEC_KEYSTORE_PATH) {
+            $env:CHAMVIEC_KEYSTORE_PATH
+        } elseif (Test-Path -LiteralPath 'C:\Users\ADMIN\Documents\Signings\Pixelbound-Signing\pixelbound-upload.jks') {
+            'C:\Users\ADMIN\Documents\Signings\Pixelbound-Signing\pixelbound-upload.jks'
+        } else {
+            'C:\Users\ADMIN\Documents\Pixelbound-Signing\pixelbound-upload.jks'
+        }
+    ),
 
     [string]$KeyAlias = $env:CHAMVIEC_KEY_ALIAS,
 

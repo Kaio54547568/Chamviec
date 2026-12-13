@@ -9,8 +9,8 @@ import { ENTERPRISE_PARTNERS } from '../data/enterprisePartners.ts';
 import { replaceConsultationExperts } from '../data/consultation.ts';
 import { resolveApiUrl } from './apiBase.ts';
 
-export const CATALOG_SCHEMA_VERSION = 2;
-export const CATALOG_CONTENT_VERSION = '2026.12.09';
+export const CATALOG_SCHEMA_VERSION = 3;
+export const CATALOG_CONTENT_VERSION = '2026.12.13';
 export const CATALOG_META_KIND = 'catalog_meta';
 export const CATALOG_META_ID = 'current';
 
@@ -173,6 +173,10 @@ const VERSIONED_EDITORIAL_KINDS = new Set([
   'admissions',
   'university_programs',
   'admission_coverage',
+  'labs',
+  'lab_blueprints',
+  'lab_gallery_groups',
+  'career_taxonomy',
 ]);
 const SNAPSHOT_OWNED_KINDS = new Set([
   'admissions',
@@ -194,6 +198,16 @@ export function applyCatalogRows(
     enterpriseBatches?: EnterpriseBatch[];
     enterprisePartners?: any[];
     onConsultationExperts?: (experts: ConsultationExpert[]) => void;
+    onLabs?: (labs: any[]) => void;
+    onLabBlueprints?: (blueprints: any[]) => void;
+    onLabGalleryGroups?: (groups: any[]) => void;
+    onCareerTaxonomy?: (groups: any[]) => void;
+    localLabStores?: {
+      labs: any[];
+      labBlueprints: any[];
+      labGalleryGroups: any[];
+      careerTaxonomy: any[];
+    };
   },
 ): { envelope: CatalogSyncEnvelope; staleRemoteDetected: boolean } {
   const envelope = extractCatalogEnvelope(rows);
@@ -235,6 +249,65 @@ export function applyCatalogRows(
     const partners = rows.filter((r) => r.kind === 'enterprise_partners').map((r) => r.data);
     if (partners.length) {
       stores.enterprisePartners.splice(0, stores.enterprisePartners.length, ...partners);
+    }
+  }
+
+  // Sync extended 3D labs, blueprints, gallery groups, and career taxonomy when present on server
+  if (stores.localLabStores) {
+    const labRows = rows.filter((r) => r.kind === 'labs');
+    if (labRows.length && stores.onLabs) {
+      const normalizedLocal = stores.localLabStores.labs.map((lab) => ({
+        id: lab.labId,
+        ...lab,
+      }));
+      const reconciledLabs = reconcileCatalogDataset(normalizedLocal, labRows, {
+        remoteIsStale: staleRemoteDetected,
+        preserveLocalExtras: true,
+        dropStaleOwnedRemote: false,
+      });
+      stores.onLabs(reconciledLabs);
+    }
+
+    const blueprintRows = rows.filter((r) => r.kind === 'lab_blueprints');
+    if (blueprintRows.length && stores.onLabBlueprints) {
+      const reconciledBlueprints = reconcileCatalogDataset(
+        stores.localLabStores.labBlueprints,
+        blueprintRows,
+        {
+          remoteIsStale: staleRemoteDetected,
+          preserveLocalExtras: true,
+          dropStaleOwnedRemote: false,
+        },
+      );
+      stores.onLabBlueprints(reconciledBlueprints);
+    }
+
+    const galleryGroupRows = rows.filter((r) => r.kind === 'lab_gallery_groups');
+    if (galleryGroupRows.length && stores.onLabGalleryGroups) {
+      const reconciledGroups = reconcileCatalogDataset(
+        stores.localLabStores.labGalleryGroups,
+        galleryGroupRows,
+        {
+          remoteIsStale: staleRemoteDetected,
+          preserveLocalExtras: true,
+          dropStaleOwnedRemote: false,
+        },
+      );
+      stores.onLabGalleryGroups(reconciledGroups);
+    }
+
+    const taxonomyRows = rows.filter((r) => r.kind === 'career_taxonomy');
+    if (taxonomyRows.length && stores.onCareerTaxonomy) {
+      const reconciledTaxonomy = reconcileCatalogDataset(
+        stores.localLabStores.careerTaxonomy,
+        taxonomyRows,
+        {
+          remoteIsStale: staleRemoteDetected,
+          preserveLocalExtras: true,
+          dropStaleOwnedRemote: false,
+        },
+      );
+      stores.onCareerTaxonomy(reconciledTaxonomy);
     }
   }
 
@@ -290,15 +363,19 @@ export async function loadCatalog() {
   }
   if (!result.data.length) throw new Error('Database chưa có danh mục.');
 
-  const [careers, majors, admissions, tasks, videos, riasec, center] = await Promise.all([
-    import('../data/careers.ts'),
-    import('../data/majors.ts'),
-    import('../data/admissions.ts'),
-    import('../data/tasks.ts'),
-    import('../data/videoStories.ts'),
-    import('../data/riasecQuestions.ts'),
-    import('../data/admissions2026.ts'),
-  ]);
+  const [careers, majors, admissions, tasks, videos, riasec, center, labRegistry, extendedLabs, careerTaxonomy] =
+    await Promise.all([
+      import('../data/careers.ts'),
+      import('../data/majors.ts'),
+      import('../data/admissions.ts'),
+      import('../data/tasks.ts'),
+      import('../data/videoStories.ts'),
+      import('../data/riasecQuestions.ts'),
+      import('../data/admissions2026.ts'),
+      import('../data/labRegistry.ts'),
+      import('../data/extendedLabs.ts'),
+      import('../data/careerTaxonomy.ts'),
+    ]);
 
   // Strictly AFTER all pages are fetched & validated: if remote DB is behind the bundled
   // catalog content version, hydrate the newer local admissions snapshot before reconciling
@@ -337,6 +414,16 @@ export async function loadCatalog() {
     enterpriseBatches: enterpriseCatalog,
     enterprisePartners: ENTERPRISE_PARTNERS,
     onConsultationExperts: replaceConsultationExperts,
+    onLabs: labRegistry.replaceLabRegistry,
+    onLabBlueprints: extendedLabs.replaceLabBlueprints,
+    onLabGalleryGroups: labRegistry.replaceLabGalleryGroups,
+    onCareerTaxonomy: careerTaxonomy.replaceCareerTaxonomy,
+    localLabStores: {
+      labs: labRegistry.LAB_REGISTRY,
+      labBlueprints: extendedLabs.EXTENDED_LAB_BLUEPRINTS,
+      labGalleryGroups: labRegistry.LAB_GALLERY_GROUPS,
+      careerTaxonomy: careerTaxonomy.CAREER_TAXONOMY_GROUPS,
+    },
   });
 
   catalogState.source = 'database';

@@ -238,6 +238,9 @@ function saveLocalReportRecord(record: AiReportLocalRecord): void {
     const existing = loadLocalReportRecords().filter((item) => item.messageId !== record.messageId);
     const next = [...existing, record].slice(-100);
     localStorage.setItem(AI_REPORTS_STORAGE_KEY, JSON.stringify(next));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('cham-cloud-dirty'));
+    }
   } catch (storageErr) {
     console.warn('[CHAM AI] Unable to persist report locally:', storageErr);
   }

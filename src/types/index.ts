@@ -33,10 +33,182 @@ export type LabId =
   | 'network_cybersec'
   | 'smart_logistics'
   | 'media_studio'
-  | 'civil_bridge';
+  | 'civil_bridge'
+  // 30 extended 3D labs
+  | 'ai_gpu_cluster'
+  | 'cloud_devops_pipeline'
+  | 'game_engine_physics'
+  | 'adas_autonomous_rig'
+  | 'crypto_blockchain_vault'
+  | 'pcb_embedded_iot'
+  | 'medical_imaging_ct'
+  | 'clinical_hematology_lab'
+  | 'dental_cadcam_clinic'
+  | 'pharma_bioreactor_gmp'
+  | 'gene_therapy_pcr'
+  | 'clinical_pharmacy_dispensing'
+  | 'offshore_wind_turbine'
+  | 'wastewater_treatment_plant'
+  | 'circular_recycling_mrf'
+  | 'agri_drone_precision'
+  | 'ras_aquaculture_farm'
+  | 'environmental_monitoring_station'
+  | 'metro_tunnel_tbm'
+  | 'urban_smart_planning'
+  | 'bim_digital_twin'
+  | 'heritage_conservation_scan'
+  | 'container_port_crane'
+  | 'uiux_product_studio'
+  | 'sustainable_fashion_atelier'
+  | 'culinary_smart_kitchen'
+  | 'hotel_resort_operations'
+  | 'ecommerce_livestream_hub'
+  | 'fintech_trading_floor'
+  | 'courtroom_arbitration_hall';
 
 export type LabAvailabilityStatus = 'available' | 'coming_soon';
 export type LabDifficulty = 'co_ban' | 'trung_binh' | 'nang_cao';
+
+export type ProceduralLabTheme = 'dark' | 'daylight' | 'cleanroom' | 'warm';
+export type ProceduralLabFamily =
+  | 'tech'
+  | 'medical'
+  | 'energy_env'
+  | 'civil_arch'
+  | 'business_creative';
+
+export interface ProceduralLabControlOption {
+  value: string;
+  labelVi: string;
+  labelEn: string;
+}
+
+export type ProceduralLabControl =
+  | {
+      id: string;
+      type: 'slider';
+      labelVi: string;
+      labelEn: string;
+      unit?: string;
+      min: number;
+      max: number;
+      step: number;
+      defaultValue: number;
+      targetMin: number;
+      targetMax: number;
+    }
+  | {
+      id: string;
+      type: 'select';
+      labelVi: string;
+      labelEn: string;
+      options: ProceduralLabControlOption[];
+      defaultValue: string;
+      targetValue: string;
+    }
+  | {
+      id: string;
+      type: 'toggle';
+      labelVi: string;
+      labelEn: string;
+      defaultValue: boolean;
+      targetValue: boolean;
+    };
+
+export interface ProceduralLabPart {
+  id: string;
+  labelVi: string;
+  labelEn: string;
+  inspectVi: string;
+  inspectEn: string;
+  accentColor: string;
+}
+
+export interface ProceduralLabCameraPreset {
+  id: string;
+  labelVi: string;
+  labelEn: string;
+  theta: number;
+  phi: number;
+  radius: number;
+  lookX: number;
+  lookY: number;
+  lookZ: number;
+}
+
+export interface ProceduralLabStepCopy {
+  shortLabelVi: string;
+  shortLabelEn: string;
+  headingVi: string;
+  headingEn: string;
+  guidanceVi: string;
+  guidanceEn: string;
+}
+
+export interface ProceduralLabMetricSpec {
+  id: string;
+  labelVi: string;
+  labelEn: string;
+  unit: string;
+  controlId: string;
+  scale?: number;
+  offset?: number;
+  decimals?: number;
+  invertTone?: boolean;
+}
+
+export interface ProceduralLabBlueprint {
+  id: LabId;
+  labId: LabId;
+  sceneTheme: ProceduralLabTheme;
+  accentColor: string;
+  iconName: string;
+  sceneFamily: ProceduralLabFamily;
+  cameraPresets: ProceduralLabCameraPreset[];
+  parts: ProceduralLabPart[];
+  controls: ProceduralLabControl[];
+  legend: Array<{ color: string; labelVi: string; labelEn: string }>;
+  initialAlertVi: string;
+  initialAlertEn: string;
+  stepCopy: [
+    ProceduralLabStepCopy,
+    ProceduralLabStepCopy,
+    ProceduralLabStepCopy,
+    ProceduralLabStepCopy,
+  ];
+  metricSpecs: [
+    ProceduralLabMetricSpec,
+    ProceduralLabMetricSpec,
+    ProceduralLabMetricSpec,
+  ];
+  reflectionPromptVi: string;
+  reflectionPromptEn: string;
+}
+
+export interface RoleplayAttemptRecord {
+  taskId: string;
+  careerId: string;
+  choices: Record<number, string>;
+  score: number;
+  maxScore: number;
+  completedAt: string;
+}
+
+export interface CloudWorkspacePreferences {
+  language?: 'vi' | 'en';
+  labQuality?: 'balanced' | 'cinematic' | 'battery';
+}
+
+export interface CloudWorkspaceState {
+  workspaceId?: string;
+  profile: StudentProfile;
+  riasecAnswers: Record<string, { rating: number; hasTried: boolean }>;
+  preferences: CloudWorkspacePreferences;
+  roleplayAttempts: RoleplayAttemptRecord[];
+  labSessions: LabCompletionRecord[];
+  aiReportsDraft?: unknown[];
+  updatedAt: string;
+}
 
 export interface LabMetadata {
   labId: LabId;
@@ -232,6 +404,8 @@ export interface StudentProfile {
   reflections: ReflectionRecord[];
   /** Completed 3D interactive career labs. Strictly separate from RIASEC scores. */
   labCompletions?: LabCompletionRecord[];
+  roleplayAttempts?: RoleplayAttemptRecord[];
+  preferences?: CloudWorkspacePreferences;
   coachProgress?: CoachProgress | null;
 }
 

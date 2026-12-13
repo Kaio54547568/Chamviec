@@ -93,7 +93,7 @@ export function applyApiCors(req: any, res: any): boolean {
   );
   res.setHeader(
     "Access-Control-Allow-Headers",
-    "Content-Type, Authorization, X-Admin-Token",
+    "Content-Type, Authorization, X-Admin-Token, X-Cloud-Workspace-Token",
   );
   res.setHeader("Access-Control-Max-Age", "86400");
 

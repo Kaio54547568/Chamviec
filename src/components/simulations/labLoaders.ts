@@ -1,4 +1,4 @@
-import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
+import React, { lazy, type ComponentType, type LazyExoticComponent } from 'react';
 import type { LabCompletionRecord, LabId } from '../../types';
 
 /**
@@ -12,6 +12,15 @@ export interface LabComponentProps {
 }
 
 export type LabLazyComponent = LazyExoticComponent<ComponentType<LabComponentProps>>;
+
+function makeProceduralLoader(labId: LabId): LabLazyComponent {
+  return lazy(() =>
+    import('./ProceduralLab3D').then((m) => ({
+      default: ((props: LabComponentProps) =>
+        React.createElement(m.ProceduralLab3D, { ...props, labId })) as ComponentType<LabComponentProps>,
+    })),
+  );
+}
 
 /**
  * React lazy component loaders strictly separated from serializable `LAB_REGISTRY` metadata.
@@ -98,6 +107,36 @@ export const LAB_LOADERS: Record<LabId, LabLazyComponent> = {
       default: m.CivilBridgeSimulation3D as ComponentType<LabComponentProps>,
     })),
   ),
+  ai_gpu_cluster: makeProceduralLoader('ai_gpu_cluster'),
+  cloud_devops_pipeline: makeProceduralLoader('cloud_devops_pipeline'),
+  game_engine_physics: makeProceduralLoader('game_engine_physics'),
+  adas_autonomous_rig: makeProceduralLoader('adas_autonomous_rig'),
+  crypto_blockchain_vault: makeProceduralLoader('crypto_blockchain_vault'),
+  pcb_embedded_iot: makeProceduralLoader('pcb_embedded_iot'),
+  medical_imaging_ct: makeProceduralLoader('medical_imaging_ct'),
+  clinical_hematology_lab: makeProceduralLoader('clinical_hematology_lab'),
+  dental_cadcam_clinic: makeProceduralLoader('dental_cadcam_clinic'),
+  pharma_bioreactor_gmp: makeProceduralLoader('pharma_bioreactor_gmp'),
+  gene_therapy_pcr: makeProceduralLoader('gene_therapy_pcr'),
+  clinical_pharmacy_dispensing: makeProceduralLoader('clinical_pharmacy_dispensing'),
+  offshore_wind_turbine: makeProceduralLoader('offshore_wind_turbine'),
+  wastewater_treatment_plant: makeProceduralLoader('wastewater_treatment_plant'),
+  circular_recycling_mrf: makeProceduralLoader('circular_recycling_mrf'),
+  agri_drone_precision: makeProceduralLoader('agri_drone_precision'),
+  ras_aquaculture_farm: makeProceduralLoader('ras_aquaculture_farm'),
+  environmental_monitoring_station: makeProceduralLoader('environmental_monitoring_station'),
+  metro_tunnel_tbm: makeProceduralLoader('metro_tunnel_tbm'),
+  urban_smart_planning: makeProceduralLoader('urban_smart_planning'),
+  bim_digital_twin: makeProceduralLoader('bim_digital_twin'),
+  heritage_conservation_scan: makeProceduralLoader('heritage_conservation_scan'),
+  container_port_crane: makeProceduralLoader('container_port_crane'),
+  uiux_product_studio: makeProceduralLoader('uiux_product_studio'),
+  sustainable_fashion_atelier: makeProceduralLoader('sustainable_fashion_atelier'),
+  culinary_smart_kitchen: makeProceduralLoader('culinary_smart_kitchen'),
+  hotel_resort_operations: makeProceduralLoader('hotel_resort_operations'),
+  ecommerce_livestream_hub: makeProceduralLoader('ecommerce_livestream_hub'),
+  fintech_trading_floor: makeProceduralLoader('fintech_trading_floor'),
+  courtroom_arbitration_hall: makeProceduralLoader('courtroom_arbitration_hall'),
 };
 
 /**

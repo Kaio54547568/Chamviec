@@ -26,6 +26,10 @@
       "destination": "/api/ai-reports"
     },
     {
+      "source": "/api/cloud-state",
+      "destination": "/api/cloud-state"
+    },
+    {
       "source": "/api/test-quota",
       "destination": "/api/test-quota"
     },
@@ -84,7 +88,7 @@
         },
         {
           "key": "Access-Control-Allow-Headers",
-          "value": "Content-Type, Authorization, X-Admin-Token"
+          "value": "Content-Type, Authorization, X-Admin-Token, X-Cloud-Workspace-Token"
         }
       ]
     },

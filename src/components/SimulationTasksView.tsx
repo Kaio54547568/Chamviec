@@ -5,10 +5,12 @@ import {
   ArrowRight,
   Award,
   CheckCircle2,
+  Filter,
   Info,
   MessageSquare,
   PlayCircle,
   RotateCcw,
+  Search,
   ShieldAlert,
   Sparkles,
   X,
@@ -19,6 +21,7 @@ import {
   getAvailableLabs,
   getLabById,
 } from '../data/labRegistry';
+import { EXTENDED_LAB_METADATA } from '../data/extendedLabs';
 import {
   getLabLoader,
   LAB_WRAPPER_CONFIG,
@@ -29,9 +32,14 @@ import type {
   LabId,
   LabMetadata,
   ReflectionRecord,
+  RoleplayAttemptRecord,
   StudentProfile,
 } from '../types';
 import { SIMULATION_TASKS } from '../data/tasks';
+import { CAREERS_DATA } from '../data/careers';
+import { CAREER_TAXONOMY_GROUPS, normalizeCareerGroup } from '../data/careerTaxonomy';
+import { useCatalogVersion } from '../utils/catalog';
+import { removeVietnameseTones } from '../utils/vietnameseSearch';
 import { saveStudentProfile } from '../utils/storage';
 import { useLanguage } from '../i18n/LanguageContext';
 import { localizeTask } from '../utils/i18nData';
@@ -53,6 +61,7 @@ const SELF_FALLBACK_LABS = new Set<LabId>([
   'hvac_thermal',
   'solar_energy',
   'ev_battery_charging',
+  ...EXTENDED_LAB_METADATA.map((lab) => lab.labId),
 ]);
 
 function detectWebGLAvailability(): boolean {
@@ -200,12 +209,105 @@ export const SimulationTasksView: React.FC<SimulationTasksViewProps> = ({
 }) => {
   const { t, language } = useLanguage();
   const vi = language === 'vi';
-  const availableLabs = useMemo(() => getAvailableLabs(), []);
+  const catalogVersion = useCatalogVersion();
+  const availableLabs = useMemo(() => getAvailableLabs(), [catalogVersion]);
   const localizedTasks = useMemo(
     () => SIMULATION_TASKS.map((task) => localizeTask(task, language)),
-    [language],
+    [language, catalogVersion],
   );
   const currentTask = localizedTasks.find((task) => task.id === selectedTaskId) || null;
+
+  const [taskSearch, setTaskSearch] = useState('');
+  const [selectedTaskGroup, setSelectedTaskGroup] = useState<string>('all');
+  const [taskStatusFilter, setTaskStatusFilter] = useState<'all' | 'todo' | 'done'>('all');
+  const [visibleTaskCount, setVisibleTaskCount] = useState(18);
+
+  const careerGroupById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of CAREERS_DATA) {
+      const gid = normalizeCareerGroup(c.group);
+      if (gid) map.set(c.id, gid);
+    }
+    return map;
+  }, [catalogVersion]);
+
+  const legacyGroupMap: Record<string, string> = {
+    'marketing-specialist': 'kinh-doanh-tai-chinh',
+    'software-engineer': 'cong-nghe-ai',
+    'ui-ux-designer': 'thiet-ke-nghe-thuat',
+    'doctor-resident': 'y-khoa-cham-soc-suc-khoe',
+    'financial-analyst': 'kinh-doanh-tai-chinh',
+    'multimedia-creator': 'truyen-thong-nghe-thuat',
+    'chemical-engineer': 'cong-nghiep-che-tao',
+    'mechanical-engineer': 'co-khi-tu-dong-hoa',
+    'civil-engineer': 'xay-dung-kien-truc',
+    'energy-engineer': 'nang-luong-moi-truong',
+    'quantum-researcher': 'cong-nghe-ai',
+  };
+
+  const getTaskGroupId = useCallback(
+    (task: CareerTask): string => {
+      return (
+        careerGroupById.get(task.careerId) ||
+        normalizeCareerGroup(legacyGroupMap[task.careerId]) ||
+        'all'
+      );
+    },
+    [careerGroupById],
+  );
+
+  const availableTaskGroups = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const task of localizedTasks) {
+      const gid = getTaskGroupId(task);
+      if (gid !== 'all') {
+        counts.set(gid, (counts.get(gid) || 0) + 1);
+      }
+    }
+    return CAREER_TAXONOMY_GROUPS.filter((g) => (counts.get(g.id) || 0) > 0).map((g) => ({
+      id: g.id,
+      label: vi ? g.shortLabelVi : g.shortLabelEn,
+      count: counts.get(g.id) || 0,
+    }));
+  }, [localizedTasks, getTaskGroupId, vi]);
+
+  const filteredTasks = useMemo(() => {
+    const q = removeVietnameseTones(taskSearch.trim().toLowerCase());
+    return localizedTasks.filter((task) => {
+      const isDone = profile.completedTasks.includes(task.id);
+      if (taskStatusFilter === 'done' && !isDone) return false;
+      if (taskStatusFilter === 'todo' && isDone) return false;
+      if (selectedTaskGroup !== 'all' && getTaskGroupId(task) !== selectedTaskGroup) {
+        return false;
+      }
+      if (!q) return true;
+      const haystack = removeVietnameseTones(
+        `${task.title} ${task.careerTitle} ${task.scenario}`.toLowerCase(),
+      );
+      return haystack.includes(q);
+    });
+  }, [
+    localizedTasks,
+    profile.completedTasks,
+    taskStatusFilter,
+    selectedTaskGroup,
+    taskSearch,
+    getTaskGroupId,
+  ]);
+
+  useEffect(() => {
+    setVisibleTaskCount(18);
+  }, [taskSearch, selectedTaskGroup, taskStatusFilter, catalogVersion]);
+
+  const displayedTasks = useMemo(
+    () => filteredTasks.slice(0, visibleTaskCount),
+    [filteredTasks, visibleTaskCount],
+  );
+  const completedTasksCount = useMemo(
+    () =>
+      localizedTasks.filter((task) => profile.completedTasks.includes(task.id)).length,
+    [localizedTasks, profile.completedTasks],
+  );
 
   const [webglAvailable] = useState<boolean>(() => detectWebGLAvailability());
 
@@ -363,23 +465,73 @@ export const SimulationTasksView: React.FC<SimulationTasksViewProps> = ({
     setReflectionSaved(false);
   };
 
-  const handleSelectOption = (optionId: string, scoreDelta: number) => {
+  const computeAttemptScores = useCallback(
+    (task: CareerTask, choices: Record<number, string>) => {
+      let score = 0;
+      let maxScore = 0;
+      task.stages.forEach((stage, idx) => {
+        const stageMax = stage.options.reduce(
+          (best, opt) => (opt.scoreDelta > best ? opt.scoreDelta : best),
+          0,
+        );
+        maxScore += stageMax;
+        const chosenId = choices[idx];
+        const chosen = stage.options.find((opt) => opt.id === chosenId);
+        if (chosen) {
+          score += chosen.scoreDelta;
+        }
+      });
+      return { score, maxScore };
+    },
+    [],
+  );
+
+  const completeTaskAttempt = useCallback(
+    (task: CareerTask, choices: Record<number, string>) => {
+      const { score, maxScore } = computeAttemptScores(task, choices);
+      setScoreTotal(score);
+      setIsCompleted(true);
+      const record: RoleplayAttemptRecord = {
+        taskId: task.id,
+        careerId: task.careerId,
+        choices,
+        score,
+        maxScore,
+        completedAt: new Date().toISOString(),
+      };
+      const existingAttempts = Array.isArray(profile.roleplayAttempts)
+        ? profile.roleplayAttempts
+        : [];
+      const nextAttempts = [
+        record,
+        ...existingAttempts.filter((item) => item.taskId !== task.id),
+      ];
+      const nextCompleted = profile.completedTasks.includes(task.id)
+        ? profile.completedTasks
+        : [...profile.completedTasks, task.id];
+      const updated: StudentProfile = {
+        ...profile,
+        completedTasks: nextCompleted,
+        roleplayAttempts: nextAttempts,
+      };
+      setProfile(updated);
+      saveStudentProfile(updated);
+    },
+    [computeAttemptScores, profile, setProfile],
+  );
+
+  const handleSelectOption = (optionId: string, _scoreDelta: number) => {
     const updatedChoices = { ...stageChoices, [currentStageIdx]: optionId };
     setStageChoices(updatedChoices);
-    setScoreTotal((prev) => prev + scoreDelta);
+    if (currentTask) {
+      const { score } = computeAttemptScores(currentTask, updatedChoices);
+      setScoreTotal(score);
+    }
 
     if (currentTask && currentStageIdx < currentTask.stages.length - 1) {
       // Advance on user click
-    } else {
-      setIsCompleted(true);
-      if (currentTask && !profile.completedTasks.includes(currentTask.id)) {
-        const updated = {
-          ...profile,
-          completedTasks: [...profile.completedTasks, currentTask.id],
-        };
-        setProfile(updated);
-        saveStudentProfile(updated);
-      }
+    } else if (currentTask) {
+      completeTaskAttempt(currentTask, updatedChoices);
     }
   };
 
@@ -556,81 +708,227 @@ export const SimulationTasksView: React.FC<SimulationTasksViewProps> = ({
       {activeTab === '2D' && (
         <>
           {!currentTask ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-              {localizedTasks.map((task) => {
-                const isDone = profile.completedTasks.includes(task.id);
-                return (
-                  <div
-                    key={task.id}
-                    className="cv-surface-card p-4 sm:p-5 flex flex-col justify-between gap-3 sm:gap-4 min-w-0"
-                  >
-                    <div className="space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="cv-eyebrow cv-eyebrow--amber">
-                          {task.careerTitle}
-                        </span>
-                        <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
-                          ~{task.durationMinutes} {t.common.minutes}
-                        </span>
-                      </div>
-
-                      <h3 className="cv-heading text-lg leading-snug">
-                        {task.title}
-                      </h3>
-
-                      <p className="text-sm text-[var(--md-sys-color-on-surface)] line-clamp-2 md:line-clamp-3 leading-relaxed">
-                        {task.scenario}
-                      </p>
-
-                      <div className="hidden md:block text-[13px] pt-3 border-t border-[var(--md-sys-color-outline-variant)] space-y-1">
-                        <div className="font-semibold text-[var(--md-sys-color-on-surface)]">
-                          {vi ? 'Các giai đoạn thử thách:' : 'Challenge Stages:'}
-                        </div>
-                        {task.instructions.slice(0, 2).map((ins, i) => (
-                          <div
-                            key={i}
-                            className="line-clamp-1 text-[var(--md-sys-color-on-surface-variant)]"
-                          >
-                            • {ins}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="pt-3 border-t border-[var(--md-sys-color-outline-variant)] flex flex-col min-[400px]:flex-row min-[400px]:items-center justify-between gap-3">
-                      <span className="text-sm">
-                        {isDone ? (
-                          <span className="text-[var(--md-sys-color-primary)] font-bold flex items-center gap-1">
-                            <CheckCircle2 className="w-4 h-4" aria-hidden="true" />{' '}
-                            {vi ? 'Đã làm' : 'Completed'}
-                          </span>
-                        ) : (
-                          <span className="text-[var(--md-sys-color-on-surface-variant)]">
-                            {vi ? 'Chưa thử nghiệm' : 'Not Attempted'}
-                          </span>
-                        )}
-                      </span>
-
+            <div className="space-y-4 sm:space-y-5">
+              {/* Roleplay Search, Progress & Group Filters */}
+              <div className="cv-surface-card p-4 sm:p-5 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="relative flex-1 min-w-0">
+                    <Search
+                      className="w-4 h-4 text-[var(--md-sys-color-on-surface-variant)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="text"
+                      value={taskSearch}
+                      onChange={(e) => setTaskSearch(e.target.value)}
+                      placeholder={
+                        vi
+                          ? `Tìm trong ${localizedTasks.length} tình huống thử vai (theo nghề, từ khóa)...`
+                          : `Search across ${localizedTasks.length} roleplay scenarios...`
+                      }
+                      className="w-full min-h-[44px] pl-10 pr-9 rounded-full border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] text-sm text-[var(--md-sys-color-on-surface)] focus:outline-none focus:ring-2 focus:ring-[var(--md-sys-color-primary)]"
+                    />
+                    {taskSearch && (
                       <button
                         type="button"
-                        onClick={() => startTask(task)}
-                        className={`cv-btn ${isDone ? 'cv-btn--tonal' : 'cv-btn--filled'}`}
+                        onClick={() => setTaskSearch('')}
+                        aria-label={vi ? 'Xóa tìm kiếm' : 'Clear search'}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full hover:bg-[var(--md-sys-color-surface-container)]"
                       >
-                        <PlayCircle className="w-4 h-4" aria-hidden="true" />
-                        <span>
-                          {isDone
-                            ? vi
-                              ? 'Làm lại nhiệm vụ'
-                              : 'Retake Task'
-                            : vi
-                              ? 'Bắt đầu thử vai'
-                              : 'Start Roleplay'}
-                        </span>
+                        <X className="w-4 h-4" />
                       </button>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+                      <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      {vi
+                        ? `Đã hoàn thành ${completedTasksCount}/${localizedTasks.length} tình huống`
+                        : `Completed ${completedTasksCount}/${localizedTasks.length}`}
+                    </span>
+
+                    <div
+                      role="group"
+                      aria-label={vi ? 'Lọc trạng thái' : 'Filter status'}
+                      className="inline-flex rounded-full border border-[var(--md-sys-color-outline-variant)] p-0.5 bg-[var(--md-sys-color-surface)]"
+                    >
+                      {(
+                        [
+                          { id: 'all', viLabel: 'Tất cả', enLabel: 'All' },
+                          { id: 'todo', viLabel: 'Chưa làm', enLabel: 'Todo' },
+                          { id: 'done', viLabel: 'Đã làm', enLabel: 'Done' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setTaskStatusFilter(opt.id)}
+                          className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors ${
+                            taskStatusFilter === opt.id
+                              ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
+                              : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
+                          }`}
+                        >
+                          {vi ? opt.viLabel : opt.enLabel}
+                        </button>
+                      ))}
                     </div>
                   </div>
-                );
-              })}
+                </div>
+
+                {/* Career group pills */}
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                  <Filter
+                    className="w-4 h-4 text-[var(--md-sys-color-on-surface-variant)] shrink-0 mr-1"
+                    aria-hidden="true"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTaskGroup('all')}
+                    className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors ${
+                      selectedTaskGroup === 'all'
+                        ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
+                        : 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)]'
+                    }`}
+                  >
+                    {vi ? `Tất cả (${localizedTasks.length})` : `All (${localizedTasks.length})`}
+                  </button>
+                  {availableTaskGroups.map((group) => (
+                    <button
+                      key={group.id}
+                      type="button"
+                      onClick={() => setSelectedTaskGroup(group.id)}
+                      className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors ${
+                        selectedTaskGroup === group.id
+                          ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
+                          : 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)]'
+                      }`}
+                    >
+                      {group.label} ({group.count})
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {filteredTasks.length === 0 ? (
+                <div className="cv-surface-card p-8 text-center space-y-3">
+                  <p className="text-sm text-[var(--md-sys-color-on-surface-variant)]">
+                    {vi
+                      ? 'Không tìm thấy tình huống thử vai phù hợp với bộ lọc hiện tại.'
+                      : 'No roleplay scenarios match your current filter.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTaskSearch('');
+                      setSelectedTaskGroup('all');
+                      setTaskStatusFilter('all');
+                    }}
+                    className="cv-btn cv-btn--tonal"
+                  >
+                    {vi ? 'Xóa bộ lọc' : 'Reset filters'}
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+                    {displayedTasks.map((task) => {
+                      const isDone = profile.completedTasks.includes(task.id);
+                      return (
+                        <div
+                          key={task.id}
+                          className="cv-surface-card p-4 sm:p-5 flex flex-col justify-between gap-3 sm:gap-4 min-w-0"
+                        >
+                          <div className="space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="cv-eyebrow cv-eyebrow--amber">
+                                {task.careerTitle}
+                              </span>
+                              <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                                ~{task.durationMinutes} {t.common.minutes}
+                              </span>
+                            </div>
+
+                            <h3 className="cv-heading text-lg leading-snug">
+                              {task.title}
+                            </h3>
+
+                            <p className="text-sm text-[var(--md-sys-color-on-surface)] line-clamp-2 md:line-clamp-3 leading-relaxed">
+                              {task.scenario}
+                            </p>
+
+                            <div className="hidden md:block text-[13px] pt-3 border-t border-[var(--md-sys-color-outline-variant)] space-y-1">
+                              <div className="font-semibold text-[var(--md-sys-color-on-surface)]">
+                                {vi ? 'Các giai đoạn thử thách:' : 'Challenge Stages:'}
+                              </div>
+                              {task.instructions.slice(0, 2).map((ins, i) => (
+                                <div
+                                  key={i}
+                                  className="line-clamp-1 text-[var(--md-sys-color-on-surface-variant)]"
+                                >
+                                  • {ins}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div className="pt-3 border-t border-[var(--md-sys-color-outline-variant)] flex flex-col min-[400px]:flex-row min-[400px]:items-center justify-between gap-3">
+                            <span className="text-sm">
+                              {isDone ? (
+                                <span className="text-[var(--md-sys-color-primary)] font-bold flex items-center gap-1">
+                                  <CheckCircle2 className="w-4 h-4" aria-hidden="true" />{' '}
+                                  {vi ? 'Đã làm' : 'Completed'}
+                                </span>
+                              ) : (
+                                <span className="text-[var(--md-sys-color-on-surface-variant)]">
+                                  {vi ? 'Chưa thử nghiệm' : 'Not Attempted'}
+                                </span>
+                              )}
+                            </span>
+
+                            <button
+                              type="button"
+                              onClick={() => startTask(task)}
+                              className={`cv-btn ${isDone ? 'cv-btn--tonal' : 'cv-btn--filled'}`}
+                            >
+                              <PlayCircle className="w-4 h-4" aria-hidden="true" />
+                              <span>
+                                {isDone
+                                  ? vi
+                                    ? 'Làm lại nhiệm vụ'
+                                    : 'Retake Task'
+                                  : vi
+                                    ? 'Bắt đầu thử vai'
+                                    : 'Start Roleplay'}
+                              </span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {displayedTasks.length < filteredTasks.length && (
+                    <div className="flex flex-col items-center gap-2 pt-2">
+                      <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                        {vi
+                          ? `Đang hiển thị ${displayedTasks.length}/${filteredTasks.length} tình huống`
+                          : `Showing ${displayedTasks.length}/${filteredTasks.length} scenarios`}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setVisibleTaskCount((prev) => prev + 18)}
+                        className="cv-btn cv-btn--tonal"
+                      >
+                        {vi
+                          ? `Xem thêm (${Math.min(18, filteredTasks.length - displayedTasks.length)} tình huống)`
+                          : `Load more (${Math.min(18, filteredTasks.length - displayedTasks.length)})`}
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
             </div>
           ) : (
             /* ACTIVE TASK INTERFACE */
@@ -864,7 +1162,7 @@ export const SimulationTasksView: React.FC<SimulationTasksViewProps> = ({
                               <button
                                 type="button"
                                 disabled={!chosenOptionId}
-                                onClick={() => setIsCompleted(true)}
+                                onClick={() => completeTaskAttempt(currentTask, stageChoices)}
                                 className="cv-btn cv-btn--filled disabled:opacity-40"
                               >
                                 <span>

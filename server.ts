@@ -25,7 +25,7 @@ const PORT = process.env.PORT || 3000;
 app.use((req, res, next) => {
   res.header('Access-Control-Allow-Origin', '*');
   res.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS, PUT, PATCH, DELETE');
-  res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization, X-Admin-Token');
+  res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization, X-Admin-Token, X-Cloud-Workspace-Token');
   if (req.method === 'OPTIONS') {
     return res.sendStatus(204);
   }
@@ -70,6 +70,14 @@ app.all('/api/phuong-chat', (req, res) => {
 app.all('/api/ai-reports', aiReportsHandler);
 
 app.all('/api/account', accountHandler);
+app.all('/api/cloud-state', async (req, res, next) => {
+  try {
+    const mod = await import('./api/cloud-state.js');
+    return await mod.default(req as any, res as any);
+  } catch (err) {
+    next(err);
+  }
+});
 app.get('/api/test-quota', quotaHandler);
 app.post('/api/test-attempts', attemptsHandler);
 app.post('/api/test-quota/grant-credit', grantCreditHandler);
